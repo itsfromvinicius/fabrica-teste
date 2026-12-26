@@ -13,8 +13,8 @@ CALADOS = {"fila_espera", "rascunhos_prontos", "pr_ready_review", "pr_ready_merg
 DA_FRENTE = {"pr_ready_review", "pr_ready_merge"}
 
 
-def calado(item, caixa="chief"):
-    tipos = CALADOS if caixa == crew.module("crew_chefes").SUPERIOR else CALADOS - DA_FRENTE
+def calado(item, com_frentes=False):
+    tipos = CALADOS - DA_FRENTE if com_frentes else CALADOS
     return isinstance(item, dict) and item["kind"] in tipos
 
 

@@ -224,13 +224,12 @@ def anotar(linhas):
 
 
 def avisar(chief, linhas):
-    calado = crew.module("crew_rotina").calado
+    calado, chefes = crew.module("crew_rotina").calado, crew.module("crew_chefes")
+    com_frentes = chefes.ligado()
     try:
-        for caixa, itens in crew.module("crew_chefes").separar(linhas).items():
-            chegam = [item for item in itens if not calado(item, caixa)]
-            if chegam:
-                corpo = json.dumps(chegam, ensure_ascii=False) if isinstance(chegam[0], dict) else " | ".join(chegam)
-                crew.tell_chief(chief, PREFIXO + corpo, caixa)
+        for caixa, itens in chefes.separar([linha for linha in linhas if not calado(linha, com_frentes)]).items():
+            corpo = json.dumps(itens, ensure_ascii=False) if isinstance(itens[0], dict) else " | ".join(itens)
+            crew.tell_chief(chief, PREFIXO + corpo, caixa)
         textos = [linha["texto"] for linha in linhas if calado(linha)]
         if textos:
             anotar(["- %s %s" % (hora(crew.time.time()), " | ".join(textos))])
@@ -258,10 +257,16 @@ def juntar(antes, e):
     return dict(antes if e.get("lembrete") else e, acorda=acorda)
 
 
+def contar_repetidos(itens, iguais):
+    for linha, vezes in iguais.items():
+        if vezes > 1 and linha in itens:
+            itens[linha] += " (%d vezes)" % vezes
+
+
 def entregar(linhas):
     ciclo = ciclo_de_vida(crew.read_events())
     itens, iguais = {}, {}
-    for i, linha in enumerate(linhas):
+    for linha in linhas:
         if not linha.startswith(PREFIXO + "[{"):
             texto_da_linha = linha.rstrip("\r\n")
             iguais[texto_da_linha] = iguais.get(texto_da_linha, 0) + 1
@@ -279,9 +284,7 @@ def entregar(linhas):
             if len(pares) == 1:
                 itens[pares[0]]["texto"] += " | " + itens.pop(k)["texto"]
                 itens[pares[0]]["com_pedido"] = True
-    for linha, vezes in iguais.items():
-        if vezes > 1 and linha in itens:
-            itens[linha] += " (%d vezes)" % vezes
+    contar_repetidos(itens, iguais)
     return crew.module("crew_rotina").montar(list(itens.values()), formatar)
 
 
