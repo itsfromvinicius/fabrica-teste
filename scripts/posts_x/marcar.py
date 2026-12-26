@@ -46,6 +46,12 @@ def partes_de(versao):
     return [parte for parte in (versao, versao.get("resposta")) if parte]
 
 
+def _conferir_o_que_ele_viu(versao):
+    escondida = any(parte.get("imagens") not in (None, [], [parte["imagem"]]) for parte in partes_de(versao))
+    if versao.get("mais") or escondida:
+        raise revisar.Recusa("o post tem partes ou imagens que o app ainda não mostra. Nada foi enviado")
+
+
 def selo_da_tela(pasta, versao):
     vistas = [versao["n"]]
     for parte in partes_de(versao):
@@ -56,6 +62,7 @@ def selo_da_tela(pasta, versao):
 
 
 def _conferir_tela(pasta, versao, visto):
+    _conferir_o_que_ele_viu(versao)
     if visto is not None and visto != selo_da_tela(pasta, versao):
         raise revisar.Recusa("o post mudou depois que a tela abriu. Nada foi enviado, confira de novo")
 

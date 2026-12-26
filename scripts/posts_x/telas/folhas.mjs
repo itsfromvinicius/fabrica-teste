@@ -109,7 +109,7 @@ function reserva(p) {
   const { em_min: min, aviso, segura } = p.agenda;
   if (segura) return nota(`<b>Não vai sair: ${limpo(segura)}.</b> Se ainda quer, toque em Mudar hora para confirmar de novo.`, 'ruim');
   const falta = aviso ? ` <b>Agora falta: ${limpo(aviso)}.</b>` : '';
-  return nota(`<b>Reservado: ${quando(p)}, pelo Robô, no seu PC.</b> ${min === null || min === undefined ? '' : comeca(min)}PC ligado e desbloqueado nessa hora, com o X aberto no Opera e sem ninguém mexendo.${falta}`, aviso ? 'ruim' : '');
+  return nota(`<b>Reservado: ${quando(p)}, pelo Robô, na VPS.</b> ${min === null || min === undefined ? '' : comeca(min)}Sai sem precisar do seu PC.${falta}`, aviso ? 'ruim' : '');
 }
 const semSaida = p => (p.agenda.sai_sozinho || parado() ? '' : nota(`<b>Marcado, mas ainda não sai sozinho.</b> ${limpo(p.agenda.aviso || 'O envio está desligado ou a fila está travada.')}`, 'ruim'));
 const roboNaoSaiu = p => (p.robo?.estado === 'nao_saiu' && situacao(p) === 'decidir' ? nota(limpo(p.robo.frase), 'ruim') : '');
@@ -133,7 +133,7 @@ export function recado(p) {
 
 const PRECO = {
   api: p => `${dinheiro(p.custo_usd)} por este post`,
-  site: () => 'Pelo site do X, no seu PC, agora ou com hora marcada',
+  site: () => 'Pelo site do X, na VPS, agora ou com hora marcada',
   pc: () => '',
   mao: () => 'Você toca em Postar no X. Só a conferência custa',
 };
@@ -159,7 +159,7 @@ export function folhaQuando(id) {
   const livre = !ocupada(p, e.dia, e.hora);
   return `${topo('Que dia ele sai?')}<div class="miolo"><div class="dias">${dias}</div>
     <div class="horas">${horas}<label>Outra<input type="time" id="outra-hora" value="${e.hora}"></label></div>
-    <p class="nota">${vizinho ? `Nesse dia já tem ${quando(vizinho)}: ${limpo(titulo(vizinho))}` : ''}</p>${noRobo(p) ? '<p class="nota">Pelo Robô: PC ligado e desbloqueado nessa hora.</p>' : ''}${doToque('nota')}</div>
+    <p class="nota">${vizinho ? `Nesse dia já tem ${quando(vizinho)}: ${limpo(titulo(vizinho))}` : ''}</p>${noRobo(p) ? '<p class="nota">Pelo Robô, na VPS: sai sem precisar do seu PC.</p>' : ''}${doToque('nota')}</div>
     <div class="acoes">${livre ? botaoMarcar(p, e, situacao(p) === 'marcado' ? 'Mudar para' : 'Marcar para') : '<p class="nota">Esse horário já passou ou está a menos de 30 minutos de outro post.</p>'}</div>`;
 }
 export function acharHora(p, dia, hora) {
