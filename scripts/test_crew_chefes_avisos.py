@@ -66,6 +66,11 @@ class TabelaDeAvisos(ChefesCase):
         self.so_em("chief-pm", "prova")
         avise.encerrar(dict(id="a2", nome="carga", de_outro=True, chefe="chief"), avise.DEU_CERTO)
         self.assertNotIn("carga", self.caixa("chief"))
+        self.derrubar("chief-pm")
+        avise.encerrar(dict(id="a3", nome="tardio", de_outro=True, chefe="chief-pm"), avise.DEU_CERTO)
+        self.assertNotIn("tardio", self.caixa("chief"))
+        avise.encerrar(dict(id="a4", nome="quebrou", de_outro=True, chefe="chief-pm"), "acabou com erro")
+        self.so_em("chief", "quebrou")
 
     def test_rotina_vai_a_fabrica(self):
         self.rodar("tell", name="chief", message="backup terminou")
@@ -98,10 +103,25 @@ class TabelaDeAvisos(ChefesCase):
                 self.crew.module("crew_frota").receber_avisos("pc", [dict(kind="told_chief", worker=quem, message=texto)])
                 self.so_em(caixa, texto)
 
+    def derrubar(self, *frentes):
+        for frente in frentes:
+            self.crew.module("crew_chefes_sono").tirar_a_marca(frente)
+            self.chief(frente, pid=999999999)
+
+    def test_pr_pronta_sobe_uma_vez_quando_a_fabrica_cai(self):
+        self.derrubar("chief-fabrica")
+        self.avisar(kind="pr_ready_review", worker="pm-a", texto="revisar loja#5")
+        self.so_em("chief", "revisar loja#5")
+        self.avisar(kind="pr_ready_merge", worker="pm-a", texto="juntar loja#5")
+        self.assertEqual([self.caixa(c).count("juntar loja#5") for c in ("chief", "chief-pm")], [1, 1])
+        self.derrubar("chief-pm")
+        self.avisar(kind="pr_ready_merge", worker="pm-a", texto="juntar loja#6")
+        self.so_em("chief", "juntar loja#6")
+        self.avisar(kind="merged", worker="pm-a", texto="juntada loja#6")
+        self.assertNotIn("juntada loja#6", self.caixa("chief"))
+
     def test_com_a_frente_caida_vai_uma_vez_ao_geral(self):
-        self.crew.module("crew_chefes_sono").tirar_a_marca("chief-coletor")
-        self.chief("chief-coletor", pid=999999999)
-        self.chief("chief-pm", pid=999999999)
+        self.derrubar("chief-coletor", "chief-pm")
         self.rodar("tell", name="chief", message="[whatsapp diario] falhou")
         self.avisar(kind="stopped", worker="pm-a", texto="pm-a: parou")
         self.so_em("chief", "[whatsapp diario] falhou")
@@ -110,6 +130,10 @@ class TabelaDeAvisos(ChefesCase):
     def test_com_o_piloto_desligado_tudo_continua_no_geral(self):
         self.rodar("chefes", self.chefes.desligar)
         self.rodar("tell", name="chief", message="x-posts: saiu")
-        self.avisar(kind="pr_ready_merge", worker="pm-a", texto="branch na main")
+        self.avisar(kind="stopped", worker="pm-a", texto="pm-a: parou")
+        self.avisar(kind="pr_ready_merge", worker="pm-a", texto="loja#9 pronta")
         self.so_em("chief", "x-posts: saiu")
-        self.so_em("chief", "branch na main")
+        self.so_em("chief", "pm-a: parou")
+        self.assertFalse([c for c in ("chief", *self.chefes.FRENTES) if "loja#9" in self.caixa(c)])
+        with open(os.path.join(self.crew.STATE, "resumo.md"), encoding="utf-8") as resumo:
+            self.assertIn("loja#9 pronta", resumo.read())
