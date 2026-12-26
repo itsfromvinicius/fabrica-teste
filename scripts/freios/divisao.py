@@ -347,9 +347,10 @@ def _ligacoes(bloco, por_indice):
 def _linhas_das_ligacoes(plano):
     por_indice = {b.indice: b.nome for b in plano.blocos if b.nome}
     maiores = sorted((b for b in plano.blocos if b.nome), key=lambda b: -b.tokens)
-    ligacao = "o que cada um usa" if any(_ligacoes(b, por_indice) for b in maiores) else "nenhum se liga a outro"
+    mostrados = [(b, _ligacoes(b, por_indice)) for b in maiores[:BLOCOS_SEM_DIVISAO_CLARA]]
+    ligacao = "o que cada um usa" if any(texto for _, texto in mostrados) else "nenhum destes se liga a outro"
     linhas = [f"Não achei divisão clara. Os maiores blocos (tokens), {ligacao}, para você decidir:"]
-    linhas += [f"  {b.nome} ({_numero(b.tokens)}){_ligacoes(b, por_indice)}" for b in maiores[:BLOCOS_SEM_DIVISAO_CLARA]]
+    linhas += [f"  {b.nome} ({_numero(b.tokens)}){texto}" for b, texto in mostrados]
     if len(maiores) > BLOCOS_SEM_DIVISAO_CLARA:
         linhas.append(f"  e mais {len(maiores) - BLOCOS_SEM_DIVISAO_CLARA} blocos")
     return linhas

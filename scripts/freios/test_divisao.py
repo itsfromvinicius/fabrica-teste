@@ -173,13 +173,20 @@ class GrupoClaroOuNao(unittest.TestCase):
         self.assertIn("e mais 12 blocos", texto)
         self.assertLessEqual(len(texto.splitlines()), 11)
 
+    def test_ligacao_so_entre_blocos_nao_mostrados_nao_e_anunciada(self):
+        grandes = "".join(funcao(f"{nome}", 3000) for nome in "frete cupom estoque boleto cliente banner agenda rota".split())
+        texto = self.texto(grandes + funcao("apoio", 10) + funcao("enfeite", 10, ["apoio"]))
+        self.assert_sem_sugestao(texto)
+        self.assertNotIn(" usa ", texto.replace("cada um usa", ""))
+        self.assertIn("nenhum destes se liga a outro", texto)
+
     def test_secoes_sem_ligacao_no_mesmo_arquivo_nao_sao_sugeridas(self):
         titulos = "Contrato Frete Cupom Estoque Boleto Cliente Banner Agenda".split()
         fonte = "# Guia\n\n" + "".join(f"## {t}\n\n{'a' * 3500}\n\n" for t in titulos)
         texto = self.texto(fonte, "docs/guia.md")
         self.assertIn("Não achei divisão clara", texto)
         self.assertNotIn("Índice para", texto)
-        self.assertIn("nenhum se liga a outro", texto)
+        self.assertIn("nenhum destes se liga a outro", texto)
 
     def test_palavra_sem_assunto_nao_vira_nome(self):
         fonte = "# Retro\n\n" + "".join(f"## {t}\n\n{'a' * 12000}\n\n" for t in ("O que foi medido", "Board"))
