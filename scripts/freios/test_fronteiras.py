@@ -79,7 +79,7 @@ class TesteDePython(ComRepositorio):
             }
         )
         [achado] = self.conferir()
-        self.assertEqual(achado.caminho, "scripts/caixa/nova.py")
+        self.assertEqual(achado.arquivo, "scripts/caixa/nova.py")
 
     def test_pasta_sem_init_tambem_e_modulo(self):
         self.guardar(
