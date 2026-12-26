@@ -217,11 +217,22 @@ def agrupar(eventos, sem_pr, ciclo, caixa=False):
     return ["%s: %s" % (nome, "; ".join(lista)) for nome, lista in grupos.items()]
 
 
+def anotar(linhas):
+    with open(arquivo("resumo.md"), "a", encoding="utf-8") as f:
+        f.writelines(linha + "\n" for linha in linhas)
+
+
 def avisar(chief, linhas):
+    calado = crew.module("crew_rotina").calado
     try:
         for caixa, itens in crew.module("crew_chefes").separar(linhas).items():
-            corpo = json.dumps(itens, ensure_ascii=False) if isinstance(itens[0], dict) else " | ".join(itens)
-            crew.tell_chief(chief, PREFIXO + corpo, caixa)
+            chegam = [item for item in itens if not calado(item, caixa)]
+            if chegam:
+                corpo = json.dumps(chegam, ensure_ascii=False) if isinstance(chegam[0], dict) else " | ".join(chegam)
+                crew.tell_chief(chief, PREFIXO + corpo, caixa)
+        textos = [linha["texto"] for linha in linhas if calado(linha)]
+        if textos:
+            anotar(["- %s %s" % (hora(crew.time.time()), " | ".join(textos))])
     except OSError as e:
         print(json.dumps(dict(ok=False, step="notify", error=str(e))), flush=True)
         return False
@@ -282,17 +293,7 @@ def hora(segundos):
     return crew.datetime.datetime.fromtimestamp(segundos).strftime("%H:%M")
 
 
-def guardar(chief, linha):
-    chefes = crew.module("crew_chefes")
-    with open(arquivo("resumo.md"), "a", encoding="utf-8") as f:
-        f.write(linha + "\n")
-    try:
-        crew.tell_chief(chief, "[resumo] " + linha.lstrip("- "), chefes.caixa_viva(chefes.FABRICA))
-    except OSError as e:
-        print(json.dumps(dict(ok=False, step="resumo", error=str(e))), flush=True)
-
-
-def resumir(chief, eventos, minutos, sem_pr):
+def resumir(eventos, minutos, sem_pr):
     caminho = arquivo("resumo.json")
     visto = crew.file_state(caminho)
     agora = crew.time.time()
@@ -301,7 +302,7 @@ def resumir(chief, eventos, minutos, sem_pr):
     elif agora - visto.get("t", agora) >= minutos * 60:
         contas = contar([e for e in eventos[visto["n"]:] if e], sem_pr, ciclo_de_vida(eventos))
         if contas:
-            guardar(chief, "- %s–%s: %s" % (hora(visto["t"]), hora(agora), contas))
+            anotar(["- %s–%s: %s" % (hora(visto["t"]), hora(agora), contas)])
         visto = dict(n=len(eventos), t=agora)
     crew.write_text(caminho, json.dumps(visto))
 
@@ -369,7 +370,7 @@ def avisar_eventos(chief, minutos):
     if linhas and not avisar(chief, linhas):
         return None
     crew.write_text(crew.NOTIFIED, str(len(eventos)))
-    resumir(chief, eventos, minutos, sem_pr)
+    resumir(eventos, minutos, sem_pr)
     return eventos
 
 

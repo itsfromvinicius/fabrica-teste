@@ -1,3 +1,5 @@
+import os
+
 from scripts.test_crew import CHIEF
 from scripts.test_crew_chefes import ChefesCase
 
@@ -28,8 +30,8 @@ class TabelaDeAvisos(ChefesCase):
         self.crew.module("crew_prazos").rodada(CHIEF)
         self.so_em("chief-pm", "qual preço?")
 
-    def test_pr_pronta_e_pr_mesclada_vao_a_fabrica_mesmo_de_worker_de_outra_frente(self):
-        for tipo in ("pr_ready_review", "merged", "pr_orfa", "revisao_auto"):
+    def test_pr_pronta_e_pr_orfa_vao_a_fabrica_mesmo_de_worker_de_outra_frente(self):
+        for tipo in ("pr_ready_review", "pr_orfa", "revisao_auto"):
             with self.subTest(tipo):
                 self.avisar(kind=tipo, worker="pm-a", repo="PerpetualMiner", number=7, texto=tipo + " aqui")
                 self.so_em("chief-fabrica", tipo + " aqui")
@@ -47,10 +49,26 @@ class TabelaDeAvisos(ChefesCase):
             with self.subTest(pediu):
                 self.assertEqual(self.chefes.caixa_de_quem_pediu(pediu), caixa)
 
-    def test_rotina_e_resumo_vao_a_fabrica(self):
-        self.crew.module("crew_vigia").guardar(CHIEF, "- 10:00: 2 PRs")
+    def test_calado_fica_so_no_arquivo_e_pr_pronta_ainda_chega_a_frente(self):
+        self.avisar(kind="merged", worker="pm-a", repo="PerpetualMiner", number=7, texto="loja#7 mesclada")
+        self.avisar(kind="pr_ready_merge", worker="pm-a", repo="PerpetualMiner", number=8, texto="loja#8 pronta")
+        with open(os.path.join(self.crew.STATE, "resumo.md"), encoding="utf-8") as f:
+            resumo = f.read()
+        self.assertIn("loja#7 mesclada", resumo)
+        self.assertIn("loja#8 pronta", resumo)
+        self.assertEqual([c for c in ("chief", *self.chefes.FRENTES) if "loja#7" in self.caixa(c)], [])
+        self.assertEqual([c for c in ("chief", *self.chefes.FRENTES) if "loja#8" in self.caixa(c)], ["chief-fabrica", "chief-pm"])
+
+    def test_avise_que_deu_certo_volta_a_frente_que_pediu(self):
+        avise = self.crew.module("crew_avise")
+        os.makedirs(avise.pasta(), exist_ok=True)
+        avise.encerrar(dict(id="a1", nome="prova", de_outro=True, chefe="chief-pm"), avise.DEU_CERTO)
+        self.so_em("chief-pm", "prova")
+        avise.encerrar(dict(id="a2", nome="carga", de_outro=True, chefe="chief"), avise.DEU_CERTO)
+        self.assertNotIn("carga", self.caixa("chief"))
+
+    def test_rotina_vai_a_fabrica(self):
         self.rodar("tell", name="chief", message="backup terminou")
-        self.so_em("chief-fabrica", "2 PRs")
         self.so_em("chief-fabrica", "backup terminou")
 
     def test_posts_vao_ao_x(self):

@@ -121,9 +121,8 @@ class CadaUmComOSeu(ChefesCase):
         vigia = self.crew.module("crew_vigia")
         vigia.avisar(CHIEF, [dict(kind="decision_needed", worker="pm-a", texto="gastar?"), dict(kind="prazo", worker="chief", texto="venceu")])
         vigia.avisar(CHIEF, ["fila travada"])
-        vigia.guardar(CHIEF, "- 10:00–11:00: 2 PRs")
         self.assertIn("gastar?", self.caixa("chief-pm"))
-        for texto in ("fila travada", "venceu", "[resumo] 10:00–11:00: 2 PRs"):
+        for texto in ("fila travada", "venceu"):
             self.assertIn(texto, self.caixa("chief-fabrica"))
         self.assertEqual(self.caixa("chief"), "")
 
