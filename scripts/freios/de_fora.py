@@ -3,7 +3,7 @@ import json
 from scripts.freios.contexto import PASTA, RAIZ_PADRAO, Configuracao, carregar_json
 
 DONO_DA_FABRICA = "itsfromvinicius/home-repo"
-NOMES_DA_FABRICA = (DONO_DA_FABRICA, "vinicius928e8r84/home-repo")
+NOMES_DA_FABRICA = (DONO_DA_FABRICA, "itsfromvinicius/fabrica-teste", "vinicius928e8r84/home-repo")
 LISTA = RAIZ_PADRAO / "scripts/fabrica/lista.json"
 VARIAVEL_DOS_GLOBAIS = "FREIOS_ESLINT_GLOBAIS"
 
