@@ -28,6 +28,8 @@ Dúvida sobre o que uma página faz ou mostra: abra-a num navegador de verdade e
 | Job de macOS `not acquired by Runner` | falta máquina no GitHub: rode de novo |
 | `No module named 'cv2'` na VPS | use `~/video-venv/bin/python` |
 
+Bug sem causa à vista, seu ou achado no caminho: skill `diagnosing-bugs`.
+
 ## Skills e issues
 
 Um skill daqui age no repo do trabalho: glossário, ADRs, specs, tickets e pesquisas vão para ele, seguindo o `docs/agents/` dele. Ficam neste repo (`GLOSSARY.md` no lugar de `CONTEXT.md`) só quando a tarefa é sobre ele ou cruza repos. Skill novo entra aqui quando o usuário pedir. Tickets: `docs/agents/issue-tracker.md`.
