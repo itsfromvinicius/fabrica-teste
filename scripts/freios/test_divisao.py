@@ -1,7 +1,9 @@
 import ast
 import contextlib
 import io
+import tempfile
 import unittest
+from pathlib import Path
 
 from scripts.freios import autoria, divisao, divisao_md, divisao_python, principal, tamanho
 from scripts.freios.apoio_de_teste import RepositorioTemporario, contexto_de_memoria
@@ -249,11 +251,15 @@ class NaFalha(unittest.TestCase):
         self.assertIn("piorou", saida)
         self.assertIn("Divisão sugerida:", saida)
 
-    def test_falha_impressa_sem_contexto_sai_sem_proposta(self):
+    def test_mensagem_com_coautor_mostra_a_falha_e_o_conserto(self):
         saida = io.StringIO()
-        with contextlib.redirect_stdout(saida):
-            principal.imprimir_falha(autoria, [Achado(autoria.ID, "", "commit com Co-authored-by")], True)
-        self.assertIn("commit com Co-authored-by", saida.getvalue())
+        with tempfile.TemporaryDirectory() as pasta, contextlib.redirect_stdout(saida):
+            mensagem = Path(pasta) / "msg.txt"
+            mensagem.write_text("ajuste\n\nCo-authored-by: A <a@example.com>\n", encoding="utf-8")
+            codigo = principal.main(["--mensagem", str(mensagem)])
+        self.assertEqual(codigo, 1)
+        self.assertIn("a mensagem deste commit tem Co-authored-by", saida.getvalue())
+        self.assertIn(f"Conserto: {autoria.CONSERTO}", saida.getvalue())
 
     def test_erro_de_sintaxe_cai_nos_passos_gerais(self):
         codigo, saida = self.saida("ruim.py", "def (:\n" + "a" * 30000)
