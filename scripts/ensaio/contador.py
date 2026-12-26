@@ -1,7 +1,6 @@
 import json
 import os
 import re
-import shutil
 import subprocess
 
 PAGINA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contador", "index.html")
@@ -28,10 +27,6 @@ process.stdout.write(JSON.stringify(estados));
 """
 
 
-class SemNode(RuntimeError):
-    pass
-
-
 def ler_pagina():
     with open(PAGINA, encoding="utf-8") as arquivo:
         return arquivo.read()
@@ -43,9 +38,6 @@ def roteiro_da_pagina():
 
 
 def clicar(cliques):
-    node = shutil.which("node")
-    if not node:
-        raise SemNode("node não está no PATH")
     programa = DOM_FALSO + roteiro_da_pagina() + RODAR % json.dumps(list(cliques))
-    saida = subprocess.run([node, "-e", programa], capture_output=True, text=True, check=True, timeout=30)
+    saida = subprocess.run(["node", "-e", programa], capture_output=True, text=True, check=True, timeout=30)
     return json.loads(saida.stdout)
