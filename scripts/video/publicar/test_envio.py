@@ -284,6 +284,13 @@ class Recusas(ComServidor):
         self.mundo.canal = None
         self.sem_envio("não tem canal")
 
+    def test_sem_video_longo_diz_qual_canal_confirmar(self):
+        self.mundo.canal["status"]["longUploadsStatus"] = "eligible"
+        self.sem_envio(
+            f"o canal {self.mundo.canal['id']} não está liberado para vídeo longo (eligible); "
+            "confirme o telefone em youtube.com/verify"
+        )
+
     def test_pacote_mudado_depois_de_enviar(self):
         self.enviar()
         self.pacote = self.fazer_pacote(titulo="Outro")
