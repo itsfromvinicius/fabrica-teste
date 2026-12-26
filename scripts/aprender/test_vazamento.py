@@ -30,7 +30,7 @@ class Vazamento(unittest.TestCase):
         shutil.copytree(REPO / "scripts", cls.modelo / "scripts", ignore=shutil.ignore_patterns("__pycache__", "video"))
         shutil.copytree(REPO / ".githooks", cls.modelo / ".githooks")
         (cls.modelo / "scripts/aprender/nota.md").write_text("base\n", encoding="utf-8")
-        identidade = ["-c", "user.name=t", "-c", f"user.email={EMAIL_DO_DONO}", "-c", SEM_GANCHO[0]]
+        identidade = ["-c", "user.name=t", "-c", f"user.email={EMAIL_DO_DONO}", "-c", SEM_GANCHO[0], "-c", "gc.auto=0"]
         for comando in (
             ["init", "-q"],
             ["add", "-A"],
@@ -233,6 +233,44 @@ class Vazamento(unittest.TestCase):
         self.juntar(("velha",), "origin/main")
         self.aceito(self.git("-c", "core.hooksPath=.githooks", "commit", "-q", "-m", "junta"))
         self.aceito(self.commitar("segue fora da area", INVENTADO, onde="scripts/outro.md"))
+
+    def branch_ja_commitada(self):
+        self.git("checkout", "-q", "-b", "voz")
+        self.commitar("c", REAL, config=SEM_GANCHO)
+        self.git("checkout", "-q", "-b", "anda", "origin/main")
+        self.commitar("a main anda", DA_IA, onde="scripts/aprender/da-main.md", config=SEM_GANCHO)
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("checkout", "-q", "voz")
+
+    def test_merge_que_so_traz_a_main_passa(self):
+        self.branch_ja_commitada()
+        self.aceito(self.git("-c", "core.hooksPath=.githooks", "merge", "-q", "--no-edit", "origin/main"))
+        self.assertEqual(self.git("rev-parse", "HEAD^2").stdout, self.git("rev-parse", "origin/main").stdout)
+
+    def test_merge_com_conflito_que_so_traz_a_main_passa(self):
+        self.branch_ja_commitada()
+        self.commitar("c", INVENTADO, onde="scripts/aprender/da-main.md", config=SEM_GANCHO)
+        self.assertNotEqual(self.git("merge", "-q", "origin/main").returncode, 0)
+        self.aceito(self.commitar("junta", f"{INVENTADO}\n{DA_IA}", onde="scripts/aprender/da-main.md"))
+
+    def test_vazamento_que_o_merge_traz_sem_conflito_e_recusado(self):
+        self.branch_antiga(REAL)
+        self.git("checkout", "-q", "-b", "nova", "origin/main")
+        self.commitar("area", INVENTADO, config=SEM_GANCHO)
+        antes = self.git("rev-parse", "HEAD").stdout
+        self.recusado(
+            self.git("-c", "core.hooksPath=.githooks", "merge", "-q", "--no-edit", "velha"),
+            "scripts/outro.md:1: frase de mensagem real",
+        )
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout, antes)
+
+    def test_vazamento_escrito_na_resolucao_do_conflito_e_recusado(self):
+        self.branch_ja_commitada()
+        self.commitar("c", INVENTADO, onde="scripts/aprender/da-main.md", config=SEM_GANCHO)
+        self.assertNotEqual(self.git("merge", "-q", "origin/main").returncode, 0)
+        feito = self.commitar("junta", DO_LAVISH, onde="scripts/aprender/da-main.md")
+        self.recusado(feito, "scripts/aprender/da-main.md:1: frase de mensagem real")
+        self.assertNotIn("nota.md", feito.stderr)
 
     def test_contagem_de_um_digito_nao_e_frase_mas_numero_comprido_e(self):
         self.escrever(

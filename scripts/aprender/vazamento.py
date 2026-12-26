@@ -153,8 +153,11 @@ def _da_area(base):
 
 
 def _novas(lados, base):
-    contra = [base] if base and len(lados) > 1 else lados
-    return {linha for lado in contra for linha in acrescidas(lado)}
+    novas_na_branch = set(acrescidas("HEAD"))
+    if not (base and len(lados) > 1):
+        return novas_na_branch
+    ainda_fora_da_main = set(acrescidas(base))
+    return novas_na_branch & ainda_fora_da_main
 
 
 def _conferir(mensagem, persona, mesa, tudo):
