@@ -10,6 +10,7 @@ import { atual, pintar } from './mesa.mjs';
 import { desistir, fila, montar, pedir, sincronizar } from './envio.mjs';
 import { acharNota, devolverNotas, escreverNota, notasDe, tirarNotas } from './notas.mjs';
 import { notaDaLinha, pontoDe } from './post.mjs';
+import { ACOES_CHEIA } from './cheia.mjs';
 import { esquecerMarcado, pontoDoToque, trechoMarcado } from './selecao.mjs';
 
 const { document, navigator } = globalThis;
@@ -302,6 +303,7 @@ const ACOES = {
   historia() { abrir(folhaHistoria); },
   fechar() { fecharFolha(); },
   voltar() { voltarFolha(); },
+  ...ACOES_CHEIA,
 };
 
 const prontas = new Map();
@@ -327,7 +329,7 @@ async function guardarImagem(endereco) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');
   if (!b || b.disabled || (b.matches('.linha, .anotavel') && trechoMarcado())) return;
-  ACOES[b.dataset.a]({ ...b.dataset, ...pontoDoToque(e, b) });
+  ACOES[b.dataset.a]({ ...b.dataset, ...pontoDoToque(e, b), detalhe: e.detail, clientX: e.clientX, clientY: e.clientY });
 });
 document.addEventListener('submit', e => {
   if (e.target.id !== 'escrever') return;

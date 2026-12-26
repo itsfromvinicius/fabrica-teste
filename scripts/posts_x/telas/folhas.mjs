@@ -175,7 +175,7 @@ export function folhaAnotar() {
   return `${topo(TITULOS[onde])}<div class="miolo">${onde === 'texto' ? `<p class="citado">${limpo(trecho)}</p>` : ''}
     <div class="prontos">${PRONTAS[onde](p).map(pronta).join('')}</div>
     <form id="escrever"><textarea aria-label="Sua nota" placeholder="Ou escreva do seu jeito" rows="3" maxlength="2000">${limpo(texto)}</textarea><button class="marcar" ${texto.trim() ? '' : 'disabled'}>Guardar a nota</button></form>
-    ${geral ? '<p class="nota">Para falar de uma parte, feche e toque na frase ou no ponto da imagem.</p>' : ''}
+    ${geral ? '<p class="nota">Para falar de uma parte, feche e toque na frase, ou abra a imagem e toque em Anotar.</p>' : ''}
     ${botaoLeve('apagarNota', 'Apagar a nota', p)}${geral ? botaoLeve('editar', 'Mudar eu mesmo', p, semRede()) : ''}</div>`;
 }
 
