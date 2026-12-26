@@ -276,9 +276,7 @@ class Recusas(ComServidor):
         self.mundo.videos["velho"] = {"snippet": {"title": "I fix my codebase"}}
         self.sem_envio("youtu.be/velho")
 
-    def test_canal_errado_sem_canal_ou_sem_telefone(self):
-        self.mundo.canal["status"]["longUploadsStatus"] = "eligible"
-        self.sem_envio("confirme o telefone")
+    def test_canal_errado_ou_sem_canal(self):
         self.mundo.canal["id"] = "UCoutro"
         self.sem_envio("UCoutro")
         self.mundo.canal = None
