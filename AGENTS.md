@@ -11,7 +11,7 @@ Nesta ordem, antes de dizer que a mudança está pronta:
 1. `python -m unittest <módulos de teste do que mudou>`. A suíte inteira é do CI: `gh workflow run suite-a-pedido.yml --ref <branch>`.
 2. `python scripts/freios/freios.py --tudo --sem-testes` (regras em `docs/freios.md`). Sem a opção, roda a suíte inteira.
 
-Lint: `ruff check --config scripts/freios/ruff.toml .`
+Lint: `ruff check --config scripts/freios/ruff.toml .`; o commit formata sozinho o que você pôs no stage.
 
 Arquivo de código para em 20 mil bytes (~5 mil tokens); o que já passa não cresce. Desenho de módulo: skill `codebase-design`.
 

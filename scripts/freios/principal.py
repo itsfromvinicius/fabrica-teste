@@ -1,21 +1,52 @@
 import argparse
+import copy
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from scripts.freios import (
-    autoria, binario, catraca, comentarios, dados_pessoais, depuracao, externos, funcoes, ganchos, links, novidade, orcamento,
-    pasta_pessoal, segredo, sintaxe, skills, tamanho, testes,
+    autoria,
+    binario,
+    catraca,
+    comentarios,
+    dados_pessoais,
+    depuracao,
+    externos,
+    formatacao,
+    funcoes,
+    ganchos,
+    links,
+    novidade,
+    orcamento,
+    pasta_pessoal,
+    segredo,
+    sintaxe,
+    skills,
+    tamanho,
+    testes,
 )
 from scripts.freios.de_fora import configuracao_de_fora
 from scripts.freios.git import montar_contexto, raiz_do_repositorio
 
-POR_ARQUIVO = [tamanho, funcoes, comentarios, sintaxe, segredo, binario, dados_pessoais, depuracao, externos, pasta_pessoal]
+POR_ARQUIVO = [
+    tamanho,
+    funcoes,
+    comentarios,
+    sintaxe,
+    segredo,
+    binario,
+    dados_pessoais,
+    depuracao,
+    externos,
+    pasta_pessoal,
+]
 NO_COMMIT = POR_ARQUIVO + [autoria]
-DO_REPOSITORIO = [skills, links, orcamento, autoria, testes]
+DO_REPOSITORIO = [formatacao, skills, links, orcamento, autoria, testes]
 USO = """Os freios do repositório: tetos de tamanho, sem comentário, sintaxe, segredo, dados pessoais, print() esquecido,
 skills, links, orçamento de contexto e autoria dos commits.
 
 --commit confere só os arquivos que estão no commit e quem o assina (gancho pre-commit, até 3 s); o ESLint fica no CI.
+Antes de conferir, --commit formata o que está no stage (ruff format e oxfmt); com mudança fora do stage, só o índice.
 --mensagem recusa Co-authored-by na mensagem do commit (gancho commit-msg).
 --tudo confere o índice inteiro, sem arquivo não rastreado, e os commits da branch contra --base (CI).
 Tamanho, comentários, dados pessoais e print() têm como teto a medida do arquivo na main (o ponto em que a branch saiu de --base): encolher passa, crescer reprova e arquivo novo nasce dentro dos limites.
@@ -36,8 +67,11 @@ def ler_argumentos(argv):
     analisador.add_argument("--completo", action="store_true", help="lista todos os achados, sem cortar")
     analisador.add_argument("--sem-testes", action="store_true", help="não roda python -m unittest discover")
     analisador.add_argument("--raiz", help="raiz do repositório (padrão: a do diretório atual)")
-    analisador.add_argument("--repo", metavar="DONO/NOME",
-                            help="confere outro repo com as travas daqui e as exceções dele em scripts/fabrica/lista.json")
+    analisador.add_argument(
+        "--repo",
+        metavar="DONO/NOME",
+        help="confere outro repo com as travas daqui e as exceções dele em scripts/fabrica/lista.json",
+    )
     return analisador.parse_args(argv)
 
 
@@ -99,16 +133,44 @@ def linha_de_quem_passou(ctx, verificacao, divida):
     return f"✓ {verificacao.ID}{no_teto}"
 
 
+def conferir_em_separado(ctx, verificacao):
+    proprio = copy.copy(ctx)
+    proprio.avisos, proprio.sem_conferir = [], {}
+    return proprio, verificar_com_catraca(proprio, verificacao)
+
+
+def conferir(ctx, verificacoes):
+    if ctx.execucao != "commit":
+        yield from (conferir_em_separado(ctx, verificacao) for verificacao in verificacoes)
+        return
+    with ThreadPoolExecutor() as fila:
+        yield from fila.map(lambda verificacao: conferir_em_separado(ctx, verificacao), verificacoes)
+
+
 def executar(ctx, verificacoes, completo):
     falhas = []
-    for verificacao in verificacoes:
-        achados, divida = verificar_com_catraca(ctx, verificacao)
+    for verificacao, (proprio, (achados, divida)) in zip(verificacoes, conferir(ctx, verificacoes)):
+        ctx.avisos += proprio.avisos
+        ctx.sem_conferir.update(proprio.sem_conferir)
         if achados:
             falhas.append(verificacao)
-            imprimir_falha(verificacao, achados, completo, ctx)
+            imprimir_falha(verificacao, achados, completo, proprio)
         else:
-            print(linha_de_quem_passou(ctx, verificacao, divida))
+            print(linha_de_quem_passou(proprio, verificacao, divida))
     return falhas
+
+
+def montar_e_formatar(args):
+    raiz = Path(args.raiz) if args.raiz else raiz_do_repositorio(Path.cwd())
+    de_fora = configuracao_de_fora(args.repo, args.base, args.modo) if args.repo else None
+    ctx = montar_contexto(raiz, args.modo, args.base, de_fora)
+    if args.modo == "commit" and not args.so and not args.repo:
+        feitos = formatacao.formatar(ctx)
+        for linha in feitos:
+            print(linha)
+        if feitos:
+            ctx = montar_contexto(raiz, args.modo, args.base)
+    return raiz, ctx
 
 
 def conferir_mensagem(caminho):
@@ -128,9 +190,7 @@ def main(argv=None):
     if desconhecidos:
         print(f"verificação desconhecida: {', '.join(desconhecidos)}", file=sys.stderr)
         return 2
-    raiz = Path(args.raiz) if args.raiz else raiz_do_repositorio(Path.cwd())
-    de_fora = configuracao_de_fora(args.repo, args.base, args.modo) if args.repo else None
-    ctx = montar_contexto(raiz, args.modo, args.base, de_fora)
+    raiz, ctx = montar_e_formatar(args)
     falhas = executar(ctx, verificacoes_do_modo(args), args.completo)
     if not args.repo and ganchos.desligados(raiz):
         ctx.avisos.append(ganchos.AVISO)
