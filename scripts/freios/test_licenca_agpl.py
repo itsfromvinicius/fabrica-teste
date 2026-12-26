@@ -6,7 +6,7 @@ from scripts.freios import de_fora, principal
 from scripts.freios.apoio_de_teste import RepositorioTemporario
 from scripts.freios.contexto import carregar_json
 
-SLUG = "vinicius928e8r84/PerpetualMiner"
+SLUG = "itsfromvinicius/PerpetualMiner"
 LICENCA = "licencas/agpl-3.0/LICENSE.md"
 PARECIDOS = ("LICENSE.md", "licencas/agpl-3.0/OUTRO.md", "licencas/mit/LICENSE.md", "docs/licencas/agpl-3.0/LICENSE.md")
 GRANDE = "texto " * carregar_json("limites.json")["tamanho"]["bytes_maximos"] + "\n"
