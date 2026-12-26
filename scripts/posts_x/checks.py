@@ -10,6 +10,7 @@ from scripts.posts_x import conectar, conta, fila, marcar, marcas_do_robo, publi
 
 PARECIDO = 0.8
 MENOR_COMPARACAO = 4
+MAIOR_TRECHO = 90
 PASSO = timedelta(minutes=30)
 DIAS_DE_BUSCA = 14
 
@@ -19,6 +20,7 @@ class Outro:
     chave: str
     onde: str
     recente: bool
+    escrito: str
     numero: str | None = None
 
 
@@ -28,7 +30,8 @@ def _check(nome, falha="", bloqueia=True):
 
 @lru_cache(maxsize=2)
 def _lidos_do_coletor(caminho, _mudou_em):
-    return [(texto.igual(i["texto"]), i["data"].replace("Z", "+00:00")) for i in guarda.ler(caminho) if i["tipo"] in ("post", "fio")]
+    lidos = [i for i in guarda.ler(caminho) if i["tipo"] in ("post", "fio")]
+    return [(texto.igual(i["texto"]), i["data"].replace("Z", "+00:00"), i["texto"]) for i in lidos]
 
 
 def _do_coletor(pasta):
@@ -38,15 +41,18 @@ def _do_coletor(pasta):
 
 def outros(pasta, estado, agora):
     achados = []
-    ja_saiu = [(linha["chave"], linha["quando"]) for linha in saiu.ler(pasta) if linha["rede"] == "x"]
-    for chave, data in ja_saiu + _do_coletor(pasta):
+    do_coletor = _do_coletor(pasta)
+    escritos = {chave: escrito for chave, _, escrito in do_coletor}
+    anotados = [(linha["chave"], linha["quando"]) for linha in saiu.ler(pasta) if linha["rede"] == "x"]
+    ja_saiu = [(chave, data, escritos.get(chave, chave)) for chave, data in anotados]
+    for chave, data, escrito in ja_saiu + do_coletor:
         quando = fila.momento(data).astimezone(agora.tzinfo)
-        achados.append(Outro(chave, f"já saiu em {quando:%d/%m/%Y}", agora - quando < saiu.JANELA))
+        achados.append(Outro(chave, f"já saiu em {quando:%d/%m/%Y}", agora - quando < saiu.JANELA, escrito))
     for post in fila.com(estado, "aprovado", "enviando", "duvida", "parado"):
         quando = fila.momento(post["quando"]).astimezone(agora.tzinfo)
-        onde = "pode já ter saído" if post["estado"] != "aprovado" else f"marcado para {quando:%d/%m às %H:%M}"
+        onde = "pode já ter saído" if post["estado"] != "aprovado" else f"está marcado para {quando:%d/%m às %H:%M}"
         if post["estado"] != "parado" or post["enviados"]:
-            achados += [Outro(texto.igual(parte), onde, True, post.get("revisao")) for parte in post["partes"]]
+            achados += [Outro(texto.igual(parte), onde, True, parte, post.get("revisao")) for parte in post["partes"]]
     return achados
 
 
@@ -80,6 +86,11 @@ def semelhanca(uma, outra):
     return 2 * (a & b).total() / total
 
 
+def _trecho(escrito):
+    linha = next((parte.strip() for parte in escrito.split("\n") if parte.strip()), "")
+    return linha if len(linha) <= MAIOR_TRECHO else linha[:MAIOR_TRECHO].rsplit(" ", 1)[0] + "…"
+
+
 def _duplicado(chaves, numero, conhecidos):
     parecidos = []
     for outro in conhecidos:
@@ -89,7 +100,7 @@ def _duplicado(chaves, numero, conhecidos):
             return _check("duplicado", f"Igual a um post que {outro.onde}")
         maior = max((semelhanca(chave, outro.chave) for chave in chaves), default=0)
         if maior >= PARECIDO:
-            parecidos.append((maior, outro.onde))
+            parecidos.append((maior, f"{outro.onde}: “{_trecho(outro.escrito)}”"))
     return _check("duplicado", f"Quase igual a um post que {max(parecidos)[1]}" if parecidos else "", bloqueia=False)
 
 
