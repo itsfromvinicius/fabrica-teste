@@ -64,12 +64,16 @@ arquivo.addEventListener('change', async () => {
   }
   arrumar()
 })
+const travar = ms => { for (const fim = Date.now() + ms; Date.now() < fim;); }
+enviar.addEventListener('mousedown', () => { if (falha === 'clique_lento') travar(1500) })
 enviar.addEventListener('click', async () => {
   const partes = blocos().map(b => ({texto: b.querySelector('textarea').value, anexos: b.anexos}))
   janela.hidden = true
   sessionStorage.removeItem(chaveDoRascunho)
   if (falha === 'recusado') return document.body.insertAdjacentHTML('beforeend', '<div>This request looks like it might be automated.</div>')
-  const novos = await (await fetch('/enviar', {method: 'POST', body: JSON.stringify(partes)})).json()
+  const pedido = fetch('/enviar', {method: 'POST', body: JSON.stringify(partes)})
+  if (falha === 'clique_preso') travar(2500)
+  const novos = await (await pedido).json()
   if (falha !== 'so_no_perfil') mostrar(novos)
 })
 if (location.pathname === '/compose/post') {

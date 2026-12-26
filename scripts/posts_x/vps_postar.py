@@ -169,7 +169,11 @@ def _clicar_e_confirmar(robo, pagina, partes, feito):
         raise site.TelaDiferente("o botão de parar foi ligado")
     print("CLIQUE", flush=True)
     feito["clicou"] = True
-    vps_tela.clicar(pagina, partes)
+    try:
+        vps_tela.clicar(pagina, partes)
+    except Exception:
+        traceback.print_exc()
+        vps_tela.sem_aviso(pagina)
     vps_tela.confirmar(pagina, robo.base, partes, feito["achados"])
     _guardar_provas(robo, pagina, feito["achados"])
 
