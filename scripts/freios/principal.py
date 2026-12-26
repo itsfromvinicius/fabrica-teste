@@ -4,19 +4,22 @@ from pathlib import Path
 
 from scripts.freios import (
     autoria, binario, catraca, comentarios, dados_pessoais, depuracao, externos, funcoes, ganchos, links, novidade, orcamento,
-    pasta_pessoal, segredo, sintaxe, skills, tamanho, testes,
+    pasta_pessoal, segredo, sequencia, sintaxe, skills, tamanho, testes,
 )
 from scripts.freios.de_fora import configuracao_de_fora
 from scripts.freios.git import montar_contexto, raiz_do_repositorio
 
 POR_ARQUIVO = [tamanho, funcoes, comentarios, sintaxe, segredo, binario, dados_pessoais, depuracao, externos, pasta_pessoal]
 NO_COMMIT = POR_ARQUIVO + [autoria]
+NA_SEQUENCIA = [segredo, dados_pessoais]
 DO_REPOSITORIO = [skills, links, orcamento, autoria, testes]
 USO = """Os freios do repositório: tetos de tamanho, sem comentário, sintaxe, segredo, dados pessoais, print() esquecido,
 skills, links, orçamento de contexto e autoria dos commits.
 
 --commit confere só os arquivos que estão no commit e quem o assina (gancho pre-commit, até 3 s); o ESLint fica no CI.
 --mensagem recusa Co-authored-by na mensagem do commit (gancho commit-msg).
+--sequencia confere segredo e dado pessoal no commit de merge, rebase e cherry-pick (ganchos prepare-commit-msg e
+pre-applypatch); no merge, só o que difere dos dois lados.
 --tudo confere o índice inteiro, sem arquivo não rastreado, e os commits da branch contra --base (CI).
 Tamanho, comentários, dados pessoais e print() têm como teto a medida do arquivo na main (o ponto em que a branch saiu de --base): encolher passa, crescer reprova e arquivo novo nasce dentro dos limites.
 Sai com 0 quando tudo passa e com 1 quando alguma verificação falha."""
@@ -30,6 +33,7 @@ def ler_argumentos(argv):
     modo = analisador.add_mutually_exclusive_group(required=True)
     modo.add_argument("--commit", action="store_const", dest="modo", const="commit")
     modo.add_argument("--mensagem", metavar="ARQUIVO", help="confere o arquivo com a mensagem do commit")
+    modo.add_argument("--sequencia", action="store_const", dest="modo", const="sequencia")
     modo.add_argument("--tudo", action="store_const", dest="modo", const="tudo")
     analisador.add_argument("--base", default="origin/main", help="ref contra a qual os commits são conferidos")
     analisador.add_argument("--so", action="append", default=[], metavar="ID", help="roda só esta verificação")
@@ -61,11 +65,23 @@ def descrever(achado):
     return f"{onde}: {achado.detalhe}" if onde else achado.detalhe
 
 
-def imprimir_falha(verificacao, achados, completo):
+def propostas(ctx, verificacao, achados):
+    propor = getattr(verificacao, "propor", None)
+    if propor is None or ctx is None:
+        return {}
+    por_arquivo = {achado.arquivo: achado for achado in achados}
+    return {arquivo: propor(ctx, achado) for arquivo, achado in por_arquivo.items()}
+
+
+def imprimir_falha(verificacao, achados, completo, ctx=None):
     print(f"✗ {verificacao.ID}: {verificacao.TITULO} ({len(achados)})")
     mostrados = achados if completo else achados[:LINHAS_POR_VERIFICACAO]
+    sugeridas = propostas(ctx, verificacao, mostrados)
     for achado in mostrados:
         print("    " + descrever(achado).replace("\n", "\n      "))
+        proposta = sugeridas.pop(achado.arquivo, None)
+        if proposta:
+            print("      " + proposta.replace("\n", "\n      "))
     if len(mostrados) < len(achados):
         print(f"    ... e mais {len(achados) - len(mostrados)} (use --completo para listar todos)")
     print(f"  Conserto: {verificacao.CONSERTO}")
@@ -93,7 +109,7 @@ def executar(ctx, verificacoes, completo):
         achados, divida = verificar_com_catraca(ctx, verificacao)
         if achados:
             falhas.append(verificacao)
-            imprimir_falha(verificacao, achados, completo)
+            imprimir_falha(verificacao, achados, completo, ctx)
         else:
             print(linha_de_quem_passou(ctx, verificacao, divida))
     return falhas
@@ -104,6 +120,30 @@ def conferir_mensagem(caminho):
     if achados:
         imprimir_falha(autoria, achados, True)
     return 1 if achados else 0
+
+
+def conferir_sequencia(raiz, base):
+    if sequencia.ja_conferido(raiz):
+        return 0
+    ctx = montar_contexto(raiz, "commit", base)
+    caminhos = sequencia.caminhos_para_conferir(raiz)
+    ctx.alvos = [e for e in ctx.alvos if e.caminho in caminhos]
+    falhou = False
+    for verificacao in NA_SEQUENCIA:
+        achados, _ = verificar_com_catraca(ctx, verificacao)
+        if achados:
+            falhou = True
+            imprimir_falha(verificacao, achados, False)
+    for aviso in ctx.avisos:
+        print(f"aviso: {aviso}")
+    if falhou:
+        print("\n" + sequencia.como_seguir(raiz))
+    return 1 if falhou else 0
+
+
+def marcar_o_conferido(args, raiz):
+    if args.modo == "commit" and not args.so:
+        sequencia.marcar(raiz)
 
 
 def main(argv=None):
@@ -117,6 +157,8 @@ def main(argv=None):
         print(f"verificação desconhecida: {', '.join(desconhecidos)}", file=sys.stderr)
         return 2
     raiz = Path(args.raiz) if args.raiz else raiz_do_repositorio(Path.cwd())
+    if args.modo == "sequencia":
+        return conferir_sequencia(raiz, args.base)
     de_fora = configuracao_de_fora(args.repo, args.base, args.modo) if args.repo else None
     ctx = montar_contexto(raiz, args.modo, args.base, de_fora)
     falhas = executar(ctx, verificacoes_do_modo(args), args.completo)
@@ -127,6 +169,7 @@ def main(argv=None):
     if falhas:
         print(f"\n{len(falhas)} verificação(ões) falharam: {', '.join(v.ID for v in falhas)}")
         return 1
+    marcar_o_conferido(args, raiz)
     faltou = ", ".join(ctx.sem_conferir.values())
     print(f"\nnada reprovou, mas NÃO conferi {faltou}" if faltou else "\ntudo certo")
     return 0
