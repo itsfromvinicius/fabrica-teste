@@ -8,7 +8,7 @@ from pathlib import Path
 from scripts.freios.dependencias import pasta_comum
 from scripts.freios.fronteiras_mapa import entradas_js, pastas_js
 
-PROGRAMA = Path("scripts/freios/node_modules/dependency-cruiser/bin/dependency-cruiser.mjs")
+PROGRAMA = Path(__file__).resolve().parent / "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs"
 MENOS_COLETA_DE_LIXO = "--max-semi-space-size=64"
 
 
@@ -25,8 +25,8 @@ def configuracao(caminhos, entradas, prefixos):
     return {"forbidden": regras, "options": {"doNotFollow": {"path": "node_modules"}, "tsPreCompilationDeps": True}}
 
 
-def instalado(raiz):
-    return (Path(raiz) / PROGRAMA).is_file() and shutil.which("node") is not None
+def instalado():
+    return PROGRAMA.is_file() and shutil.which("node") is not None
 
 
 def rodar(repositorio, raiz, arquivo, alvos):
@@ -35,7 +35,7 @@ def rodar(repositorio, raiz, arquivo, alvos):
     comando = [
         "node",
         MENOS_COLETA_DE_LIXO,
-        str(Path(repositorio) / PROGRAMA),
+        str(PROGRAMA),
         "--config",
         str(arquivo),
         "--output-type",

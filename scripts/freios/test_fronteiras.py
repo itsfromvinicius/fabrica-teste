@@ -7,7 +7,6 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.freios import fronteiras, fronteiras_js, fronteiras_mapa, fronteiras_python, principal
-from scripts.freios.contexto import RAIZ_PADRAO
 from scripts.freios.fronteiras_mapa import LISTA
 from scripts.freios.git import montar_contexto
 
@@ -29,6 +28,7 @@ LOJA = {
     "web/a/dentro.ts": "export const um = 1;\n",
     "web/b/uso.ts": "import { um } from '../a/entrada.ts';\nexport const dois = um + 1;\n",
 }
+QUEM = ("-c", "user.name=a", "-c", "user.email=a@b.c")
 ENTRADAS = {"scripts/loja": ["venda"], "web/a": ["entrada.ts"], ".pi/x/calmo": ["calmo.ts"]}
 
 
@@ -38,13 +38,9 @@ class ComRepositorio(unittest.TestCase):
         self.addCleanup(pasta.cleanup)
         self.raiz = Path(pasta.name)
         self.git("init", "-q")
-        ferramentas = self.raiz / "scripts/freios/node_modules"
-        ferramentas.parent.mkdir(parents=True)
-        ferramentas.symlink_to(RAIZ_PADRAO / "scripts/freios/node_modules")
-        (self.raiz / ".git/info/exclude").write_text("node_modules\n", encoding="utf-8")
         self.da_main = {**VAZIA, "entradas": ENTRADAS}
         self.guardar({**LOJA, LISTA: json.dumps(self.da_main)})
-        self.git("-c", "user.name=a", "-c", "user.email=a@b.c", "commit", "-q", "--no-verify", "-m", "base")
+        self.git(*QUEM, "commit", "-q", "--no-verify", "-m", "base")
 
     def git(self, *args):
         ambiente = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -245,6 +241,21 @@ class TesteDoCommit(ComRepositorio):
         self.git("rm", "-q", LISTA)
         [achado] = self.conferir(base="HEAD")
         self.assertIn("traga de volta", achado.detalhe)
+
+    def test_ramo_que_saiu_antes_da_lista_so_recebe_aviso(self):
+        self.git("checkout", "-q", "--orphan", "antiga")
+        self.git("rm", "-q", "--cached", LISTA)
+        self.git(*QUEM, "commit", "-q", "--no-verify", "-m", "antes da lista")
+        self.git("branch", "com-lista")
+        self.git("symbolic-ref", "HEAD", "refs/heads/com-lista")
+        self.git("add", LISTA)
+        self.git(*QUEM, "commit", "-q", "--no-verify", "-m", "lista")
+        self.git("symbolic-ref", "HEAD", "refs/heads/antiga")
+        self.git("rm", "-q", "--cached", LISTA)
+        self.assertEqual(self.conferir(base="com-lista"), [])
+        [aviso] = self.ctx.avisos
+        self.assertIn("nada é cobrado até trazer a base", aviso)
+        self.assertNotIn("pulado", aviso)
 
     def test_repositorio_sem_a_lista_nao_e_cobrado(self):
         self.git("rm", "-q", LISTA)

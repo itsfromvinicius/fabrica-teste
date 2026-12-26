@@ -105,7 +105,7 @@ def _conferir_js(ctx, listas):
     alvos = _alvos(ctx, caminhos)
     if not alvos:
         return []
-    if not fronteiras_js.instalado(ctx.raiz):
+    if not fronteiras_js.instalado():
         return _pular(ctx, "dependency-cruiser", "python3 scripts/freios/dependencias.py")
     entradas = listas[1]["entradas"]
     prefixos = {**listas[1]["prefixos_js"], **listas[0]["prefixos_js"]}
@@ -131,6 +131,10 @@ def _lista_apagada(ctx):
     ponto = ponto_de_comparacao(ctx.raiz, ctx.base)
     if ponto and caminhos_na_ref(ctx.raiz, ponto, LISTA):
         return [Achado(ID, LISTA, "a main tem esta lista e a branch a apagou: traga de volta")]
+    if ponto and caminhos_na_ref(ctx.raiz, ctx.base, LISTA):
+        ctx.avisos.append(
+            "fronteiras: esta mudança saiu da base antes da lista de módulos; nada é cobrado até trazer a base"
+        )
     return []
 
 
