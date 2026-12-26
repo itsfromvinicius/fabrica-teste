@@ -8,4 +8,6 @@ Num clone novo, rode `npm ci --prefix scripts/freios` uma vez: ele instala o ESL
 
 Antes de conferir, o commit formata o que está no stage: `ruff format` em Python e `oxfmt` em JS/TS, largura 120. Arquivo com mudança fora do stage é formatado só no stage, e o disco fica como estava. Não formata (e diz) o que passaria de um teto de tamanho ou de função, nem durante merge, rebase, cherry-pick ou revert. No CI, só os arquivos da PR são conferidos, sem reescrever; PR que saiu da `main` antes do formatador só é avisada, até trazer a `main`.
 
+Num worktree cujo `scripts/freios/node_modules` é um atalho, o oxfmt entra com `python3 -m scripts.freios.dependencias`: o `npm ci` falha ali, porque o atalho é só leitura.
+
 O push não roda nada: cada verificação fica no commit, em até 3 s, ou no CI, com os testes e o ESLint; a suíte inteira fica no CI, não na VPS.

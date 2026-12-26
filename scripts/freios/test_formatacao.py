@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from scripts.freios import formatacao, principal, sem_pulo
@@ -152,7 +153,17 @@ class NoCommit(unittest.TestCase):
         codigo, saida = clone.commit()
         self.assertEqual(codigo, 0, saida)
         self.assertIn("NÃO formatei b.ts", saida)
+        self.assertIn("rode python3 -m scripts.freios.dependencias", saida)
+        self.assertNotIn("npm ci", saida)
         self.assertEqual(clone.gravado("b.ts"), TS_TORTO)
+
+    def test_instalacao_propria_sem_o_oxfmt_manda_o_npm_ci(self):
+        clone = Clone(self, modulos=False)
+        (clone.repo.raiz / "scripts/freios/node_modules").mkdir()
+        clone.repo.adicionar("b.ts", TS_TORTO)
+        codigo, saida = clone.commit()
+        self.assertEqual(codigo, 0, saida)
+        self.assertIn("rode npm ci --prefix scripts/freios", saida)
 
     def test_modelo_html_dentro_do_ts_nao_e_reescrito(self):
         clone = Clone(self)
@@ -248,6 +259,52 @@ class NoCI(unittest.TestCase):
             codigo, saida = self.rodar()
         self.assertEqual(codigo, 1, saida)
         self.assertIn("NÃO formatei novo.ts", saida)
+
+
+@unittest.skipUnless(TEM, "sh, ruff e oxfmt são necessários")
+class EmLote(unittest.TestCase):
+    def preparar(self, arquivos):
+        clone = Clone(self)
+        for caminho, conteudo in arquivos.items():
+            clone.repo.adicionar(caminho, conteudo)
+        return clone, montar_contexto(clone.repo.raiz, "commit", "main")
+
+    def test_um_processo_do_ruff_e_um_do_oxfmt_por_commit(self):
+        arquivos = {f"a{n}.py": TORTO for n in range(3)} | {f"b{n}.ts": TS_TORTO for n in range(3)}
+        clone, ctx = self.preparar(arquivos)
+        with mock.patch.object(formatacao.subprocess, "run", wraps=subprocess.run) as rodou:
+            formatacao.formatar(ctx)
+        programas = sorted(Path(c.args[0][0]).name for c in rodou.call_args_list if c.args[0][0] != "git")
+        self.assertEqual(programas, ["oxfmt", "ruff"])
+        self.assertEqual((clone.disco("a2.py"), clone.disco("b2.ts")), (CERTO, TS_CERTO))
+
+    def test_erro_de_sintaxe_num_arquivo_nao_impede_os_outros(self):
+        arquivos = {"a.py": TORTO, "ruim.py": "x = (\n", "b.ts": TS_TORTO, "ruim.ts": "const = (\n"}
+        clone, ctx = self.preparar(arquivos)
+        saida = "\n".join(formatacao.formatar(ctx))
+        self.assertEqual((clone.disco("a.py"), clone.disco("b.ts")), (CERTO, TS_CERTO))
+        self.assertIn("NÃO formatei ruim.py", saida)
+        self.assertIn("NÃO formatei ruim.ts", saida)
+
+    def test_o_lote_da_o_mesmo_byte_que_um_arquivo_por_vez(self):
+        python = [
+            "a.py",
+            "-x.py",
+            "p [1]/[id].py",
+            ".oculta/h.py",
+            "dist/d.py",
+            "scripts/crew.py",
+            "node_modules/p/n.py",
+        ]
+        javascript = ["b.ts", "-y.ts", "p [1]/[id].ts", ".oculta/h.mjs", "dist/d.cjs", "c.js", "node_modules/p/n.mts"]
+        variantes = ["{}", "\ufeff{}", "{}\r\n", "{}\n\n\n"]
+        _, ctx = self.preparar({})
+        for formatador in formatacao.FORMATADORES:
+            eh_python = ".py" in formatador.extensoes
+            caminhos, linha = (python, "x = {  'a':1 }") if eh_python else (javascript, "const  a = {b:1}")
+            meus = {c: variantes[n % 4].format(linha).encode() for n, c in enumerate(caminhos)}
+            um_a_um = {c: formatador.filtrar(ctx.raiz, c, v).stdout for c, v in meus.items()}
+            self.assertEqual({c: d for c, (d, _) in formatador.em_lote(ctx.raiz, meus).items()}, um_a_um)
 
 
 class SaidaEmOrdem(unittest.TestCase):
