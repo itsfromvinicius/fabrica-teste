@@ -43,7 +43,7 @@ class DoApp(ComToque):
 
     def outro_post(self, frase):
         dados = revisar.ler(self.pasta)
-        versao = {"n": 1, "texto": frase, "imagem": "", "mudou": ""}
+        versao = {"n": 1, "texto": frase, "imagem": "", "mudou": "", "checado": True}
         novo = {"id": "b", "titulo": "B", "estado": "aprovado", "versoes": [versao], "comentarios": []}
         dados["posts"].append(novo | {"opcoes": {"textos": [], "imagens": []}})
         revisar.gravar(self.pasta, dados)

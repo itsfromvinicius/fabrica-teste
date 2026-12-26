@@ -171,7 +171,7 @@ def do_post(vista, post):
         duplicado = _duplicado({texto.igual(p["texto"]) for p in partes}, post["id"], vista.outros)
     except (ValueError, KeyError):
         duplicado = _check("duplicado", f"Não consegui ler o que já saiu ({saiu.ARQUIVO})")
-    feitos = [duplicado, _tamanho(partes), _link(partes), _texto(partes), _imagem(pasta, partes)]
+    feitos = [_check("revisao", revisar.aviso_texto(versao)), duplicado, _tamanho(partes), _link(partes), _texto(partes), _imagem(pasta, partes)]
     return [*feitos, _conta(), _aprovado(pasta, estado, item, vista.agora), _horario(estado, item)]
 
 
