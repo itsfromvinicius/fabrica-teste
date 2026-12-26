@@ -28,7 +28,7 @@ Read the one reference that matches the language:
 
 Keep a tool the repository already uses. Install as a development dependency with the repository's package manager.
 
-Done when the installed tool prints its version and you can say in one sentence why it fits this stack.
+Done when the installed tool runs in this repository and prints its version.
 
 ## 3. One command
 
@@ -65,4 +65,4 @@ Done when the command appears exactly once.
 
 ## Report
 
-Tell the user the tool and why, the command, the files changed, the mutant that survived and then died, and what stays unchecked: files the command skips, a diff limited by file, a language with no usable tool.
+Tell the user the tool, the command, the files changed, the mutant that survived and then died, and what stays unchecked: files the command skips, a diff limited by file, a language with no usable tool.
