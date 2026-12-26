@@ -1,6 +1,8 @@
 import contextlib
 import io
+import os
 import unittest
+from unittest import mock
 
 from scripts.freios import principal
 from scripts.freios.apoio_de_teste import RepositorioTemporario
@@ -10,6 +12,10 @@ class TesteDoPrincipal(unittest.TestCase):
     def setUp(self):
         self.repo = RepositorioTemporario()
         self.addCleanup(self.repo.limpar)
+        self.repo.escrever(".git/nomes.txt", "Fulana Inventada\n")
+        lista = mock.patch.dict(os.environ, {"FREIOS_NOMES": str(self.repo.raiz / ".git" / "nomes.txt")})
+        lista.start()
+        self.addCleanup(lista.stop)
 
     def rodar(self, *argumentos):
         saida = io.StringIO()
@@ -27,7 +33,7 @@ class TesteDoPrincipal(unittest.TestCase):
         self.repo.adicionar("a.md", "x" * 20001)
         codigo, saida = self.rodar("--commit")
         self.assertEqual(codigo, 1)
-        self.assertIn("a.md: 20001 bytes", saida)
+        self.assertIn("a.md: 5.001 tokens, teto 5.000 (20001 bytes", saida)
         self.assertIn("Conserto:", saida)
 
     def test_no_commit_so_confere_o_que_esta_preparado(self):
@@ -46,10 +52,10 @@ class TesteDoPrincipal(unittest.TestCase):
         self.assertEqual(codigo, 1)
         self.assertIn("grande.md", saida)
 
-    def test_commit_roda_tamanho_comentarios_e_pasta_pessoal(self):
+    def test_commit_roda_tamanho_comentarios_e_dados_que_nao_podem_sair(self):
         _, saida = self.rodar("--commit")
         self.assertEqual(
-            [linha[2:] for linha in saida.splitlines() if linha.startswith(("✓", "✗"))], ["tamanho", "comentarios", "pasta_pessoal"]
+            [linha[2:] for linha in saida.splitlines() if linha.startswith(("✓", "✗"))], ["tamanho", "comentarios", "segredo", "dados_pessoais", "pasta_pessoal"]
         )
 
     def test_tudo_roda_todas_as_verificacoes(self):

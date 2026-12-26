@@ -225,11 +225,11 @@ def anotar(linhas):
 
 def avisar(chief, linhas):
     calado = crew.module("crew_rotina").calado
-    chegam = [linha for linha in linhas if not calado(linha)]
     try:
-        if chegam:
-            for caixa, itens in crew.module("crew_chefes").separar(chegam).items():
-                corpo = json.dumps(itens, ensure_ascii=False) if isinstance(itens[0], dict) else " | ".join(itens)
+        for caixa, itens in crew.module("crew_chefes").separar(linhas).items():
+            chegam = [item for item in itens if not calado(item, caixa)]
+            if chegam:
+                corpo = json.dumps(chegam, ensure_ascii=False) if isinstance(chegam[0], dict) else " | ".join(chegam)
                 crew.tell_chief(chief, PREFIXO + corpo, caixa)
         textos = [linha["texto"] for linha in linhas if calado(linha)]
         if textos:

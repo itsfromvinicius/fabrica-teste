@@ -68,7 +68,8 @@ def contar(ficha, texto):
 def encerrar(ficha, desfecho):
     with contextlib.suppress(OSError):
         gravar(dict(ficha, desfecho=desfecho))
-    if ficha.get("de_outro") and desfecho == DEU_CERTO:
+    chefes = crew.module("crew_chefes")
+    if ficha.get("de_outro") and desfecho == DEU_CERTO and ficha.get("chefe", chefes.SUPERIOR) == chefes.SUPERIOR:
         crew.module("crew_vigia").anotar(["- %s: %s. Log: %s" % (ficha["nome"], desfecho, caminho(ficha["id"], "log"))])
     else:
         contar(ficha, desfecho)
