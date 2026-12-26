@@ -8,7 +8,7 @@ ARQUIVO = "novidades-exemplo.jsonl"
 
 def _data_com_fuso(linha):
     try:
-        quando = datetime.fromisoformat(json.loads(linha.decode("utf-8"))["data"])
+        quando = datetime.fromisoformat(json.loads(linha.decode("utf-8-sig"))["data"])
     except (ValueError, KeyError, TypeError):
         return None
     return quando if quando.tzinfo else None

@@ -118,6 +118,12 @@ class LimparExemplo(unittest.TestCase):
         self.assertEqual(limpar(self.pasta, 7, AGORA), 1)
         self.assertEqual(self.arquivo.read_bytes(), cortada)
 
+    def test_marca_de_utf8_no_comeco_nao_salva_o_item_velho(self):
+        novo = com_idade("novo", days=1)
+        self.gravar("\ufeff" + com_idade("velho", days=8), novo)
+        self.assertEqual(limpar(self.pasta, 7, AGORA), 1)
+        self.conferir(novo)
+
     def test_separador_unicode_no_texto_nao_parte_o_item(self):
         novo = com_idade("um\u2028dois", days=1)
         self.gravar(com_idade("tres\u2028quatro", days=8), novo)
