@@ -12,3 +12,5 @@ article { display: grid; gap: 10px; padding: 16px 0; border-bottom: 2px solid va
 .rascunho textarea { width: 100%; padding: 8px 10px; border: 2px solid var(--tinta); font-weight: 500; resize: vertical; }
 .abrir { display: flex; align-items: center; justify-content: center; min-height: 50px; background: var(--marca); color: var(--sobre); font-weight: 750; text-decoration: none; }
 .nao { justify-self: start; min-height: 44px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.aberto { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; font-weight: 750; }
+.aberto button { min-height: 44px; padding: 0 16px; border: 2px solid var(--tinta); font-weight: 750; }

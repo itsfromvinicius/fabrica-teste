@@ -52,13 +52,18 @@ class Lista(ComRascunhos):
         [item] = responder.dados(self.pasta)["itens"]
         self.assertEqual((item["id"], list(item["rascunhos"])), ("5", ["reply"]))
 
-    def test_usei_tira_so_o_botao_usado_e_nao_serve_tira_o_item(self):
+    def test_abrir_guarda_o_texto_e_so_postei_ou_nao_serve_tiram(self):
         self.escrever(self.item("1", 1), self.item("2", 2))
         responder.registrar(self.pasta, {"id": "1", "o_que": "usei", "tipo": "reply", "texto": "Mudei o texto."})
+        aberto = responder.dados(self.pasta)["itens"][0]
+        self.assertEqual((aberto["rascunhos"]["reply"], aberto["abertos"]), ("Mudei o texto.", ["reply"]))
+        with self.assertRaises(revisar.Recusa):
+            responder.registrar(self.pasta, {"id": "1", "o_que": "postei", "tipo": "quote"})
+        responder.registrar(self.pasta, {"id": "1", "o_que": "postei", "tipo": "reply"})
         self.assertEqual(list(responder.dados(self.pasta)["itens"][0]["rascunhos"]), ["quote"])
         responder.registrar(self.pasta, {"id": "2", "o_que": "nao_serve"})
         self.assertEqual(self.ids(), ["1"])
-        um, dois = self.anotado()
+        um, _, dois = self.anotado()
         self.assertEqual((um["autor"], um["o_que"], um["tipo"], um["texto"]), ("exemplo_ana", "usei", "reply", "Mudei o texto."))
         self.assertEqual(set(dois), {"id", "autor", "o_que", "quando"})
 
@@ -73,7 +78,7 @@ class Lista(ComRascunhos):
 
     def test_pedido_que_nao_serve_nao_anota_nada(self):
         self.escrever(self.item("1", 1))
-        for pedido in ({"id": "9", "o_que": "nao_serve"}, {"id": "1", "o_que": "postei"}, {"id": "1", "o_que": "usei", "tipo": "reply", "texto": " "}):
+        for pedido in ({"id": "9", "o_que": "nao_serve"}, {"id": "1", "o_que": "curti"}, {"id": "1", "o_que": "usei", "tipo": "reply", "texto": " "}):
             with self.assertRaises(revisar.Recusa):
                 responder.registrar(self.pasta, pedido)
         self.assertFalse((self.pasta.parent / responder.PASTA / "retorno.jsonl").exists())

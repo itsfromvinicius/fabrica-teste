@@ -26,12 +26,15 @@ def _linhas(arquivo):
 
 
 def _toques(pasta):
-    usados = {}
+    fechados, abertos = {}, {}
     for toque in _linhas(pasta.parent / PASTA / "retorno.jsonl"):
         if isinstance(toque, dict):
-            o_que = toque.get("tipo") if toque.get("o_que") == "usei" else toque.get("o_que")
-            usados.setdefault(str(toque.get("id")), set()).add(str(o_que))
-    return usados
+            numero, o_que, tipo = str(toque.get("id")), toque.get("o_que"), str(toque.get("tipo"))
+            if o_que == "usei":
+                abertos.setdefault(numero, {})[tipo] = str(toque.get("texto", ""))
+            else:
+                fechados.setdefault(numero, set()).add(tipo if o_que == "postei" else str(o_que))
+    return fechados, abertos
 
 
 def _do_dia(pasta, dia):
@@ -53,18 +56,22 @@ def _publicado(cru, agora):
     return momento if agora - DIA < momento <= agora + FOLGA else None
 
 
-def _item(cru, agora, usados):
+def _item(cru, agora, toques):
     if not isinstance(cru, dict):
         return None
     link = LINK.fullmatch(str(cru.get("link")))
     momento = _publicado(cru, agora)
-    if not link or link[1] != cru.get("id") or not momento or "nao_serve" in usados.get(link[1], ()):
+    if not link or link[1] != cru.get("id") or not momento:
         return None
-    rascunhos = {tipo: str(cru[tipo]) for tipo in BOTOES if cru.get(tipo) and tipo not in usados.get(link[1], ())}
+    fechados, abertos = (lado.get(link[1], ()) for lado in toques)
+    if "nao_serve" in fechados:
+        return None
+    abertos = dict(abertos or {})
+    rascunhos = {tipo: abertos.get(tipo) or str(cru[tipo]) for tipo in BOTOES if cru.get(tipo) and tipo not in fechados}
     if not rascunhos:
         return None
     campos = {chave: str(cru.get(chave, "")) for chave in ("id", "link", "autor", "texto")}
-    return campos | {"publicado_em": momento.astimezone(timezone.utc).isoformat(), "rascunhos": rascunhos}
+    return campos | {"publicado_em": momento.astimezone(timezone.utc).isoformat(), "rascunhos": rascunhos, "abertos": [tipo for tipo in rascunhos if tipo in abertos]}
 
 
 def _aviso(pasta, itens):
@@ -79,11 +86,11 @@ def _aviso(pasta, itens):
 
 def dados(pasta):
     agora = marcar.agora_no_fuso(pasta)
-    usados, itens, falha = _toques(pasta), {}, False
+    toques, itens, falha = _toques(pasta), {}, False
     for dia in (agora - DIA, agora):
         crus = _do_dia(pasta, dia)
         falha = falha or crus is None
-        for item in filter(None, (_item(cru, agora, usados) for cru in crus or [])):
+        for item in filter(None, (_item(cru, agora, toques) for cru in crus or [])):
             itens[item["id"]] = item
     novos = sorted(itens.values(), key=lambda item: item["publicado_em"], reverse=True)
     return {"itens": novos, "falha": falha, "aviso": _aviso(pasta, itens)}
@@ -97,18 +104,22 @@ def resumo(pasta):
 def _usei(item, pedido):
     tipo, texto = pedido.get("tipo"), pedido.get("texto")
     if tipo not in item["rascunhos"] or not isinstance(texto, str) or not 0 < len(texto.strip()) <= MAIOR_TEXTO:
-        raise revisar.Recusa("não anotei: texto vazio, grande demais ou botão que já foi usado")
+        raise revisar.Recusa("não anotei: texto vazio, grande demais ou botão que já saiu")
     return {"tipo": tipo, "texto": texto}
 
 
 def registrar(pasta, pedido):
     item = next((item for item in dados(pasta)["itens"] if item["id"] == pedido.get("id")), None)
     o_que = pedido.get("o_que")
-    if not item or o_que not in ("usei", "nao_serve"):
+    if not item or o_que not in ("usei", "postei", "nao_serve"):
         raise revisar.Recusa("este já saiu da lista")
     linha = {"id": item["id"], "autor": item["autor"], "o_que": o_que}
     if o_que == "usei":
         linha |= _usei(item, pedido)
+    elif o_que == "postei":
+        if pedido.get("tipo") not in item["abertos"]:
+            raise revisar.Recusa("não anotei: esse botão ainda não foi aberto no X")
+        linha["tipo"] = pedido["tipo"]
     linha["quando"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     arquivo = guarda.pasta_privada(pasta.parent / PASTA) / "retorno.jsonl"
     with open(os.open(arquivo, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a", encoding="utf-8") as aberto:

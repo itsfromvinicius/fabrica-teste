@@ -62,7 +62,7 @@ class Responder(Tela):
         self.assertEqual(self.pagina.evaluate(baixos), [])
         self.foto("responder-1-lista")
 
-    def test_o_texto_editado_vai_no_endereco_e_abrir_so_anota(self):
+    def test_o_texto_editado_vai_no_endereco_e_fica_ate_o_postei(self):
         self.entrar()
         numero = "2006000000000000001"
         self.pagina.fill(f'article[data-id="{numero}"] [data-tipo="reply"] textarea', "Mudei & pronto?")
@@ -72,10 +72,17 @@ class Responder(Tela):
         with self.pagina.expect_popup() as aberta:
             self.pagina.click(f'article[data-id="{numero}"] [data-tipo="reply"] a')
         aberta.value.close()
-        self.pagina.wait_for_function("n => !document.querySelector(`article[data-id=\"${n}\"] [data-tipo=reply]`)", arg=numero)
+        caixa = f'article[data-id="{numero}"] [data-tipo="reply"]'
+        self.pagina.wait_for_selector(f"{caixa} .aberto")
+        self.pagina.reload()
+        self.pagina.wait_for_selector(f"{caixa} .aberto")
+        self.assertEqual(self.pagina.input_value(f"{caixa} textarea"), "Mudei & pronto?")
         [linha] = self.anotado()
         self.assertEqual((linha["o_que"], linha["tipo"], linha["texto"]), ("usei", "reply", "Mudei & pronto?"))
-        self.foto("responder-2-depois-do-reply")
+        self.foto("responder-2-aberto-no-x")
+        self.pagina.click(f'{caixa} [data-a="postei"]')
+        self.pagina.wait_for_selector(caixa, state="detached")
+        self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei", "postei"])
 
     def test_nao_serve_tira_da_lista_e_ate_esvaziar(self):
         self.entrar()

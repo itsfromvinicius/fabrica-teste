@@ -17,9 +17,10 @@ function endereco(item, tipo) {
   if (tipo === 'reply') return `https://x.com/intent/post?in_reply_to=${encodeURIComponent(item.id)}&text=${texto}`;
   return `https://x.com/intent/post?text=${texto}&url=${encodeURIComponent(item.link)}`;
 }
+const ABERTO = '<p class="aberto"><span>Aberto no X</span><button data-a="postei">Postei</button></p>';
 const bloco = (item, tipo) => `<div class="rascunho" data-tipo="${tipo}">
   <label><span class="selo">${NOMES[tipo]}</span><textarea rows="3" maxlength="280">${limpo(textoDe(item, tipo))}</textarea></label>
-  <a class="abrir" href="${limpo(endereco(item, tipo))}" target="_blank" rel="noopener noreferrer">Abrir o ${NOMES[tipo].toLowerCase()} no X</a></div>`;
+  <a class="abrir" href="${limpo(endereco(item, tipo))}" target="_blank" rel="noopener noreferrer">Abrir o ${NOMES[tipo].toLowerCase()} no X</a>${item.abertos.includes(tipo) ? ABERTO : ''}</div>`;
 const cartao = item => `<article data-id="${limpo(item.id)}">
   <p class="quem"><b>@${limpo(item.autor)}</b> <span>${haQuanto(item.publicado_em)}</span> <a href="${limpo(item.link)}" target="_blank" rel="noopener noreferrer">Ver o post</a></p>
   <p class="dele">${limpo(item.texto)}</p>
@@ -64,7 +65,7 @@ document.addEventListener('input', e => {
   $('.abrir', caixa).href = endereco(item, tipo);
 });
 document.addEventListener('click', e => {
-  if (e.target.closest('.abrir, .nao')) document.activeElement?.blur();
+  if (e.target.closest('.abrir, .nao, [data-a="postei"]')) document.activeElement?.blur();
   const abrir = e.target.closest('.abrir');
   if (abrir) {
     const { tipo } = abrir.parentElement.dataset;
@@ -72,6 +73,8 @@ document.addEventListener('click', e => {
     const texto = textoDe(item, tipo);
     if (!texto.trim()) { e.preventDefault(); avisar('Escreva algo antes de abrir o X.'); return; }
     setTimeout(() => anotar({ id: item.id, o_que: 'usei', tipo, texto }), 0);
+  } else if (e.target.closest('[data-a="postei"]')) {
+    anotar({ id: deQuem(e.target).id, o_que: 'postei', tipo: e.target.closest('.rascunho').dataset.tipo });
   } else if (e.target.closest('[data-a="nao"]')) anotar({ id: deQuem(e.target).id, o_que: 'nao_serve' });
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ler(); });
