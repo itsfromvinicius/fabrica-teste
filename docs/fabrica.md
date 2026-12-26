@@ -1,6 +1,6 @@
 # Fábrica: o caminho de uma issue até o merge
 
-O agente por etiqueta está desligado. Para ligar faltam o workflow no repositório que chama `agente.yml`, o login do Claude como segredo dele e o sim do dono.
+O agente por etiqueta dos outros repositórios está desligado. Para ligar faltam o workflow no repositório que chama `agente.yml`, o login do Claude como segredo dele e o sim do dono.
 
 | Passo | Quem faz | Onde está |
 |---|---|---|
@@ -11,6 +11,25 @@ O agente por etiqueta está desligado. Para ligar faltam o workflow no repositó
 | 5. Revisor Neon, só avisa (lugar reservado, **não ligado**) | Neon | ver abaixo |
 | 6. Revisão independente | outro agente | check "Registro da PR" |
 | 7. Merge | gente | |
+
+## Os agentes por etiqueta deste repositório
+
+Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES` igual a `ligada`, nada roda.
+
+| Etiqueta | O que dispara | O que sai |
+|---|---|---|
+| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão) ou fechada (repetida) |
+| `agent:implement` na issue | `agent-implement.yml` | PR em rascunho, já com `agent:review` |
+| `agent:review` na PR | `agent-review.yml`, outra execução | parecer, comentários nas linhas e a PR fora de rascunho |
+
+- Ligar: `gh variable set FABRICA_AGENTES --body ligada`. Desligar: o mesmo com `desligada`. Só o dono liga.
+- Teto de execuções por dia: variável `FABRICA_TETO`, 20 sem ela.
+- O porteiro (`scripts/fabrica/porteiro.py`) exige escrita de quem pôs a etiqueta e de quem escreveu a issue ou a PR, pelo id da conta. Fork, execução repetida e PR para outra base ficam fora. Comentário de quem não escreve no repositório não chega ao agente.
+- Cada fluxo tem jobs separados. O do agente só lê o repositório e não tem o `FACTORY_PAT`. Os commits passam por `git bundle` a um job limpo, que recusa mudança em `.github/`, histórico reescrito e segredo (`scripts/fabrica/entrega.py`), e só então empurra.
+- `agent-review.yml` acorda por `pull_request`, e nesse evento o arquivo do workflow vem da própria PR. O que fecha isso: fork não recebe segredo; quem etiqueta e o autor precisam ter escrita; os jobs que têm o `FACTORY_PAT` abrem a branch principal; o job que empurra recusa `.github/` vindo do agente; e PR que mexe em `.github/`, `.sandcastle/`, `.githooks/`, `scripts/fabrica/`, `scripts/freios/` ou outro arquivo que o preparo do revisor executa (`DA_FABRICA`, em `porteiro.py`) tem revisão manual.
+- Nada é mesclado por esses fluxos. O merge continua em `crew.py mesclar`.
+
+**Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. Provado com uma chave falsa: https://github.com/itsfromvinicius/home-repo/actions/runs/51992635589. A limpeza não protege contra defeito do próprio Claude Code. O isolamento cobre arquivos de configuração da raiz com marcadores vazios; o `blindar.sh` os tira da vista do git, para `git add -A` e o Node seguirem funcionando.
 
 ## Nomes globais de cada repositório
 
@@ -74,18 +93,43 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 
 | Etiqueta | O que falta |
 |---|---|
-| `fabrica:pronta` | nada: entra na fila quando os checks ficam verdes |
+| `fabrica:na-fila-esperando-checks` | nada: entra na fila quando os checks ficam verdes |
 | `fabrica:dono` | o sim do dono |
 | `fabrica:porta` | o autor escrever a linha Door na forma certa |
-| `fabrica:corrigir` | consertar os achados, ou o que quebrou na soma, e pôr `agent:review` de novo |
+| `fabrica:foto` | o revisor abrir a página e deixar a foto dele neste commit (`agent:review` de novo) |
+| `fabrica:corrigir` | nada: o agente do conserto já foi chamado e põe `agent:review` quando termina |
+| `needs-a-human` | gente: o conserto desistiu, com o motivo no comentário |
 | `fabrica:parada` | gente: a execução falhou, ou a PR mexe na Fábrica |
 
 - Liga com as variáveis `FABRICA_REVISAO` e `FABRICA_MERGE` iguais a `ligada`. Sem elas, nada roda.
 - O revisor que conserta não é o que dá o CLEAN: o segundo lê os consertos do primeiro.
 - Commit ou corpo novo depois da revisão invalida o CLEAN.
-- O evento é `workflow_run`, que roda o código da main. O GitHub bloqueia `pull_request_target` em repositório público.
+- O evento é `workflow_run`, que roda o código da main.
 - "Porta" é check obrigatório na proteção da main, preso ao app do GitHub Actions. Sem ele verde, `gh pr merge` também não passa. Commit novo não tem "Porta": o sim cai.
 - O dono e os agentes usam o mesmo login. A proteção segura descuido e atalho; quem tem esse login ainda pode apertar o botão do sim, publicar um "Porta" de outro workflow ou tirar a proteção.
+- PR que muda tela (arquivo de página, ou o segundo revisor diz que muda) só passa se a revisão guardou uma foto com o SHA do commit: `foto.py` lê isso na execução, não no texto. Ele confere que a foto existe, não o que ela mostra.
+- Cada execução usa o código do commit em que nasceu (`github.workflow_sha`), para o fluxo e o código nunca virem de versões diferentes.
+- Repor `agent:review` no mesmo commit só vale se a PR está em `fabrica:parada` ou `fabrica:foto`.
+- Revisão recusada (teto, falta de escrita, chave desligada) não conta como feita: `agent-review.yml` termina em falha, e `revisar.yml` ainda confere pela API que o job `review` terminou bem. A PR recebe um comentário «Não revisada», com o motivo, e fica em `fabrica:parada`. Não chama o conserto. Se ela já estava em `agent:blocked`, o motivo fica só na execução.
 - Quem sai da fila recebe o motivo na PR, e as outras seguem.
+- A soma nasce com o dono do repositório como autor. A API de merge assina como robô, e o freio `autoria` reprova.
+
+### Quando um check fica vermelho
+
+`falha.py` lê o log e decide o que quebrou:
+
+| O que quebrou | Como sabe | O que acontece |
+|---|---|---|
+| Máquina | job cancelado ou estourado, passo de preparo, erro de rede | repete só o que falhou, até 2 vezes; depois `fabrica:parada` |
+| Fila | só o freio `autoria` reprovou | `fabrica:parada`: não é defeito da PR |
+| Código | o resto | `fabrica:corrigir`, e o `corrigir.yml` chama o agente |
+
+- O agente do conserto reproduz o vermelho, acha a causa, conserta e roda de novo. Ele não tem token de escrita: devolve os commits, e outro job confere e empurra, sem force.
+- Conserto que mexe em teste que já existe, freio, limite, exceção, dependência ou `.github/`, ou que cala aviso, não é empurrado e chama gente.
+- O agente do conserto trabalha na pasta da PR, mas as ferramentas e a limpeza da chave vêm da pasta da main (`casa`). Nada da PR roda antes de a chave chegar.
+- O que o agente entrega passa pela busca de segredo de `entrega.py` duas vezes: antes do artefato e antes do push.
+- O conserto conta no `FABRICA_TETO`. PR que mexe na Fábrica não chama o agente: vai para gente.
+- São no máximo 3 consertos por PR, contados nos comentários do robô. Falha de máquina e da fila não gasta tentativa.
+- Consertada, a PR volta para `agent:review`: o conserto também é revisado antes do merge.
 - Tarefa só fecha com a PR na main. `Part of #N` não fecha. O spec fecha quando a última filha fecha. Merge feito por gente passa pelo `fechar-tarefas.yml`; para repetir, ponha `fabrica:fechar-tarefas` na PR.
 - O registro sai com o `FACTORY_PAT`: comentário de robô não conta no "Registro da PR" nem o acorda.

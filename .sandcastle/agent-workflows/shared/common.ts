@@ -24,8 +24,9 @@ export const writeJson = (filename: string, value: unknown): void => {
 };
 
 export const claudeAgent = () =>
-  sandcastle.claudeCode("claude-opus-5-5", {
+  sandcastle.claudeCode("claude-opus-5-6", {
     env: {
       CLAUDE_CODE_OAUTH_TOKEN: required("CLAUDE_CODE_OAUTH_TOKEN"),
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
     },
   });
