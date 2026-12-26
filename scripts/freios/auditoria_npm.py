@@ -37,7 +37,7 @@ def git_ou_nada(raiz, *args):
 
 
 def resolver_base(raiz, pedida):
-    ref = pedida or os.environ.get("FREIOS_BASE") or "origin/main"
+    ref = pedida or os.environ.get("FREIOS_BASE") or "origin/casa"
     if ref == VAZIO:
         return None
     topo = git_ou_nada(raiz, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")

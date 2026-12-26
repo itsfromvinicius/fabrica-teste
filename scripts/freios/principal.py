@@ -32,7 +32,7 @@ def ler_argumentos(argv):
     modo.add_argument("--commit", action="store_const", dest="modo", const="commit")
     modo.add_argument("--push", action="store_const", dest="modo", const="push")
     modo.add_argument("--tudo", action="store_const", dest="modo", const="tudo")
-    analisador.add_argument("--base", default="origin/main", help="ref contra a qual os commits são conferidos")
+    analisador.add_argument("--base", default="origin/casa", help="ref contra a qual os commits são conferidos")
     analisador.add_argument("--so", action="append", default=[], metavar="ID", help="roda só esta verificação")
     analisador.add_argument("--completo", action="store_true", help="lista todos os achados, sem cortar")
     analisador.add_argument("--sem-testes", action="store_true", help="não roda python -m unittest discover")
