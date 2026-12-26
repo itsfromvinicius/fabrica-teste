@@ -3,6 +3,7 @@ import fcntl
 import json
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -14,6 +15,7 @@ CREW = Path.home() / "home-repo/scripts/crew.py"
 DO_ESCRITOR = ("recusar", "recuperar", "editar", "salvar", "novos")
 DEMORA = timedelta(minutes=15)
 TENTATIVAS = 3
+PARADO = 300
 VIVOS = ("starting", "working", "idle", "blocked", "done")
 O_QUE_FAZER = (
     "Refaça pela nota, sem perguntar ao chief: Neon reescreve, check VOLTA confere, versão nova no app. "
@@ -57,15 +59,18 @@ def mandar(nome, mensagem):
     return bool(_crew("tell", nome, mensagem).get("ok"))
 
 
+def _chave(post, nota):
+    return f"nota|{post['id']}|{nota.get('uid') or nota['quando']}"
+
+
 def _notas(dados):
     for post in dados["posts"]:
         for nota in post["comentarios"]:
-            chave = f"nota|{post['id']}|{nota.get('uid') or nota['quando']}"
             trecho = f" em «{nota['trecho']}»" if nota.get("trecho") else ""
             ponto = f" no ponto {nota['x']}%, {nota['y']}%" if nota.get("x") is not None else ""
             onde = f"versão {nota.get('versao')}, {nota.get('alvo')}{trecho}{ponto}"
             frase = f"PEDIU MUDANÇA em {post['id']} ({onde}): «{nota['comentario']}»"
-            yield {"chave": chave, "quando": nota["quando"], "papel": "escritor", "post": post["id"], "frase": frase}
+            yield {"chave": _chave(post, nota), "quando": nota["quando"], "papel": "escritor", "post": post["id"], "frase": frase}
 
 
 def _do_dono(linha):
@@ -80,8 +85,38 @@ def _toques(pasta):
         if _do_dono(linha):
             acao, post = linha["acao"], linha.get("post") or ""
             papel = "escritor" if acao in DO_ESCRITOR else "saida"
-            frase = f"{NOMES.get(acao, f'tocou em «{acao}» em')} {post}".strip()
+            frase = linha.get("aviso", f"{NOMES.get(acao, f'tocou em «{acao}» em')} {post}").removeprefix("x-posts: ").strip()
+            if not frase:
+                continue
             yield {"chave": f"toque|{acao}|{post}|{linha['quando']}", "quando": linha["quando"], "papel": papel, "post": post, "frase": frase}
+
+
+def _recibos(estado):
+    try:
+        return json.loads((estado / "recibos.json").read_text(encoding="utf-8"))["entregues"]
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def ligado(estado):
+    try:
+        return time.time() - (estado / "recibos.json").stat().st_mtime < PARADO
+    except OSError:
+        return False
+
+
+def avisar_ou_deixar(servidor, aviso):
+    if not aviso or (servidor.recados and ligado(servidor.recados)):
+        return True
+    return servidor.avisar(aviso)
+
+
+def com_recebidos(dados, estado):
+    recibos = _recibos(estado) if estado else {}
+    for post in dados["posts"]:
+        ultima = post["comentarios"][-1:]
+        post["recebido"] = bool(ultima) and _chave(post, ultima[0]) in recibos
+    return dados
 
 
 def _hora(texto):
