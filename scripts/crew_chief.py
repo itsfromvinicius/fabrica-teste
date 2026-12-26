@@ -164,5 +164,6 @@ def registrar(sub):
     s = sub.add_parser("chief-reabrir", help="reopen the Chief in the `chief` conversation when only its Pi fell (the Vigia does this by itself)")
     s.set_defaults(fn=reabrir)
     crew.module("crew_drill_chief").registrar(sub)
-    crew.module("crew_troca").registrar(sub)
+    crew.module("crew_servico").registrar(sub)
+    crew.module("crew_troca_conversa").registrar(sub)
     crew.module("crew_chefes").registrar(sub)
