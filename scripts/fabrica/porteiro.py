@@ -5,8 +5,20 @@ from scripts.fabrica.agente import PERMISSOES
 DE_ISSUE = ("agent:implement", "agent:explore")
 DE_PR = "agent:review"
 LIGADA = "ligada"
-DA_FABRICA = (".github/", ".sandcastle/", "scripts/fabrica/", "scripts/freios/", "scripts/video/requirements-montar.txt", ".githooks/", ".claude/",
-              ".mcp.json", ".npmrc", "tsconfig.json", "node_modules/", "agent-browser.json")
+DA_FABRICA = (
+    ".github/",
+    ".sandcastle/",
+    "scripts/fabrica/",
+    "scripts/freios/",
+    "scripts/video/requirements-montar.txt",
+    ".githooks/",
+    ".claude/",
+    ".mcp.json",
+    ".npmrc",
+    "tsconfig.json",
+    "node_modules/",
+    "agent-browser.json",
+)
 LISTA_CHEIA = 3000
 TETO_POR_DIA = 20
 

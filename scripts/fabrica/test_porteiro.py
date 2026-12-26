@@ -4,11 +4,24 @@ import unittest
 from scripts.fabrica import porteiro
 
 REPO = "dono/repo"
-EVENTO = {"action": "labeled", "label": {"name": "agent:review"}, "repository": {"default_branch": "main"},
-          "pull_request": {"state": "open", "base": {"ref": "main"}, "head": {"sha": "a" * 40, "repo": {"full_name": "Dono/Repo"}}}}
+EVENTO = {
+    "action": "labeled",
+    "label": {"name": "agent:review"},
+    "repository": {"default_branch": "main"},
+    "pull_request": {
+        "state": "open",
+        "base": {"ref": "main"},
+        "head": {"sha": "a" * 40, "repo": {"full_name": "Dono/Repo"}},
+    },
+}
 
 
-ISSUE = {"action": "labeled", "label": {"name": "agent:implement"}, "repository": {"default_branch": "main"}, "issue": {"state": "open"}}
+ISSUE = {
+    "action": "labeled",
+    "label": {"name": "agent:implement"},
+    "repository": {"default_branch": "main"},
+    "issue": {"state": "open"},
+}
 
 
 def uso(estado="ligada", hoje=1, teto="", tentativa="1"):
@@ -48,9 +61,14 @@ class Porteiro(unittest.TestCase):
 
     def test_cada_condicao_da_pr(self):
         cabeca = EVENTO["pull_request"]["head"]
-        casos = [({"label": {"name": "bug"}}, "etiqueta"), ({"action": "unlabeled"}, "etiqueta"), ({"pr": {"state": "closed"}}, "aberta"),
-                 ({"pr": {"head": {**cabeca, "repo": {"full_name": "outro/repo"}}}}, "fork"),
-                 ({"pr": {"head": {**cabeca, "repo": None}}}, "fork"), ({"pr": {"base": {"ref": "outra"}}}, "principal")]
+        casos = [
+            ({"label": {"name": "bug"}}, "etiqueta"),
+            ({"action": "unlabeled"}, "etiqueta"),
+            ({"pr": {"state": "closed"}}, "aberta"),
+            ({"pr": {"head": {**cabeca, "repo": {"full_name": "outro/repo"}}}}, "fork"),
+            ({"pr": {"head": {**cabeca, "repo": None}}}, "fork"),
+            ({"pr": {"base": {"ref": "outra"}}}, "principal"),
+        ]
         for muda, esperado in casos:
             with self.subTest(muda=muda):
                 self.assertIn(esperado, self.recusa(**muda))
