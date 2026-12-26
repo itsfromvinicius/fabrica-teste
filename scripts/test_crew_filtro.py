@@ -143,6 +143,16 @@ class RecadoSemTipoComSinal(FiltroCase):
 
 
 class DaPagina(FiltroCase):
+    def test_saida_pelo_robo_nao_acorda_ninguem_nem_vira_fala_do_dono(self):
+        um = "saiu da lista do dono: «Vídeo 3», ele respondeu: Saiu pelo robô: https://x.test/1"
+        self.assertFalse(self.filtro.da_pagina("[mesa] novo na página do dono: %s || Ver tudo e pôr em dia: emdia" % um))
+        self.assertEqual(self.entregues, [])
+
+    def test_robo_junto_de_fala_do_dono_nao_esconde_a_fala(self):
+        um = "saiu da lista do dono: «Vídeo 3», ele respondeu: Saiu pelo robô"
+        outro = "saiu da lista do dono: «Voto», ele respondeu: Opção B"
+        self.assertTrue(self.filtro.da_pagina("[mesa] novo na página do dono: %s || %s || Ver tudo e pôr em dia: emdia" % (um, outro)))
+
     def aviso(self, linha):
         self.crew.module("crew_chief").avisar(None, linha)
         return self.told_chief()

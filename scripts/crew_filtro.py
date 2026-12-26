@@ -19,6 +19,8 @@ NEGADO = re.compile(r"\b(sem|nenhum|nenhuma|trava de|busca de|freio de)\s+(o |a 
 EXPOSTO = re.compile(r"\b%s\b.{0,120}?%s|%s.{0,120}?\b%s\b" % (COISA, FORA, FORA, COISA), re.I)
 SINAL = re.compile(r"\b(dono|dinheiro|cobran[çc]\w*|fatura\w*|pagamento|pagar|compra\w*|segurança|segredo|senha|token|chaves?|credencia\w*|bloquead\w*|suspens\w*|banid\w*|dados?)\b"
                    r"|R\$|US\$|\b(às|as|até|antes das|depois das|para as|hoje)\s+\d{1,2}(:\d{2}|h\b)", re.I)
+DO_ROBO = re.compile(r"saiu da lista do dono: «[^»]*», ele respondeu: Saiu pelo robô[^|]*")
+SO_MOLDURA = re.compile(r"\[mesa\] novo na página do dono:|Ver tudo e pôr em dia: emdia|[|\s]")
 DA_PAGINA = ("[mesa]", "[página do dono]")
 FALA_DO_DONO = re.compile(r"\bo dono (respondeu|escreveu|encerrou|anotou|tocou|mandou)\b")
 COBRAR_MINUTOS = 15
@@ -120,7 +122,11 @@ def levar_a_frente(quem, frente, texto):
 def da_pagina(linha):
     if not linha.startswith(DA_PAGINA) or not ligado():
         return True
-    if not FALA_DO_DONO.search(linha[:200]):
+    resto = DO_ROBO.sub("", linha)
+    if resto != linha and not SO_MOLDURA.sub("", resto):
+        anotar(dict(t=crew.time.time(), quem="pagina", frente=None, tipo=None, chave=None, passou=False, motivo="robô", texto=linha[:1500]))
+        return False
+    if not FALA_DO_DONO.search(resto[:200]) and "», ele respondeu:" not in resto:
         return not filtrar("pagina", linha)
     try:
         with crew.module("crew_fila").trancar(arquivo("filtro.jsonl"), "filtro", "o filtro está trancado"):
