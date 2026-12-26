@@ -10,6 +10,10 @@ Sem frase, o post espera: mande ao dono uma pergunta curta, por exemplo "o que v
 
 ## 2. O pedido ao Neon
 
+Antes de cada post, rode `python -m scripts.aprender.caderno --regras`. A saída traz as regras vivas, as últimas decisões dele e um selo. Cole tudo no campo REGRAS VIVAS e o selo na spec: o check de escrita avisa quando o selo falta ou quando o dono decidiu alguma coisa depois.
+
+Pista ajuda na escolha do assunto e do fim do post. Ela nunca recusa um texto sozinha.
+
 Um assunto por pedido, com estes campos:
 
 ```text
@@ -17,6 +21,7 @@ A PESSOA: uma só, com nome de função, e o que quebrou no trabalho dela agora
 ESTRUTURA: uma das cinco da seção 3
 FRASE DELE (literal, com a fonte):
 NOTA DELE (se o post voltou):
+REGRAS VIVAS (a saída do caderno, inteira):
 FATOS (cada um conferido, com a fonte):
 PROIBIDO AFIRMAR:
 TRAVADAS (frases dele que ficam palavra por palavra):
@@ -24,7 +29,7 @@ EXEMPLOS: posts que ele aprovou, inteiros, e pares de antes e depois
 FORMA: até 280 letras por parte, bloco de até 2 linhas no celular
 ```
 
-Escreva para essa pessoa, por "you" no singular. Nunca para uma plateia: nada de "people", "everyone", "developers" nem conselho que sirva a qualquer um.
+Escreva para essa pessoa, por "you" no singular. Nunca para uma plateia: nada de "people", "everyone", "developers" nem conselho morno que sirva a qualquer um. Opinião firme em uma linha pode.
 
 O pedido nunca proíbe nome de IA, empresa ou ferramenta. Até 26/12 proibia, e o post que comparava quatro IAs saiu sem dizer qual ganhou. Só nome de pessoa fica fora.
 
@@ -75,7 +80,7 @@ O post chega com 2 ou 3 ganchos de ideias diferentes em "Trocar texto", o melhor
 
 - `texto.problemas()` de `scripts/posts_x/texto.py` volta vazio (o arquivo chega à `main` com a [PR 590](https://github.com/vinicius928e8r84/home-repo/pull/590)).
 - O [check de escrita](video/escrita.md) roda com `--tipo post --idioma en --spec ARQUIVO`, no post inteiro, com todas as partes da thread num arquivo só. Cada gancho vai montado no post dele. Espere o comando terminar e relate todos os lados que ele mostrar (`spec`, `copy`, `funcao`, `volta`). A spec segue o [modelo](video/revisor/spec-modelo.md); sem ela, o lado `spec` não roda.
-- Se o comando sair com 1 e a linha `VOLTA`, o post não vai à lista do dono. Leia os motivos, refaça a partir do fato e não da frase, e rode de novo. Voltou três vezes: o assunto é fraco. Troque de fato, ou leve ao dono uma pergunta em vez do post. O lado `volta` também erra ([a medida](video/escrita-post.md#o-lado-que-devolve-o-post)): se o motivo for falso, leve o post com esse motivo escrito.
+- O lado `volta` só avisa ([a medida](video/escrita-post.md#o-lado-volta-só-avisa)). Leia os motivos: se um deles for verdadeiro, refaça. Não junte história do projeto a uma opinião só para calar o aviso.
 - Uma foto a 390 px mostra no máximo 2 linhas por bloco e imagem legível.
 
 Quem julga o gancho é o dono: a pergunta `p-gancho` [saiu do check de post](video/escrita.md#o-revisor). Antes de entregar, compare o gancho com os que ele aprovou.

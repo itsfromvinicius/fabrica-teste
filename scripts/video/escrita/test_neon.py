@@ -126,13 +126,13 @@ class RevisorNeon(unittest.TestCase):
                 self.assertIn("revisão incompleta", saida)
                 self.assertIn(f"[unslop] {FRASE}", saida)
 
-    def test_mutante_dois_nao_no_lado_volta_devolvem_o_post_e_um_so_nao(self):
+    def test_mutante_dois_nao_no_lado_volta_avisam_um_so_nao_e_nenhum_barra(self):
         nao = {"resposta": "nao"}
-        for trocas, esperado in (({}, 0), ({"p_agora": nao}, 0), ({"p_agora": nao, "p_espanto": nao}, 1), ({"p_voz": nao, "p_util": nao}, 0)):
+        for trocas, avisa in (({}, False), ({"p_agora": nao}, False), ({"p_agora": nao, "p_espanto": nao}, True), ({"p_voz": nao, "p_util": nao}, False)):
             with self.subTest(trocas=list(trocas)):
                 self.responder(respostas(**trocas), [])
                 codigo, saida = self.rodar()
-                self.assertEqual((codigo, "VOLTA: não leve ao dono" in saida), (esperado, bool(esperado)))
+                self.assertEqual((codigo, "AVISO: 2 “não” no lado volta" in saida), (0, avisa))
 
     def test_mutante_volta_com_pergunta_sem_resposta_e_revisao_incompleta(self):
         self.responder([r for r in respostas() if r["pergunta"] != "p-espanto"], [])

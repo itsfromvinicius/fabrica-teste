@@ -245,7 +245,7 @@ def _bloco(onde, titulo, item):
 
 def linhas(lado, revisao, modelo, frases=()):
     contagem = ", ".join(f"{sum(r.resposta == qual for r in revisao.respostas)} {qual}" for qual in RESPOSTAS)
-    saida = [f"lado {lado} ({modelo}, {revisao.segundos:.0f} s): perguntas: {contagem}; {len(revisao.achados)} achados; {'com 2 “não”, volta para refazer' if lado == VOLTA else 'só avisa, não barra'}"]
+    saida = [f"lado {lado} ({modelo}, {revisao.segundos:.0f} s): perguntas: {contagem}; {len(revisao.achados)} achados; só avisa, não barra"]
     for r in revisao.respostas:
         if r.resposta == "nao":
             saida += _bloco(_onde(r.frase, frases), f"{r.pergunta}: não", r)
@@ -276,9 +276,8 @@ def rodar(frases, args, lembrada, pedidos=()):
     do_lado = [(lado, frases) for lado in (LADOS if args.spec else LADOS[1:])] if frases else []
     feitos = [do_revisor(lado, suas) for lado, suas in [*do_lado, *([(PEDIDO, pedidos)] if pedidos else [])]]
     julgado = do_revisor(VOLTA, frases) if frases and args.tipo in VOLTA_NO_TIPO else ()
-    nao = volta_para_quem_escreveu(julgado or ())
     inteira = all([*(r is not None for r in (*feitos, julgado)), _conteudo(args, material)])
-    return inteira, nao if len(nao) >= VOLTA_A_PARTIR_DE else []
+    return inteira, volta_para_quem_escreveu(julgado) if julgado else None
 
 
 def _um_lado(lado, modelo, pedir, separar):

@@ -64,7 +64,7 @@ A conversa ganha do corte. Se tirar a frase deixa a fala seca, telegráfica ou c
 
 ## Lado volta: este texto pode chegar ao dono?
 
-Dois `nao` aqui devolvem o texto a quem escreveu, para refazer antes de o dono ver. Um texto bem escrito também recebe `nao` se for genérico. Aqui a dúvida não vira `sim`: em `porque`, escreva primeiro a resposta concreta que cada pergunta pede; se você não consegue escrever, é `nao`. Thread se julga inteira, as partes juntas. `achados` volta vazio.
+Dois `nao` aqui viram um aviso a quem escreveu, para reler antes de o dono ver. Um texto bem escrito também recebe `nao` se for genérico. Aqui a dúvida não vira `sim`: em `porque`, escreva primeiro a resposta concreta que cada pergunta pede; se você não consegue escrever, é `nao`. Thread se julga inteira, as partes juntas. `achados` volta vazio.
 
 | Pergunta | O que perguntar ao texto |
 |---|---|
