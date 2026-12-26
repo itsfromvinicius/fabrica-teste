@@ -17,7 +17,8 @@ PEDIDAS = 5
 MAIOR_POST = 280
 ABERTOS = ("nova", "proposta")
 NO_APP = "conversa privada"
-JA_NA_FILA = "já está na fila"
+JA_NO_APP = ("já está na fila", "a tela já tem este texto")
+ONDE_O_APP_RODA = ("systemctl", "--user", "show", "meus-posts", "-p", "WorkingDirectory", "--value")
 PEDIDO = """Escreva um post para o X para cada ideia do material, na voz descrita em "perfil" e em "regras".
 Cada post em inglês, com no máximo 280 caracteres, e a tradução fiel em português.
 Fatos só os que vierem em "ideia" ou "frase_dele"; nenhum dado, ferramenta ou experiência a mais.
@@ -127,13 +128,20 @@ def _no_banco(pasta, numero, estado):
         ideias.mudar_estado(pasta, numero, estado)
 
 
+def _app_no_ar():
+    feito = subprocess.run(ONDE_O_APP_RODA, capture_output=True, text=True, timeout=20, check=False)
+    if not feito.stdout.strip():
+        raise ValueError("não achei a pasta do app de posts")
+    return feito.stdout.strip()
+
+
 def _guardar(opcoes, item):
     with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as pedido:
-        json.dump([{"partes": [item["en"]], "origem": NO_APP}], pedido, ensure_ascii=False)
+        json.dump([{"partes": [item["en"]], "pt": item["pt"], "origem": NO_APP}], pedido, ensure_ascii=False)
         pedido.flush()
         comando = [sys.executable, "-m", "scripts.posts_x", "incluir", pedido.name]
-        feito = subprocess.run(comando, cwd=opcoes.app, capture_output=True, text=True, timeout=120, check=False)
-    if feito.returncode and JA_NA_FILA not in feito.stderr:
+        feito = subprocess.run(comando, cwd=opcoes.app or _app_no_ar(), capture_output=True, text=True, timeout=120, check=False)
+    if feito.returncode and not any(aviso in feito.stderr for aviso in JA_NO_APP):
         raise ValueError("o app não aceitou o rascunho")
     _no_banco(opcoes.pasta, item["id"], "rascunho")
     return "guardada", "Guardado no app como rascunho. Nada foi publicado nem agendado."
@@ -187,7 +195,7 @@ def argumentos(lista):
     analisador.add_argument("id", nargs="?", default="")
     analisador.add_argument("--pasta", type=Path, default=CASA / "video-dados/persona")
     analisador.add_argument("--perfil", type=Path, default=CASA / "pessoal/voz/perfil.md")
-    analisador.add_argument("--app", type=Path, default=CASA / "worktrees/home-repo-x-clique")
+    analisador.add_argument("--app", type=Path, help="sem isto, a pasta de onde o app no ar roda")
     return analisador.parse_args(lista)
 
 

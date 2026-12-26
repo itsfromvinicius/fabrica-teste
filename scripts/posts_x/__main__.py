@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import agenda, api, conferir, conta, fila, item, mao, publicar, redes, sininho, site
+from scripts.posts_x import agenda, api, conferir, conta, fila, item, mao, na_tela, publicar, redes, sininho, site
 
 
 def avisar(mensagem):
@@ -26,8 +26,17 @@ def _na_fila(acao):
 
 def _incluir(args):
     pedidos = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
-    for post in _na_fila(lambda estado, agora: [fila.incluir(estado, p, fila.PASTA, agora) for p in pedidos]):
-        print(f"{post['id']}: rascunho, {post['quando'][:16]}")
+    for post in _na_fila(lambda estado, agora: na_tela.incluir(estado, pedidos, fila.PASTA, agora)):
+        print(f"{post['id']}: na tela, para revisar")
+
+
+def _trazer(args):
+    pedidos = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
+    if args.gravar:
+        avisos = _na_fila(lambda estado, agora: na_tela.trazer(estado, pedidos, fila.PASTA, agora))
+    else:
+        avisos = na_tela.olhar(fila.ler(fila.PASTA), pedidos, fila.PASTA, datetime.now().astimezone())
+    print("\n".join(avisos))
 
 
 def _dizer_o_item(pedido):
@@ -141,7 +150,9 @@ def _argumentos():
         for campo, opcoes in campos:
             novo.add_argument(campo, **opcoes)
 
-    comando("incluir", _incluir, ("arquivo", {"help": "JSON: lista de {partes, origem, anexo, peca, quando}"}))
+    comando("incluir", _incluir, ("arquivo", {"help": "JSON: lista de {partes, pt, origem, anexo, peca, quando}"}))
+    trazer = ("arquivo", {"help": "JSON: lista de {id, partes, pt}; sem partes, vai o texto do rascunho"})
+    comando("trazer", _trazer, trazer, ("--gravar", {"action": "store_true", "help": "sem isto, só mostra"}))
     comando("incluir-video", _incluir_video, ("arquivo", {"help": "JSON: {origem, quando, anexo ou pacote, redes: {rede: {titulo, texto}}}"}))
     comando(
         "incluir-corte", _incluir_corte, ("pasta", {"help": "a saída de scripts.video.pecas_de_um_video"}), ("corte", {}),

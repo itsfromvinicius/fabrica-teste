@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import unittest
+from unittest import mock
 
 from scripts.aprender import seu_dia
 from scripts.aprender.amostra import DIA, Amostra
@@ -51,9 +52,10 @@ class SeuDia(Amostra):
         self.pedidos.append(pedido)
         return "```json\n" + json.dumps({"posts": self.posts}) + "\n```"
 
-    def rodar(self, *argumentos):
+    def rodar(self, *argumentos, app=True):
         saida = io.StringIO()
-        lista = [*argumentos, "--pasta", str(self.pasta), "--perfil", str(self.perfil), "--app", str(self.app)]
+        lista = [*argumentos, "--pasta", str(self.pasta), "--perfil", str(self.perfil)]
+        lista += ["--app", str(self.app)] if app else []
         with contextlib.redirect_stdout(saida):
             codigo = seu_dia.main(lista, self.modelo)
         return codigo, saida.getvalue().strip()
@@ -90,9 +92,16 @@ class SeuDia(Amostra):
         codigo, frase = self.rodar("guardar", "a1")
         self.assertEqual((codigo, frase.startswith("Guardado no app como rascunho")), (0, True))
         comando, pedido = json.loads((self.app / "recebido.json").read_text(encoding="utf-8"))
-        self.assertEqual((comando, pedido), ("incluir", [{"partes": ["Test before you post."], "origem": "conversa privada"}]))
+        self.assertEqual((comando, pedido), ("incluir", [{"partes": ["Test before you post."], "pt": "Teste antes de publicar.", "origem": "conversa privada"}]))
         self.assertEqual(ideias.ler(self.pasta)[0]["estado"], "rascunho")
         self.assertEqual(self.rodar("guardar", "a1"), (0, "Esse item já foi respondido."))
+
+    def test_sem_dizer_a_pasta_usa_a_do_app_no_ar(self):
+        self.rodar("montar")
+        no_ar = ("echo", str(self.app))
+        with mock.patch.object(seu_dia, "ONDE_O_APP_RODA", no_ar):
+            self.assertEqual(self.rodar("guardar", "a1", app=False)[0], 0)
+        self.assertTrue((self.app / "recebido.json").exists())
 
     def test_app_que_recusa_deixa_a_ideia_como_estava(self):
         self.rodar("montar")
