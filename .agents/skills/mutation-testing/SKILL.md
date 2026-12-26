@@ -10,10 +10,10 @@ description: Mutation testing of the lines you changed in this repo, with `pytho
 ## Run
 
 1. Run the tests of what you changed until they pass.
-2. `python -m scripts.mutar` (`--base <ref>` to compare with something other than `origin/main`). Uncommitted edits and new code files count.
+2. `python -m scripts.mutar` (`--base <ref>` to compare with something other than `origin/main`). Uncommitted edits count; a new code file needs `git add -N` first.
 3. Paste the score line, or the sentence saying there was no mutable line, in the PR body.
 
-The mutants run on GitHub Actions, never on this machine: the command pushes a throwaway `medida/mutar-*` branch, waits, prints the report and deletes the branch. The repo is public, so the secret and personal-data freios run first and a refusal sends nothing.
+The mutants run on GitHub Actions, never on this machine: the command pushes a throwaway `medida/mutar-*` branch, waits, prints the report and deletes the branch. **The command publishes your uncommitted code on a temporary branch of a public repo.** The commit hooks and the private-conversation check run first on exactly what will be sent; a refusal, or a check that cannot run, sends nothing. Unpushed commits go squashed, without their history.
 
 ## Read each survivor
 

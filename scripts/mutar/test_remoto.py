@@ -18,18 +18,25 @@ class Envio(Repo):
         self.commitar(m="x = 1\n")
         self.escrever(remoto.MOLDE, "base: __BASE__\n")
         self.escrever(".gitignore", "ignorado.py\n")
+        for gancho in ("pre-commit", "commit-msg"):
+            self.escrever(f".githooks/{gancho}", f"! git grep -q --cached proibido_{gancho[:3]} -- '*.py'\n")
+        self.escrever(remoto.VAZAMENTO, "import subprocess, sys\n"
+                      "achou = subprocess.run('git grep -q --cached proibido_vaz -- m.py', shell=True).returncode == 0\n"
+                      "sys.exit(achou and '--tudo-que-sobe' in sys.argv)\n")
         self.commitar()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.publicado = self.git("rev-parse", "HEAD").strip()
         self.git("remote", "add", "origin", str(self.origem))
         for nome, valor in (("user.name", "t"), ("user.email", "t@localhost")):
             self.git("config", nome, valor)
         self.escrever("m.py", "x = 2\n")
         self.escrever("novo.py", "y = 1\n")
+        self.git("add", "-N", "novo.py")
         self.escrever("ignorado.py", "z = 1\n")
         self.escrever("anotacao.txt", "privado")
-        for alvo, falso in (("repositorio", lambda _: "dono/repo"), ("_conferir_o_envio", lambda *_: None)):
-            remendo = mock.patch.object(remoto, alvo, falso)
-            remendo.start()
-            self.addCleanup(remendo.stop)
+        remendo = mock.patch.object(remoto, "repositorio", lambda _: "dono/repo")
+        remendo.start()
+        self.addCleanup(remendo.stop)
 
     def ramos(self):
         return diff.git(self.origem, "branch", "--format=%(refname:short)").split()
@@ -51,13 +58,49 @@ class Envio(Repo):
     def test_envia_o_estado_atual_traz_o_relatorio_e_apaga_o_ramo(self):
         antes, vistos = self.git("status", "--porcelain"), []
         avisos = []
-        dados = remoto.rodar(self.raiz, "abc123", remoto.Ganchos(avisos.append, chamar=self.gh(RODADA, vistos)))
+        dados = remoto.rodar(self.raiz, self.publicado, remoto.Ganchos(avisos.append, chamar=self.gh(RODADA, vistos)))
         self.assertEqual(dados, {"ok": 1})
-        self.assertEqual(vistos[1], [".github/workflows/mutar-remoto.yml", ".gitignore", "m.py", "novo.py", remoto.MOLDE])
-        self.assertEqual(vistos[2], "base: abc123\n")
+        self.assertEqual([c for c in vistos[1] if not c.startswith((".githooks", "scripts/aprender"))],
+                         [".github/workflows/mutar-remoto.yml", ".gitignore", "m.py", "novo.py", remoto.MOLDE])
+        self.assertEqual(vistos[2], f"base: {self.publicado}\n")
         self.assertIn("anotacao.txt", " ".join(avisos))
         self.assertEqual(self.git("status", "--porcelain"), antes)
         self.assertEqual(self.ramos(), [])
+
+    def montar(self, base=None):
+        pasta = self.pasta / "envio"
+        pasta.mkdir(exist_ok=True)
+        return remoto.montar_commit(self.raiz, base or self.publicado, pasta)[0]
+
+    def test_cada_trava_recusa_o_conteudo_solto_e_o_do_commit_local(self):
+        for trava in ("proibido_pre", "proibido_com", "proibido_vaz"):
+            with self.subTest(trava=trava, onde="solto"):
+                self.escrever("m.py", f"{trava} = 1\n")
+                with self.assertRaisesRegex(remoto.Falhou, "nada foi enviado"):
+                    self.montar()
+            with self.subTest(trava=trava, onde="commit local"):
+                self.commitar()
+                with self.assertRaisesRegex(remoto.Falhou, "nada foi enviado"):
+                    self.montar()
+        self.assertEqual(self.git("worktree", "list").count("\n"), 1)
+
+    def test_base_local_com_conteudo_recusado_nao_sai(self):
+        self.commitar(m="proibido_pre = 1\n")
+        local = self.git("rev-parse", "HEAD").strip()
+        self.commitar(m="x = 3\n")
+        with self.assertRaisesRegex(remoto.Falhou, "nada foi enviado"):
+            self.montar(local)
+
+    def test_commit_local_nao_vai_no_historico(self):
+        self.commitar(m="proibido_pre = 1\n")
+        self.commitar(m="x = 3\n")
+        commit = self.montar()
+        self.assertEqual(self.git("log", "--format=%H", f"{commit}^").split()[0], self.publicado)
+
+    def test_codigo_nao_rastreado_recusa_e_pede_git_add(self):
+        self.escrever("solto.py", "a = 1\n")
+        with self.assertRaisesRegex(remoto.Falhou, "git add -N em: solto.py"):
+            self.montar()
 
     def test_ctrl_c_cancela_a_rodada_e_apaga_o_ramo(self):
         vistos, antes = [], self.git("status", "--porcelain")
@@ -66,9 +109,39 @@ class Envio(Repo):
             raise KeyboardInterrupt
 
         with self.assertRaises(KeyboardInterrupt):
-            remoto.rodar(self.raiz, "abc", remoto.Ganchos(str, interrompe, self.gh(RODADA | {"status": "in_progress"}, vistos)))
+            remoto.rodar(self.raiz, self.publicado, remoto.Ganchos(str, interrompe, self.gh(RODADA | {"status": "in_progress"}, vistos)))
         self.assertIn(("run", "cancel"), vistos)
         self.assertEqual((self.ramos(), self.git("status", "--porcelain")), ([], antes))
+
+    def test_interrompido_logo_depois_do_push_apaga_o_ramo(self):
+        real = diff.git
+
+        def cai_depois_do_push(raiz, *args, **opcoes):
+            saida = real(raiz, *args, **opcoes)
+            if args[:1] == ("push",) and "--delete" not in args:
+                raise KeyboardInterrupt
+            return saida
+
+        with mock.patch.object(remoto.diff, "git", cai_depois_do_push), self.assertRaises(KeyboardInterrupt):
+            remoto.rodar(self.raiz, self.publicado, remoto.Ganchos(str, chamar=self.fail))
+        self.assertEqual(self.ramos(), [])
+
+    def test_falha_ao_cancelar_nao_esconde_o_erro(self):
+        avisos = []
+
+        def interrompe(_):
+            raise KeyboardInterrupt
+
+        def chamar(*args):
+            if "lista" in avisos:
+                raise remoto.Falhou("sem rede")
+            avisos.append("lista")
+            return json.dumps([RODADA | {"status": "queued"}])
+
+        with self.assertRaises(KeyboardInterrupt):
+            remoto.rodar(self.raiz, self.publicado, remoto.Ganchos(avisos.append, interrompe, chamar))
+        self.assertIn("não consegui cancelar", " ".join(avisos))
+        self.assertEqual(self.ramos(), [])
 
     def test_rodada_sem_relatorio_reprova(self):
         def chamar(*args):
@@ -77,7 +150,7 @@ class Envio(Repo):
             return json.dumps([RODADA])
 
         with self.assertRaisesRegex(remoto.Falhou, "sem relatório: u/7"):
-            remoto.rodar(self.raiz, "abc", remoto.Ganchos(str, chamar=chamar))
+            remoto.rodar(self.raiz, self.publicado, remoto.Ganchos(str, chamar=chamar))
         self.assertEqual(self.ramos(), [])
 
     def test_espera_que_estoura(self):
@@ -86,14 +159,6 @@ class Envio(Repo):
 
 
 class Guardas(unittest.TestCase):
-    def test_freio_recusa_e_nada_sai(self):
-        recusa = mock.Mock(returncode=1, stdout="segredo em a.py", stderr="")
-        with mock.patch.object(remoto.subprocess, "run", return_value=recusa) as rodar:
-            with self.assertRaisesRegex(remoto.Falhou, "segredo em a.py"):
-                remoto._conferir_o_envio(".", {})
-        comando = rodar.call_args.args[0]
-        self.assertEqual(comando[2:], ["--commit", "--so", "segredo", "--so", "dados_pessoais", "--so", "binario"])
-
     def test_dono_e_nome_do_origin(self):
         for url in ("https://github.com/d/r\n", "https://github.com/d/r.git", "git@github.com:d/r.git"):
             with mock.patch.object(remoto.diff, "git", return_value=url):

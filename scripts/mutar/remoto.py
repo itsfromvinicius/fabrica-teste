@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,8 @@ MOLDE = "scripts/mutar/remoto.yml"
 WORKFLOW = ".github/workflows/mutar-remoto.yml"
 PRAZO_S = 2400
 ESPERA_S = 10
-DO_ENVIO = ("segredo", "dados_pessoais", "binario")
+VAZAMENTO = "scripts/aprender/vazamento.py"
+MENSAGEM = "mutar: rodada descartavel"
 
 
 class Falhou(RuntimeError):
@@ -30,30 +32,66 @@ def repositorio(raiz):
     return achado[1]
 
 
-def _conferir_o_envio(raiz, ambiente):
-    comando = [sys.executable, "scripts/freios/freios.py", "--commit"]
-    for verificacao in DO_ENVIO:
-        comando += ["--so", verificacao]
-    feito = subprocess.run(comando, cwd=raiz, env=ambiente, capture_output=True, text=True, check=False)
-    if feito.returncode:
-        raise Falhou(f"nada foi enviado, o repositório é público e os freios recusaram:\n{feito.stdout}{feito.stderr}")
+def _conferidores(copia, mensagem):
+    yield ["sh", ".githooks/pre-commit"]
+    yield ["sh", ".githooks/commit-msg", str(mensagem)]
+    if Path(copia, VAZAMENTO).is_file():
+        yield [sys.executable, "-m", "scripts.aprender.vazamento", "--tudo-que-sobe", str(mensagem)]
+
+
+def _conferir_o_envio(raiz, publicado, arvore, pasta):
+    copia, mensagem = Path(pasta, "conferir"), Path(pasta, "mensagem")
+    mensagem.write_text(f"{MENSAGEM}\n", encoding="utf-8")
+    diff.git(raiz, "worktree", "add", "-q", "--detach", "--no-checkout", str(copia), publicado)
+    try:
+        diff.git(copia, "read-tree", "--reset", "-u", arvore)
+        for comando in _conferidores(copia, mensagem):
+            feito = subprocess.run(comando, cwd=copia, capture_output=True, text=True, errors="replace", check=False)
+            if feito.returncode:
+                motivo = f"{feito.stdout}{feito.stderr}"
+                raise Falhou(f"nada foi enviado, o repositório é público e a conferência recusou:\n{motivo}")
+    finally:
+        diff.git(raiz, "worktree", "remove", "--force", str(copia))
+
+
+def _arvore_de_agora(raiz, pasta):
+    indice = Path(pasta, "indice")
+    shutil.copyfile(Path(raiz, diff.git(raiz, "rev-parse", "--git-path", "index").strip()), indice)
+    ambiente = os.environ | {"GIT_INDEX_FILE": str(indice)}
+    diff.git(raiz, "add", "-u", env=ambiente)
+    return diff.git(raiz, "write-tree", env=ambiente).strip(), ambiente
+
+
+def _sem_rastreio(raiz):
+    novos = diff.novos(raiz)
+    codigo = [c for c in novos if Path(c).suffix in diff.PYTHON | diff.JS]
+    if codigo:
+        raise Falhou(f"arquivo de código novo não sobe sem você dizer; rode git add -N em: {', '.join(codigo)}")
+    return novos
+
+
+def _commit(raiz, arvore, pai):
+    return diff.git(raiz, "commit-tree", arvore, "-p", pai, "-m", MENSAGEM).strip()
+
+
+def _ja_publicado(raiz, commit, publicado):
+    return diff.git(raiz, "merge-base", commit, publicado).strip() == commit
 
 
 def montar_commit(raiz, base, pasta):
-    ambiente = os.environ | {"GIT_INDEX_FILE": str(Path(pasta, "indice"))}
-    diff.git(raiz, "read-tree", "HEAD", env=ambiente)
-    diff.git(raiz, "add", "-u", env=ambiente)
-    novos = diff.novos(raiz)
-    codigo = [c for c in novos if Path(c).suffix in diff.PYTHON | diff.JS | {".json"}]
-    if codigo:
-        diff.git(raiz, "add", "--", *codigo, env=ambiente)
-    _conferir_o_envio(raiz, ambiente)
-    molde = Path(raiz, MOLDE).read_text(encoding="utf-8").replace("__BASE__", base)
+    fora = _sem_rastreio(raiz)
+    publicado = diff.base_comum(raiz, "origin/main")
+    arvore, ambiente = _arvore_de_agora(raiz, pasta)
+    pai = publicado
+    if not _ja_publicado(raiz, base, publicado):
+        antes = diff.git(raiz, "rev-parse", f"{base}^{{tree}}").strip()
+        _conferir_o_envio(raiz, publicado, antes, pasta)
+        base = pai = _commit(raiz, antes, publicado)
+    _conferir_o_envio(raiz, publicado, arvore, pasta)
+    molde = diff.git(raiz, "show", f"{arvore}:{MOLDE}").replace("__BASE__", base)
     blob = diff.git(raiz, "hash-object", "-w", "--stdin", entrada=molde).strip()
     diff.git(raiz, "update-index", "--add", "--cacheinfo", f"100644,{blob},{WORKFLOW}", env=ambiente)
-    arvore = diff.git(raiz, "write-tree", env=ambiente).strip()
-    commit = diff.git(raiz, "commit-tree", arvore, "-p", "HEAD", "-m", "mutar: rodada descartavel").strip()
-    return commit, sorted(set(novos) - set(codigo))
+    return _commit(raiz, diff.git(raiz, "write-tree", env=ambiente).strip(), pai), fora
 
 
 def gh(*args):
@@ -105,7 +143,15 @@ def _acompanhar(repo, ramo, pasta, ganchos):
         return _baixar(repo, rodada, pasta, chamar)
     finally:
         if not terminou:
-            _cancelar(repo, ramo, chamar)
+            try:
+                _cancelar(repo, ramo, chamar)
+            except (Falhou, ValueError) as erro:
+                avisar(f"não consegui cancelar a rodada do ramo {ramo}: {erro}")
+
+
+def _apagar(raiz, ramo):
+    if diff.git(raiz, "ls-remote", "origin", f"refs/heads/{ramo}"):
+        diff.git(raiz, "push", "-q", "origin", "--delete", ramo)
 
 
 def rodar(raiz, base, ganchos):
@@ -113,10 +159,10 @@ def rodar(raiz, base, ganchos):
     with tempfile.TemporaryDirectory(prefix="mutar-envio-") as pasta:
         commit, fora = montar_commit(raiz, base, pasta)
         if fora:
-            ganchos.avisar(f"não enviei os arquivos novos que não são código: {', '.join(fora)}")
+            ganchos.avisar(f"não enviei arquivo não rastreado (git add se o teste precisa): {', '.join(fora)}")
         ramo = f"medida/mutar-{commit[:12]}"
-        diff.git(raiz, "push", "-q", "origin", f"{commit}:refs/heads/{ramo}")
         try:
+            diff.git(raiz, "push", "-q", "origin", f"{commit}:refs/heads/{ramo}")
             return _acompanhar(repo, ramo, pasta, ganchos)
         finally:
-            diff.git(raiz, "push", "-q", "origin", "--delete", ramo)
+            _apagar(raiz, ramo)
