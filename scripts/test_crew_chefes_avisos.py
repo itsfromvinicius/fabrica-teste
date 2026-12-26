@@ -1,0 +1,78 @@
+from scripts.test_crew import CHIEF
+from scripts.test_crew_chefes import ChefesCase
+
+
+class TabelaDeAvisos(ChefesCase):
+    def setUp(self):
+        super().setUp()
+        self.ligar()
+        self.chief("chief-coletor")
+
+    def so_em(self, caixa, texto):
+        self.assertEqual({nome: lida.count(texto) for nome, lida in self.caixas().items() if texto in lida}, {caixa: 1})
+
+    def avisar(self, **aviso):
+        self.crew.module("crew_vigia").avisar(CHIEF, [aviso])
+
+    def test_worker_parado_vai_a_frente_dele(self):
+        self.avisar(kind="stopped", worker="pm-a", texto="pm-a: parou")
+        self.so_em("chief-pm", "pm-a: parou")
+
+    def test_pergunta_de_worker_vai_a_frente_dele(self):
+        self.add_events([dict(kind="question_for_chief", worker="home-x", id="P1", question="qual cor?")])
+        self.rodada()
+        self.so_em("chief-x", "qual cor?")
+
+    def test_pergunta_ao_dono_sem_resposta_ha_24_h_vai_a_frente_de_quem_perguntou(self):
+        self.crew.log_decision(dict(id="D7", at="2026-12-20T10:00:00Z", worker="pm-a", repo="PerpetualMiner", question="qual preço?", status="open", para="dono"))
+        self.crew.module("crew_prazos").rodada(CHIEF)
+        self.so_em("chief-pm", "qual preço?")
+
+    def test_pr_pronta_e_pr_mesclada_vao_a_fabrica_mesmo_de_worker_de_outra_frente(self):
+        for tipo in ("pr_ready_review", "pr_ready_merge", "merged", "pr_orfa", "revisao_auto"):
+            with self.subTest(tipo):
+                self.avisar(kind=tipo, worker="pm-a", repo="PerpetualMiner", number=7, texto=tipo + " aqui")
+                self.so_em("chief-fabrica", tipo + " aqui")
+
+    def test_fim_do_merge_vai_a_frente_que_pediu_e_sem_frente_vai_a_fabrica(self):
+        for pediu, caixa in (("chief-pm", "chief-pm"), ("chief", "chief-fabrica"), (None, "chief-fabrica")):
+            with self.subTest(pediu):
+                self.assertEqual(self.chefes.caixa_de_quem_pediu(pediu), caixa)
+
+    def test_rotina_e_resumo_vao_a_fabrica(self):
+        self.crew.module("crew_vigia").guardar(CHIEF, "- 10:00: 2 PRs")
+        self.rodar("tell", name="chief", message="backup terminou")
+        self.so_em("chief-fabrica", "2 PRs")
+        self.so_em("chief-fabrica", "backup terminou")
+
+    def test_posts_vao_ao_x(self):
+        for texto in ("x-posts: o dono RECUSOU pc", "x-posts: saiu", "relógio dos posts: atrasado"):
+            with self.subTest(texto):
+                self.rodar("tell", name="chief", message=texto)
+                self.so_em("chief-x", texto)
+
+    def test_whatsapp_e_coletores_vao_ao_coletor(self):
+        for texto in ("[whatsapp diario] falhou", "[coletor painel] amarelo", "[voz diária] rodou"):
+            with self.subTest(texto):
+                self.rodar("tell", name="chief", message=texto)
+                self.so_em("chief-coletor", texto)
+
+    def test_aviso_de_worker_com_inicio_de_servico_continua_na_frente_dele(self):
+        self.rodar("tell", worker="pm-a", name="chief", message="x-posts: oi")
+        self.so_em("chief-pm", "x-posts: oi")
+
+    def test_com_a_frente_caida_vai_uma_vez_ao_geral(self):
+        self.crew.module("crew_chefes_sono").tirar_a_marca("chief-coletor")
+        self.chief("chief-coletor", pid=999999999)
+        self.chief("chief-pm", pid=999999999)
+        self.rodar("tell", name="chief", message="[whatsapp diario] falhou")
+        self.avisar(kind="stopped", worker="pm-a", texto="pm-a: parou")
+        self.so_em("chief", "[whatsapp diario] falhou")
+        self.so_em("chief", "pm-a: parou")
+
+    def test_com_o_piloto_desligado_tudo_continua_no_geral(self):
+        self.rodar("chefes", self.chefes.desligar)
+        self.rodar("tell", name="chief", message="x-posts: saiu")
+        self.avisar(kind="merged", worker="pm-a", texto="branch na main")
+        self.so_em("chief", "x-posts: saiu")
+        self.so_em("chief", "branch na main")

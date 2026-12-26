@@ -89,7 +89,9 @@ def notice(who, message):
         return
     if not chief_pane():
         raise Fail("tell", UNKNOWN_CHIEF)
-    if not wake("[time] %s avisa o chief: %s" % (who, message), crew.module("crew_chefes").caixa_de(who)):
+    chefes = crew.module("crew_chefes")
+    caixa = chefes.caixa_do_servico(message) if who == chefes.SUPERIOR else chefes.caixa_de(who)
+    if not wake("[time] %s avisa o chief: %s" % (who, message), caixa):
         raise Fail("tell", "could not write to the chief's inbox")
     crew.emit("told_chief", who, message=message)
 

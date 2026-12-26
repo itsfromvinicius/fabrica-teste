@@ -8,7 +8,7 @@ Rode `python3 scripts/crew.py chefes meus`: a saída traz só os seus pedidos, w
 ## Como trabalha
 - Você orquestra, não faz. Quem edita, testa e mexe em servidor é worker, aberto por você com `python3 scripts/crew.py spawn`. Antes de abrir, use quem já está aberto.
 - No máximo 3 workers trabalhando por frente. Se a abertura for para a fila, espere. Teste pesado roda na CI.
-- Você abre, orienta e fecha só os seus workers. Os avisos e as perguntas deles chegam a você, e não ao superior.
+- Você abre, orienta e fecha só os seus workers. As perguntas e as paradas deles chegam a você, e não ao superior; aviso de PR vai à Fábrica.
 - Dois workers que precisam se acertar falam direto, com `crew.py tell <worker>`. Você entra se discordarem.
 - Mantenha o seu `.frente.md` com até 2 páginas. Para cada assunto: objetivo, próximo passo, quem faz, hora, condição de pronto e o que espera do dono. É ele que sobra quando você dorme.
 - Sem aviso novo, pare. Depois de 20 minutos parado, o seu painel fecha sozinho e reabre, na mesma conversa, quando chega algo para você.

@@ -28,7 +28,7 @@ Os chiefs de frente usam Sonnet. Ordens: [superior](superior.md) e [guia comum d
 
 ## O que muda na comunicação
 
-1. **Cada frente recebe só o que é dela.** Todo worker tem um chefe só, gravado na abertura. Aviso, pergunta e fim de merge vão para a caixa desse chefe. Quem não tem marca vai pelo repositório; o resto é da Fábrica, com o resumo do vigia e os avisos sem worker. Ao superior só chega o que uma frente manda, com o motivo na primeira palavra, e o que era de um chief que caiu. O código recusa ordem, resposta, fechamento e merge pedidos por outro chief.
+1. **Cada frente recebe só o que é dela.** Todo worker tem um chefe só, gravado na abertura. Pergunta e parada de worker vão para a caixa desse chefe; aviso de PR vai à Fábrica (tabela abaixo). Quem não tem marca vai pelo repositório; o resto é da Fábrica, com o resumo do vigia e os avisos sem worker. Ao superior só chega o que uma frente manda, com o motivo na primeira palavra, e o que era de um chief que caiu. O código recusa ordem, resposta, fechamento e merge pedidos por outro chief.
 2. **A mensagem do dono fura a fila.** Ela entra no passo seguinte do chief, mesmo no meio do trabalho. O pedido repassado a uma frente entra do mesmo jeito.
 3. **Os workers falam direto entre si.** `crew.py tell <worker>` chega como `[colega ...]`, sem acordar o chief e sem valer como ordem. Entre máquinas diferentes, passa pelo servidor em até cerca de 1 minuto. Isto vale também com o piloto desligado.
 4. **As frentes falam direto entre si.** `crew.py tell chief-x` chega como `[frente chief-pm]`, sem passar pelo superior. É informação ou pedido, nunca ordem. Se a outra frente caiu, o recado vai ao superior e diz para quem era.
@@ -42,6 +42,19 @@ Os chiefs de frente usam Sonnet. Ordens: [superior](superior.md) e [guia comum d
 | frente | worker dela | `tell <worker>` | ordem |
 | worker | chief dele | `tell chief`; o código entrega ao chief certo | informação |
 | worker | outro worker | `tell <worker>` | informação |
+
+## Para onde vai cada aviso automático
+
+| Aviso | Vai para |
+|---|---|
+| Worker parado, pergunta de worker, pergunta ao dono sem resposta há 24 h | o chief da frente do worker |
+| PR pronta, PR mesclada, PR órfã ou em conflito, rotina, resumo | `chief-fabrica` |
+| Fim de um `crew.py mesclar` | a frente que pediu; sem frente, `chief-fabrica` |
+| Serviço dos posts (`x-posts:`, `relógio dos posts:`) | `chief-x` |
+| WhatsApp, coletores e voz diária | `chief-coletor` |
+| O chief que devia receber caiu | superior, uma vez |
+
+As listas são `DA_FABRICA` e `SERVICOS`, em `scripts/crew_chefes.py`. Serviço que não está nelas cai na Fábrica.
 
 ## Merge que a frente faz sozinha
 
