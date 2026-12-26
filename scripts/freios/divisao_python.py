@@ -22,6 +22,7 @@ class Bloco:
     fica: bool = False
     importa: bool = False
     partes: tuple = ()
+    indice: int = 0
 
 
 def cortar(dados):
@@ -144,7 +145,7 @@ def blocos(dados):
             usa=frozenset(donos[n] for n in usos[i] if donos.get(n, i) != i) if nome else frozenset(),
             junto=frozenset(donos[n] for no in grupo for n in _globais(no) if donos.get(n, i) != i),
             fica=not nome or i in presos, importa=isinstance(grupo[0], IMPORTS),
-            partes=_partes(dados, posicoes, grupo[0]),
+            partes=_partes(dados, posicoes, grupo[0]), indice=i,
         ))
         primeira = depois
     return saida

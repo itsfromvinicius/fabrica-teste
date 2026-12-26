@@ -9,10 +9,14 @@ from scripts.freios import divisao_md, divisao_python
 
 ANALISADORES = {".py": divisao_python.blocos, ".md": divisao_md.blocos}
 PALAVRAS = re.compile(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])")
-VAZIAS = set("a as o os e de do da dos das em no na um uma para por com que test teste class main the of and get set".split())
+VAZIAS = set(("a as o os e de do da dos das em no na um uma para por com que test teste class main the of and get set "
+              "foi ser sao esta nao como onde quando mais sem se ao aos ou").split())
 FOLGA_EM_BYTES = 200
 FOLGA_EM_LINHAS = 5
 BYTES_POR_LINHA_DE_INDICE = 120
+PALAVRAS_DO_TITULO = 3
+BLOCOS_SEM_DIVISAO_CLARA = 8
+LIGACOES_POR_BLOCO = 4
 
 
 @dataclass
@@ -32,6 +36,8 @@ class Plano:
     destinos: list
     notas: list
     testes: list
+    blocos: list
+    claro: bool
 
 
 def palavras(nome):
@@ -40,7 +46,32 @@ def palavras(nome):
 
 
 def _cheias(nome):
-    return [p for p in palavras(nome) if p not in VAZIAS and not p.isdigit()]
+    return [p for p in palavras(nome) if len(p) > 2 and p not in VAZIAS and not p.isdigit()]
+
+
+def _comeco(bloco):
+    return (_cheias(bloco.nome) or [None])[0]
+
+
+def ligados(blocos):
+    faltam = list(range(1, len(blocos)))
+    fila = [0]
+    while fila:
+        a = blocos[fila.pop()]
+        novos = [i for i in faltam if _se_ligam(a, blocos[i])]
+        fila += novos
+        faltam = [i for i in faltam if i not in novos]
+    return not faltam
+
+
+def _se_ligam(a, b):
+    usa = any(x.inicio != y.inicio and y.indice in x.usa | x.junto | x.afim for x, y in ((a, b), (b, a)))
+    return usa or (_comeco(a) is not None and _comeco(a) == _comeco(b))
+
+
+def representa(partes, blocos):
+    total = sum(b.tokens for b in blocos)
+    return all(sum(b.tokens for b in blocos if p in _cheias(b.nome)) * 2 > total for p in partes)
 
 
 class Grupos:
@@ -121,7 +152,7 @@ class Grupos:
 
     def juntar_os_parecidos(self):
         def marcas(g):
-            comecos = {(_cheias(self.blocos[i].nome) or [None])[0] for i in self.membros[g]} - {None}
+            comecos = {_comeco(self.blocos[i]) for i in self.membros[g]} - {None}
             return comecos, {self.de[j] for i in self.membros[g] for j in self.blocos[i].afim if j in self.de}
 
         for a, b in combinations(list(self.membros), 2):
@@ -172,15 +203,20 @@ def em_ordem(grupos, movidos):
     return ordem
 
 
+def _do_titulo(blocos, caminho):
+    if not caminho.lower().endswith(".md"):
+        return []
+    maior = max(blocos, key=lambda b: b.tokens)
+    return [_cheias(maior.nome)[:PALAVRAS_DO_TITULO]]
+
+
 def _candidatos(blocos, caminho):
     proibidas = set(palavras(posixpath.splitext(posixpath.basename(caminho))[0]))
-    total = sum(b.fim - b.inicio for b in blocos)
-    classes = sorted((b for b in blocos if b.nome.startswith("class ") and (b.fim - b.inicio) * 3 >= total),
-                     key=lambda b: b.inicio - b.fim)
+    classes = sorted((b for b in blocos if b.nome.startswith("class ")), key=lambda b: b.inicio - b.fim)
     contagem = Counter(p for b in blocos for p in dict.fromkeys(_cheias(b.nome)) if p not in proibidas)
     comuns = [p for p, _ in contagem.most_common()]
     da_classe = [[p for p in _cheias(b.nome) if p not in proibidas] for b in classes]
-    nomes = [p for p in da_classe if p] + [[p] for p in comuns]
+    nomes = [p for p in _do_titulo(blocos, caminho) + da_classe if p] + [[p] for p in comuns]
     return nomes + [[a, b] for a, b in combinations(comuns[:6], 2)]
 
 
@@ -198,15 +234,16 @@ def _nomear(ctx, caminho, blocos, usados):
         return not any(n in usados or _existe(ctx, posixpath.join(pasta, n)) for n in vizinhos)
 
     candidatos = _candidatos(blocos, caminho)
-    for partes in candidatos:
+    do_grupo = [partes for partes in candidatos if representa(partes, blocos)]
+    for partes in do_grupo:
         nome = raiz + sep + sep.join(partes) + extensao
         if livre(nome):
-            return nome
-    base_do_numero = sep.join(candidatos[0]) if candidatos else "comum"
+            return nome, True
+    base_do_numero = sep.join((do_grupo or candidatos or [["comum"]])[0])
     numero = 2
     while not livre(f"{raiz}{sep}{base_do_numero}{sep}{numero}{extensao}"):
         numero += 1
-    return f"{raiz}{sep}{base_do_numero}{sep}{numero}{extensao}"
+    return f"{raiz}{sep}{base_do_numero}{sep}{numero}{extensao}", bool(do_grupo)
 
 
 def _limite(ctx, caminho, blocos):
@@ -268,16 +305,18 @@ def planejar(ctx, caminho, blocos):
     grupos.juntar_os_parecidos()
     por_indice = BYTES_POR_LINHA_DE_INDICE if caminho.lower().endswith(".md") else 0
     movidos = juntar_os_pequenos(grupos, escolher(grupos, por_indice))
-    destinos, usados, arquivo_do_grupo = [], set(), {}
+    destinos, usados, arquivo_do_grupo, claros = [], set(), {}, []
     for g in em_ordem(grupos, movidos):
         dele = [blocos[i] for i in sorted(grupos.membros[g])]
-        nome = _nomear(ctx, caminho, dele, usados)
+        nome, representado = _nomear(ctx, caminho, dele, usados)
+        claros.append(representado and ligados(dele))
         usados.add(nome)
         arquivo_do_grupo[g] = nome
         destinos.append(Destino(nome, dele, sorted(arquivo_do_grupo[u] for u in grupos.usa(g))))
     saidos = {i for g in movidos for i in grupos.membros[g]}
     destinos.append(Destino(posixpath.basename(caminho), [b for i, b in enumerate(blocos) if i not in saidos]))
-    return Plano(caminho, destinos, _notas(grupos, destinos), _testes(ctx, caminho, destinos))
+    claro = bool(claros) and all(claros)
+    return Plano(caminho, destinos, _notas(grupos, destinos), _testes(ctx, caminho, destinos), blocos, claro)
 
 
 def _linhas_da_divisao(plano):
@@ -296,10 +335,31 @@ def _linhas_da_divisao(plano):
     return linhas
 
 
+def _ligacoes(bloco, por_indice):
+    nomes = [por_indice[i] for i in sorted(bloco.usa | bloco.junto | bloco.afim) if i in por_indice]
+    if not nomes:
+        return ""
+    resto = f" e mais {len(nomes) - LIGACOES_POR_BLOCO}" if len(nomes) > LIGACOES_POR_BLOCO else ""
+    verbo = "aponta para" if bloco.afim else "usa"
+    return f" {verbo} {', '.join(nomes[:LIGACOES_POR_BLOCO])}{resto}"
+
+
+def _linhas_das_ligacoes(plano):
+    por_indice = {b.indice: b.nome for b in plano.blocos if b.nome}
+    maiores = sorted((b for b in plano.blocos if b.nome), key=lambda b: -b.tokens)
+    linhas = ["Não achei divisão clara. Os maiores blocos (tokens) e o que cada um usa, para você decidir:"]
+    linhas += [f"  {b.nome} ({_numero(b.tokens)}){_ligacoes(b, por_indice)}" for b in maiores[:BLOCOS_SEM_DIVISAO_CLARA]]
+    if len(maiores) > BLOCOS_SEM_DIVISAO_CLARA:
+        linhas.append(f"  e mais {len(maiores) - BLOCOS_SEM_DIVISAO_CLARA} blocos")
+    return linhas
+
+
 def escrever(plano):
-    linhas = _linhas_da_divisao(plano) if len(plano.destinos) > 1 else []
-    linhas += [f"Testes: {linha}" for linha in plano.testes] + plano.notas
-    return "\n".join(linhas) or None
+    if not plano.claro:
+        notas = [nota for nota in plano.notas if " sozinho não cabe " in nota]
+        return "\n".join(_linhas_das_ligacoes(plano) + notas)
+    linhas = _linhas_da_divisao(plano) + [f"Testes: {linha}" for linha in plano.testes] + plano.notas
+    return "\n".join(linhas)
 
 
 def propor(ctx, caminho):

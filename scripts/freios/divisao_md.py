@@ -67,6 +67,6 @@ def blocos(dados):
         saida.append(Bloco(
             nome, **trecho(dados, posicoes, primeira, depois), fica=not nome,
             afim=frozenset(donos[a] for a in links if donos.get(a, i) != i) if nome else frozenset(),
-            partes=_partes(dados, linhas, achados, corte) if nome else (),
+            partes=_partes(dados, linhas, achados, corte) if nome else (), indice=i,
         ))
     return saida

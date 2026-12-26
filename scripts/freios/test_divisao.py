@@ -3,7 +3,7 @@ import contextlib
 import io
 import unittest
 
-from scripts.freios import divisao, divisao_md, divisao_python, principal, tamanho
+from scripts.freios import autoria, divisao, divisao_md, divisao_python, principal, tamanho
 from scripts.freios.apoio_de_teste import RepositorioTemporario, contexto_de_memoria
 from scripts.freios.contexto import Achado
 from scripts.freios.orcamento import tokens
@@ -125,6 +125,61 @@ class DivisaoDePython(unittest.TestCase):
         self.assertIn("class TesteDeMoeda vai para test_precos_", texto)
 
 
+def classe(nome, corpo_em_bytes):
+    return f"class {nome}:\n    def x(self):\n        return \"{'a' * corpo_em_bytes}\"\n\n\n"
+
+
+class GrupoClaroOuNao(unittest.TestCase):
+    def texto(self, fonte, caminho="pasta/precos.py"):
+        return divisao.escrever(plano_de(fonte, caminho))
+
+    def assert_sem_sugestao(self, texto):
+        self.assertIn("Não achei divisão clara", texto)
+        self.assertNotIn("Divisão sugerida", texto)
+        self.assertNotIn("Mova primeiro", texto)
+        self.assertNotIn("precos_", texto)
+
+    def test_um_assunto_por_arquivo_e_sugerido(self):
+        texto = self.texto(classe("Desconto", 11000) + classe("Moeda", 11000))
+        self.assertIn("Divisão sugerida", texto)
+        self.assertNotIn("Não achei", texto)
+
+    def test_assuntos_sem_ligacao_juntos_so_para_caber_nao_sao_sugeridos(self):
+        nomes = "frete cupom nota estoque boleto cliente banner agenda".split()
+        fonte = "".join(funcao(nome, 3500) for nome in nomes)
+        self.assert_sem_sugestao(self.texto(fonte))
+
+    def test_nome_de_um_pedaco_pequeno_nao_vale(self):
+        fonte = (funcao("frete", 500) + funcao("ler", 9000, ["frete"]) + funcao("gravar", 9000, ["ler"])
+                 + funcao("outra", 15000))
+        self.assert_sem_sugestao(self.texto(fonte))
+
+    def test_sem_divisao_clara_mostra_quem_usa_quem_e_e_curta(self):
+        fonte = "".join(funcao(f"passo{n}", 1500, [f"passo{n - 1}"] if n else []) for n in range(20))
+        texto = self.texto(fonte)
+        self.assert_sem_sugestao(texto)
+        self.assertIn("passo19 (", texto)
+        self.assertIn("usa passo18", texto)
+        self.assertIn("e mais 12 blocos", texto)
+        self.assertLessEqual(len(texto.splitlines()), 11)
+
+    def test_secoes_sem_ligacao_no_mesmo_arquivo_nao_sao_sugeridas(self):
+        titulos = "Contrato Frete Cupom Estoque Boleto Cliente Banner Agenda".split()
+        fonte = "# Guia\n\n" + "".join(f"## {t}\n\n{'a' * 3500}\n\n" for t in titulos)
+        texto = self.texto(fonte, "docs/guia.md")
+        self.assertIn("Não achei divisão clara", texto)
+        self.assertNotIn("Índice para", texto)
+
+    def test_palavra_sem_assunto_nao_vira_nome(self):
+        fonte = "# Retro\n\n" + "".join(f"## {t}\n\n{'a' * 12000}\n\n" for t in ("O que foi medido", "Board"))
+        texto = self.texto(fonte, "docs/retro.md")
+        self.assertIn("retro-medido.md", texto)
+
+    def test_secao_de_markdown_da_o_nome_pelo_titulo(self):
+        fonte = "# Retro\n\n" + "".join(f"## {t}\n\n{'a' * 12000}\n\n" for t in ("As nove etapas", "Board"))
+        self.assertIn("retro-nove-etapas.md", self.texto(fonte, "docs/retro.md"))
+
+
 class AgrupamentoSemCirculo(unittest.TestCase):
     def setUp(self):
         fonte = funcao("par_base", 10) + funcao("meio", 10, ["par_base"]) + funcao("par_topo", 10, ["meio"])
@@ -184,6 +239,12 @@ class NaFalha(unittest.TestCase):
         self.assertEqual(codigo, 1)
         self.assertIn("piorou", saida)
         self.assertIn("Divisão sugerida:", saida)
+
+    def test_falha_impressa_sem_contexto_sai_sem_proposta(self):
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            principal.imprimir_falha(autoria, [Achado(autoria.ID, "", "commit com Co-authored-by")], True)
+        self.assertIn("commit com Co-authored-by", saida.getvalue())
 
     def test_erro_de_sintaxe_cai_nos_passos_gerais(self):
         codigo, saida = self.saida("ruim.py", "def (:\n" + "a" * 30000)

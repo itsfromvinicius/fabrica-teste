@@ -64,13 +64,13 @@ def descrever(achado):
 
 def propostas(ctx, verificacao, achados):
     propor = getattr(verificacao, "propor", None)
-    if propor is None:
+    if propor is None or ctx is None:
         return {}
     por_arquivo = {achado.arquivo: achado for achado in achados}
     return {arquivo: propor(ctx, achado) for arquivo, achado in por_arquivo.items()}
 
 
-def imprimir_falha(ctx, verificacao, achados, completo):
+def imprimir_falha(verificacao, achados, completo, ctx=None):
     print(f"✗ {verificacao.ID}: {verificacao.TITULO} ({len(achados)})")
     mostrados = achados if completo else achados[:LINHAS_POR_VERIFICACAO]
     sugeridas = propostas(ctx, verificacao, mostrados)
@@ -106,7 +106,7 @@ def executar(ctx, verificacoes, completo):
         achados, divida = verificar_com_catraca(ctx, verificacao)
         if achados:
             falhas.append(verificacao)
-            imprimir_falha(ctx, verificacao, achados, completo)
+            imprimir_falha(verificacao, achados, completo, ctx)
         else:
             print(linha_de_quem_passou(ctx, verificacao, divida))
     return falhas
