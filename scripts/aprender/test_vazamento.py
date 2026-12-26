@@ -272,6 +272,13 @@ class Vazamento(unittest.TestCase):
         self.recusado(feito, "scripts/aprender/da-main.md:1: frase de mensagem real")
         self.assertNotIn("nota.md", feito.stderr)
 
+    def test_commit_normal_confere_a_linha_que_volta_a_ser_como_na_main(self):
+        self.commitar("c", REAL, config=SEM_GANCHO)
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.commitar("c", INVENTADO, config=SEM_GANCHO)
+        self.escrever(self.repo / "scripts/aprender/outra.md", INVENTADO)
+        self.recusado(self.commitar("c", REAL), "scripts/aprender/nota.md:1: frase de mensagem real")
+
     def test_contagem_de_um_digito_nao_e_frase_mas_numero_comprido_e(self):
         self.escrever(
             self.persona / "bruto/ia.jsonl", [{"texto": "gavetas 1, 2, 3, 4"}, {"texto": "ramal 55 11 90000 1234"}]
