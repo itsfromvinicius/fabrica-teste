@@ -16,7 +16,7 @@ def filtro():
 
 
 def pasta_das_sessoes():
-    nome = "--%s--" % os.path.dirname(crew.ROOT).strip("/").replace("/", "-")
+    nome = "--%s--" % crew.ROOT.strip("/").replace("/", "-")
     return os.path.join(os.path.expanduser("~"), ".local", "share", "crew", "pi-agent", "sessions", nome)
 
 
