@@ -2,6 +2,8 @@ import ctypes
 import json
 import os
 import platform
+import resource
+import signal
 import struct
 import sys
 from pathlib import Path
@@ -12,6 +14,8 @@ TUDO_EM_ARQUIVOS = (1 << 15) - 1
 SO_DE_ARQUIVO = EXECUTAR | ESCREVER | LER | TRUNCAR
 ABRIR_PORTA, CONECTAR = 1, 2
 PORTA_SORTEADA = 0
+MORRER_COM_O_PAI = 1
+TETO_DE_ARQUIVO = 64 << 20
 TUDO = 0xFFFFFFFF
 SEM_AS_OPCOES = TUDO & ~(0x800 | 0x80000)
 ABERTURA_RAPIDA = 0x20000000
@@ -108,6 +112,8 @@ def trancar(ler, escrever, porta):
     if platform.machine() != "x86_64":
         raise OSError("isolamento só feito para x86_64")
     libc = ctypes.CDLL(None, use_errno=True)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (TETO_DE_ARQUIVO, TETO_DE_ARQUIVO))
+    _conferir(libc.prctl(MORRER_COM_O_PAI, signal.SIGKILL, 0, 0, 0), "morrer com o pai")
     _conferir(libc.prctl(38, 1, 0, 0, 0), "no_new_privs")
     _travar_arquivos_e_portas(libc, ler, escrever, porta)
     linhas = _filtro()

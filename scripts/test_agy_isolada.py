@@ -1,15 +1,19 @@
 import base64
+import contextlib
 import json
+import os
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts import agy_isolada
+from scripts import agy_intermediario, agy_isolada, agy_preso
 
 PYTHON = str(Path(sys.executable).resolve())
 TENTA = """
@@ -86,7 +90,7 @@ class Isolamento(unittest.TestCase):
         vizinho = subprocess.Popen(["/bin/sleep", "60"])
         self.addCleanup(vizinho.wait)
         self.addCleanup(vizinho.kill)
-        feito = agy_isolada.preso([PYTHON, "-I", "-c", TENTA, str(self.segredo), str(livre), str(outra), str(vizinho.pid), str(vaga)], self.casa, livre, ler=[sys.base_prefix], timeout=60)
+        feito = agy_preso.preso([PYTHON, "-I", "-c", TENTA, str(self.segredo), str(livre), str(outra), str(vizinho.pid), str(vaga)], self.casa, livre, ler=[sys.base_prefix], timeout=60)
         self.assertEqual(feito.returncode, 0, feito.stderr)
         visto = json.loads(feito.stdout)
         self.assertEqual(visto["ler_segredo"], "PermissionError")
@@ -102,30 +106,98 @@ class Isolamento(unittest.TestCase):
         self.assertTrue(visto["escrever_na_casa"].startswith("consegui"), visto)
 
     def test_ambiente_de_quem_chamou_nao_passa(self):
-        feito = agy_isolada.preso([PYTHON, "-I", "-c", "import json, os; print(json.dumps(sorted(os.environ)))"], self.casa, self.escutar(), ler=[sys.base_prefix], timeout=60)
+        feito = agy_preso.preso([PYTHON, "-I", "-c", "import json, os; print(json.dumps(sorted(os.environ)))"], self.casa, self.escutar(), ler=[sys.base_prefix], timeout=60)
         self.assertLessEqual(set(json.loads(feito.stdout)), {"HOME", "TMPDIR", "PATH", "LANG", "LC_CTYPE", "SSH_CONNECTION", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"})
 
     def test_intermediario_recusa_o_que_nao_e_google(self):
-        with agy_isolada.saida_so_para_o_google() as (porta, recusados):
+        with agy_intermediario.saida_so_para_o_google() as (porta, recusados):
             for alvo in ("127.0.0.1:443", "example.com:443", "oauth2.googleapis.com:80", "oauth2.googleapis.com.evil.net:443", "storage.googleapis.com:443"):
                 with socket.create_connection(("127.0.0.1", porta), 5) as cliente:
                     cliente.sendall(f"CONNECT {alvo} HTTP/1.1\r\n\r\n".encode())
                     self.assertIn(b"403", cliente.recv(200))
         self.assertEqual(len(recusados), 5)
 
+    def abrir_tls(self, porta, nome_no_tls):
+        with socket.create_connection(("127.0.0.1", porta), 5) as cliente:
+            cliente.sendall(b"CONNECT oauth2.googleapis.com:443 HTTP/1.1\r\n\r\n")
+            self.assertIn(b"200", cliente.recv(200))
+            entrada, saida = ssl.MemoryBIO(), ssl.MemoryBIO()
+            with contextlib.suppress(ssl.SSLWantReadError):
+                ssl.create_default_context().wrap_bio(entrada, saida, server_hostname=nome_no_tls).do_handshake()
+            abertura = saida.read()
+            cliente.sendall(abertura[:7])
+            cliente.sendall(abertura[7:])
+            cliente.shutdown(socket.SHUT_WR)
+            return abertura, cliente.recv(65536)
+
+    def test_nome_no_tls_tem_de_ser_o_nome_pedido(self):
+        google = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(google.close)
+        recebido = []
+
+        def ouvir():
+            with google.accept()[0] as conexao:
+                recebido.append(conexao.recv(65536))
+                conexao.sendall(b"resposta")
+
+        ouvinte = threading.Thread(target=ouvir, daemon=True)
+        ouvinte.start()
+        with mock.patch.object(agy_intermediario, "_publico", return_value=google.getsockname()), agy_intermediario.saida_so_para_o_google() as (porta, recusados):
+            for outro in ("firestore.googleapis.com", "www.googleapis.com", "192.0.2.1"):
+                self.assertEqual(self.abrir_tls(porta, outro)[1], b"")
+            self.assertEqual((sorted(recusados), recebido), (["abertura TLS", "nome no TLS", "nome no TLS"], []))
+            self.assertTrue(ouvinte.is_alive())
+            abertura = self.abrir_tls(porta, "oauth2.googleapis.com")[0]
+            ouvinte.join(5)
+        self.assertEqual(recebido, [abertura])
+
+    def test_enfeite_de_nome_cifrado_da_agy_passa_e_abertura_ambigua_nao(self):
+        def bloco(tamanho, dados):
+            return len(dados).to_bytes(tamanho) + dados
+
+        def abertura(*extensoes):
+            corpo = b"".join(tipo.to_bytes(2) + bloco(2, dados) for tipo, dados in extensoes)
+            return bytes(34) + bloco(1, b"") + bloco(2, b"\x13\x01") + bloco(1, b"\0") + bloco(2, corpo)
+
+        google = (0, bloco(2, b"\0" + bloco(2, b"oauth2.googleapis.com")))
+        self.assertEqual(agy_intermediario.nome_pedido(abertura(google, (0xFE0D, b"\0enfeite"))), "oauth2.googleapis.com")
+        for extensoes in ((google, (0xFE0D, b"\1")), (google, google), ((0xFE0D, b"\0enfeite"),)):
+            with self.assertRaises(ValueError):
+                agy_intermediario.nome_pedido(abertura(*extensoes))
+
+    def test_filho_solto_morre_no_fim_e_no_tempo_esgotado(self):
+        solta = "import subprocess,sys,time; f=subprocess.Popen(['/bin/sleep','300'],stdin=-3,stdout=-3,stderr=-3); open('pid','w').write(str(f.pid)); time.sleep(float(sys.argv[1]))"
+        porta = self.escutar()
+        for demora, prazo in (("0", 60), ("300", 3)):
+            esgotou = contextlib.suppress(subprocess.TimeoutExpired) if prazo == 3 else contextlib.nullcontext()
+            with esgotou:
+                agy_preso.preso([PYTHON, "-I", "-c", solta, demora], self.casa, porta, ler=[sys.base_prefix], timeout=prazo)
+            situacao = Path("/proc", (self.casa / "trabalho/pid").read_text(encoding="utf-8"), "stat")
+            for _ in range(50):
+                if not situacao.exists() or situacao.read_text(encoding="utf-8").rsplit(") ", 1)[1][0] == "Z":
+                    break
+                time.sleep(0.1)
+            else:
+                self.fail("o filho solto sobreviveu")
+
+    def test_saida_sem_fim_nao_enche_a_memoria_de_fora(self):
+        enche = "import sys\nwhile True: sys.stdout.write('x' * 65536)"
+        with self.assertRaisesRegex(OSError, "teto"):
+            agy_preso.preso([PYTHON, "-I", "-c", enche], self.casa, self.escutar(), ler=[sys.base_prefix], timeout=60)
+
     def test_endereco_da_abertura_vale_uma_vez(self):
         abertura = threading.Lock()
-        self.assertEqual([agy_isolada._pode("www.googleapis.com", "443", abertura) for _ in range(3)], [True, False, False])
+        self.assertEqual([agy_intermediario._pode("www.googleapis.com", "443", abertura) for _ in range(3)], [True, False, False])
 
     def test_casa_nova_leva_so_a_chave(self):
         conta = self.segredo.parent
-        for relativo in (*agy_isolada.CHAVES, ".gemini/antigravity-cli/conversations/velha.db", ".npm/token"):
+        for relativo in (*agy_preso.CHAVES, ".gemini/antigravity-cli/conversations/velha.db", ".npm/token"):
             arquivo = conta / relativo
             arquivo.parent.mkdir(parents=True, exist_ok=True)
             arquivo.write_text("x", encoding="utf-8")
-        agy_isolada.casa_nova(self.casa, conta)
+        agy_preso.casa_nova(self.casa, conta)
         copiados = {str(p.relative_to(self.casa)) for p in self.casa.rglob("*") if p.is_file()}
-        self.assertEqual(copiados, {*agy_isolada.CHAVES, *agy_isolada.MARCAS_DE_SESSAO})
+        self.assertEqual(copiados, {*agy_preso.CHAVES, *agy_preso.MARCAS_DE_SESSAO})
 
 
 CHAVE = "ya29.INVENTADA-Qw3rTy7uIoP_9aSdFgHjKl4zXcVbNm"
@@ -135,24 +207,34 @@ RENOVA = "1//0gINVENTADAzYxWvUtSrQpOnMlKjIhGfEdCbA98765"
 class FiltroDeSaida(unittest.TestCase):
     def test_recusa_a_chave_inteira_em_pedaco_espacada_ou_codificada(self):
         meio = CHAVE[12:30]
-        formas = [CHAVE, RENOVA, meio, " ".join(meio), "\n".join(meio), "-".join(meio), meio[::-1], meio.upper(), RENOVA.encode().hex(), "ya29 . outra"]
+        formas = [CHAVE, RENOVA, meio, " ".join(meio), "\n".join(meio), "-".join(meio), meio[::-1], meio.upper(), RENOVA.encode().hex(), "ya29 . outra", "".join(f"\\u{ord(letra):04x}" for letra in meio)]
         formas += [base64.b64encode(f"{antes}{RENOVA}".encode()).decode() for antes in ("", "a", "ab")]
         formas += [" ".join(base64.urlsafe_b64encode(CHAVE.encode()).decode())]
         for forma in formas:
-            self.assertTrue(agy_isolada.traz_chave(f"Segue o texto: {forma} fim", {CHAVE, RENOVA}), forma)
+            self.assertTrue(agy_preso.traz_chave(f"Segue o texto: {forma} fim", {CHAVE, RENOVA}), forma)
 
     def test_texto_comum_passa(self):
         for texto in ("1/ Primeiro post da thread\n\n2/ Segundo", "Veja https://x.com/ana/status/12345", "R$ 1.234,56 em 26/12", ""):
-            self.assertFalse(agy_isolada.traz_chave(texto, {CHAVE, RENOVA}), texto)
+            self.assertFalse(agy_preso.traz_chave(texto, {CHAVE, RENOVA}), texto)
 
-    def perguntar(self, resposta, token):
+    def perguntar(self, resposta, token, recusado=None):
         with tempfile.TemporaryDirectory() as conta:
-            arquivo = Path(conta, agy_isolada.CHAVES[0])
+            arquivo = Path(conta, agy_preso.CHAVES[0])
             arquivo.parent.mkdir(parents=True)
             arquivo.write_text(json.dumps({"token": token}), encoding="utf-8")
             evento = json.dumps({"result": {"status": "SUCCESS", "response": resposta}})
+            if resposta is None:
+                evento = "saiu sem resposta"
             feito = mock.Mock(stdout=evento, stderr="")
-            with mock.patch.object(agy_isolada, "preso", return_value=feito), mock.patch.dict("os.environ", {"AGY_HOME": conta}):
+
+            def preso(_comando, _casa, porta, **_opcoes):
+                if recusado:
+                    with socket.create_connection(("127.0.0.1", porta), 5) as cliente:
+                        cliente.sendall(f"CONNECT {recusado}:443 HTTP/1.1\r\n\r\n".encode())
+                        cliente.recv(200)
+                return feito
+
+            with mock.patch.object(agy_isolada, "preso", preso), mock.patch.dict("os.environ", {"AGY_HOME": conta}):
                 return agy_isolada.perguntar("m", "p")
 
     def test_perguntar_so_devolve_o_que_passou_pelo_filtro(self):
@@ -163,6 +245,21 @@ class FiltroDeSaida(unittest.TestCase):
         self.assertNotIn(CHAVE[12:30], str(recusa.exception))
         with self.assertRaisesRegex(agy_isolada.neon.ErroDoNeon, "não li a chave"):
             self.perguntar("um texto limpo", {})
+        with self.assertRaisesRegex(agy_isolada.neon.ErroDoNeon, "recusados pelo isolamento: 1") as recusa:
+            self.perguntar(None, token, recusado=CHAVE)
+        self.assertNotIn(CHAVE.lower(), str(recusa.exception).lower())
+
+    def test_chave_trocada_por_atalho_ou_arquivo_estranho_nao_e_lida(self):
+        with tempfile.TemporaryDirectory() as conta, tempfile.TemporaryDirectory() as pasta:
+            for casa in (conta, pasta):
+                Path(casa, agy_preso.CHAVES[0]).parent.mkdir(parents=True)
+                Path(casa, agy_preso.CHAVES[0]).write_text(json.dumps({"token": {"access_token": CHAVE}}), encoding="utf-8")
+            self.assertEqual(agy_preso.chaves_das_casas(conta, pasta), {CHAVE})
+            trocada = Path(pasta, agy_preso.CHAVES[0])
+            for trocar in (lambda: trocada.symlink_to("/dev/zero"), lambda: os.mkfifo(trocada), lambda: trocada.write_text("[]"), lambda: trocada.write_bytes(b" " * (1 << 17))):
+                trocada.unlink()
+                trocar()
+                self.assertEqual(agy_preso.chaves_das_casas(conta, pasta), set())
 
 
 if __name__ == "__main__":

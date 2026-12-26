@@ -1,149 +1,19 @@
-import base64
 import json
 import os
-import re
-import select
-import shutil
-import socket
 import subprocess
-import sys
 import tempfile
-import threading
-from contextlib import contextmanager, suppress
-from ipaddress import ip_address
 from pathlib import Path
 
 from scripts import agy_contas
+from scripts.agy_intermediario import saida_so_para_o_google
+from scripts.agy_preso import (
+    casa_nova,
+    chaves_das_casas,
+    comando_da_agy,
+    preso,
+    traz_chave,
+)
 from scripts.video.escrita import neon
-
-CHAVES = (".gemini/antigravity-cli/antigravity-oauth-token-unified", ".gemini/antigravity-cli/installation_id", ".gemini/antigravity-cli/jetski_state.pbtxt")
-MARCAS_DE_SESSAO = (".gemini/antigravity-cli/antigravity-oauth-token-unified-session", ".gemini/antigravity-unified-session")
-DESTINOS = {"oauth2.googleapis.com", "daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "aicode.googleapis.com"}
-SO_NA_ABERTURA = "www.googleapis.com"
-PEDACO = 12
-COMECO_DE_CHAVE = re.compile(r"ya29\.|1//0|GOCSPX-|AIza[\w-]{20}|eWEyOS|MS8vM")
-TRAVA = Path(__file__).with_name("agy_trava.py")
-
-
-def _publico(nome):
-    for *_, endereco in socket.getaddrinfo(nome, 443, type=socket.SOCK_STREAM):
-        if ip_address(endereco[0]).is_global:
-            return endereco
-    raise OSError(f"{nome} não tem endereço público")
-
-
-def _repassar(um, outro):
-    pares = {um: outro, outro: um}
-    while True:
-        prontos = select.select(list(pares), [], [], neon.PRAZO_S)[0]
-        if not prontos:
-            return
-        for origem in prontos:
-            dados = origem.recv(65536)
-            if not dados:
-                return
-            pares[origem].sendall(dados)
-
-
-def _pode(nome, porta, abertura):
-    if porta != "443":
-        return False
-    return nome in DESTINOS or (nome == SO_NA_ABERTURA and abertura.acquire(blocking=False))
-
-
-def _atender(cliente, recusados, abertura):
-    with cliente, suppress(OSError):
-        pedido = b""
-        while b"\r\n\r\n" not in pedido and len(pedido) < 8192:
-            pedaco = cliente.recv(4096)
-            if not pedaco:
-                return
-            pedido += pedaco
-        partes = pedido.split(b"\r\n", 1)[0].decode("latin-1").split()
-        nome, _, porta = (partes[1] if len(partes) > 1 else "").rpartition(":")
-        if partes[:1] != ["CONNECT"] or not _pode(nome.lower(), porta, abertura):
-            recusados.append(nome or partes[1:2])
-            cliente.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
-            return
-        with socket.create_connection(_publico(nome)[:2], timeout=30) as destino:
-            cliente.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
-            _repassar(cliente, destino)
-
-
-@contextmanager
-def saida_so_para_o_google():
-    escuta = socket.create_server(("127.0.0.1", 0))
-    recusados, abertura = [], threading.Lock()
-
-    def aceitar():
-        with suppress(OSError):
-            while True:
-                cliente = escuta.accept()[0]
-                threading.Thread(target=_atender, args=(cliente, recusados, abertura), daemon=True).start()
-
-    threading.Thread(target=aceitar, daemon=True).start()
-    try:
-        yield escuta.getsockname()[1], recusados
-    finally:
-        escuta.close()
-
-
-def preso(comando, casa, porta, ler=(), **opcoes):
-    trabalho, temporarios = Path(casa, "trabalho"), Path(casa, "tmp")
-    trabalho.mkdir(exist_ok=True)
-    temporarios.mkdir(exist_ok=True)
-    intermediario = f"http://127.0.0.1:{porta}"
-    ambiente = {"HOME": str(casa), "TMPDIR": str(temporarios), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "SSH_CONNECTION": "1"}
-    ambiente |= dict.fromkeys(("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"), intermediario)
-    trava = [sys.executable, "-I", "-B", str(TRAVA), json.dumps({"escrever": [str(casa)], "ler": [comando[0], *map(str, ler)], "porta": porta})]
-    return subprocess.run([*trava, *comando], cwd=trabalho, env=ambiente, capture_output=True, text=True, encoding="utf-8", check=False, **opcoes)
-
-
-def casa_nova(pasta, conta):
-    for relativo in CHAVES:
-        origem = Path(conta, relativo)
-        if origem.exists():
-            destino = Path(pasta, relativo)
-            destino.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            shutil.copyfile(origem, destino)
-            destino.chmod(0o600)
-    for relativo in MARCAS_DE_SESSAO:
-        Path(pasta, relativo).touch(mode=0o600)
-    return Path(pasta)
-
-
-def segredos(*casas):
-    achados = set()
-    for casa in casas:
-        with suppress(OSError, ValueError):
-            token = json.loads(Path(casa, CHAVES[0]).read_text(encoding="utf-8")).get("token") or {}
-            achados |= {valor for nome, valor in token.items() if nome.endswith("token") and isinstance(valor, str)}
-    return achados
-
-
-def _so_letras(texto):
-    return re.sub(r"[\W_]", "", texto).lower()
-
-
-def _formas(segredo):
-    cru = segredo.encode()
-    yield segredo
-    yield segredo[::-1]
-    yield cru.hex()
-    for sobra in range(3):
-        yield base64.b64encode(cru[sobra:]).decode().rstrip("=")
-        yield base64.urlsafe_b64encode(cru[sobra:]).decode().rstrip("=")
-
-
-def _pedacos(texto):
-    return {texto[n : n + PEDACO] for n in range(len(texto) - PEDACO + 1)}
-
-
-def traz_chave(texto, chaves):
-    if COMECO_DE_CHAVE.search(re.sub(r"\s", "", texto)):
-        return True
-    visto = _pedacos(_so_letras(texto))
-    return any(visto & _pedacos(_so_letras(forma)) for chave in chaves for forma in _formas(chave))
 
 
 def perguntar(modelo, pedido, extras=()):
@@ -151,25 +21,25 @@ def perguntar(modelo, pedido, extras=()):
         raise neon.ErroDoNeon(f"{modelo}: o pedido passa de {neon.BYTES_DO_PEDIDO} bytes; revise o texto em partes")
 
     def tentar(conta):
-        comando = [str(Path(conta, "bin", "agy").resolve()), "--model", modelo, "--disable-slash-commands", "--input-format", "stream-json", "--output-format", "stream-json", *extras]
+        comando = comando_da_agy(Path(conta, "bin", "agy").resolve(), modelo, extras)
         entrada = json.dumps({"event": "user", "message": {"content": pedido}}) + "\n"
         with tempfile.TemporaryDirectory() as pasta, saida_so_para_o_google() as (porta, recusados):
             feito = preso(comando, casa_nova(pasta, conta), porta, input=entrada, timeout=neon.PRAZO_S)
-            chaves = segredos(conta, pasta)
+            chaves = chaves_das_casas(conta, pasta)
         if not chaves:
             raise neon.ErroDoNeon(f"{modelo}: não li a chave da conta, então não há como conferir a resposta")
         resposta, erro = neon._ler(feito)
+        if recusados:
+            erro += f"\nrecusados pelo isolamento: {len(recusados)} ({', '.join(sorted(set(recusados)))})"
         if traz_chave(f"{resposta or ''}\n{erro}", chaves):
             raise neon.ErroDoNeon(f"{modelo}: resposta recusada inteira: trouxe pedaço da chave")
-        if resposta is None and recusados:
-            erro += f"\nrecusados pelo isolamento: {sorted(set(map(str, recusados)))}"
-        return (resposta, erro), erro
+        return (resposta, erro), erro if resposta is None else ""
 
     try:
         resposta, erro = agy_contas.executar(tentar, os.environ.get("AGY_HOME"))
     except (OSError, subprocess.SubprocessError, agy_contas.SemCota) as falha:
         motivo = str(falha) if isinstance(falha, agy_contas.SemCota) else type(falha).__name__
-        raise neon.ErroDoNeon(f"{modelo}: não rodou ({motivo})") from falha
+        raise neon.ErroDoNeon(f"{modelo}: não rodou ({motivo})") from None
     if not (resposta or "").strip():
         raise neon.ErroDoNeon(f"{modelo}: {erro.strip()[:300] or 'resposta vazia'}")
     return resposta
