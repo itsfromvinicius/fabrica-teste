@@ -1,0 +1,23 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Fala800,Shantell Sans Bold,46,&H00FFFFFF,&H00A8A8A8,&H000E0B0B,&H80000000,0,0,0,0,100,100,0,0,1,2.2,2.5,2,520,840,72,1
+Style: Fala960,Shantell Sans Bold,46,&H00FFFFFF,&H00A8A8A8,&H000E0B0B,&H80000000,0,0,0,0,100,100,0,0,1,2.2,2.5,2,680,680,72,1
+Style: Rodape,Shantell Sans Bold,72,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,1,0,0,0,1
+
+Dialogue: 0,0:00:00.00,0:00:00.00,Fala960,,0,0,0,,{\fad(80,0)}{\u1\1c&H00F7AB4D&\fscx105\fscy105}Somebody{\u0\1c&H00FFFFFF&\fscx100\fscy100} writes about Sourdough
+Dialogue: 0,0:00:00.00,0:00:00.71,Fala960,,0,0,0,,{\fad(0,0)}Somebody {\u1\1c&H00F7AB4D&\fscx105\fscy105}writes{\u0\1c&H00FFFFFF&\fscx100\fscy100} about Sourdough
+Dialogue: 0,0:00:00.71,0:00:00.99,Fala960,,0,0,0,,{\fad(0,0)}Somebody writes {\u1\1c&H00F7AB4D&\fscx105\fscy105}about{\u0\1c&H00FFFFFF&\fscx100\fscy100} Sourdough
+Dialogue: 0,0:00:00.99,0:00:01.36,Fala960,,0,0,0,,{\fad(0,60)}Somebody writes about {\u1\1c&H00F7AB4D&\fscx105\fscy105}Sourdough{\u0\1c&H00FFFFFF&\fscx100\fscy100}
+Dialogue: 0,0:00:01.36,0:00:02.12,Fala960,,0,0,0,,{\fad(80,0)}{\u1\1c&H00F7AB4D&\fscx105\fscy105}Bakeries,{\u0\1c&H00FFFFFF&\fscx100\fscy100} but hardly anyone
+Dialogue: 0,0:00:02.12,0:00:02.20,Fala960,,0,0,0,,{\fad(0,0)}Bakeries, {\u1\1c&H00F7AB4D&\fscx105\fscy105}but{\u0\1c&H00FFFFFF&\fscx100\fscy100} hardly anyone
+Dialogue: 0,0:00:02.20,0:00:02.60,Fala960,,0,0,0,,{\fad(0,0)}Bakeries, but {\u1\1c&H00F7AB4D&\fscx105\fscy105}hardly{\u0\1c&H00FFFFFF&\fscx100\fscy100} anyone
+Dialogue: 0,0:00:02.60,0:00:02.83,Fala960,,0,0,0,,{\fad(0,60)}Bakeries, but hardly {\u1\1c&H00F7AB4D&\fscx105\fscy105}anyone{\u0\1c&H00FFFFFF&\fscx100\fscy100}
+Dialogue: 2,0:00:25.55,0:00:28.45,Rodape,,0,0,0,,{\an7\pos(72,778)\fad(280,350)\bord0\shad0\fnShantell Sans Bold\fs86\1c&H00C93EAE&}01
+Dialogue: 2,0:00:25.55,0:00:28.45,Rodape,,0,0,0,,{\an7\pos(174,790)\fad(280,350)\bord0\shad0\fnNoto Sans ExtraBold\fs24\1c&H00B09893&\1a&H19&}CHAPTER

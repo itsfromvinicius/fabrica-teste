@@ -1,0 +1,26 @@
+{
+ "nota": "Largura de cada rótulo, em px, na fonte draw com letra de 24 px. Aqui só vão os rótulos dos exemplos; os da série ficam na pasta pessoal (videos/serie/larguras.json) e desenho.larguras_medidas() junta os dois. Aqui só as quatro de padaria-passos foram medidas; as outras foram herdadas do rótulo que ocupava o mesmo lugar. O desenho multiplica pelo tamanho da letra. Rótulo sem medida é estimado (largura_estimada, em estilo.json) e o desenho avisa. Em linhas vai a linha mais larga de cada texto que quebra na largura da coluna; sem ela, a caixa do texto vale a largura inteira da coluna.",
+ "letra_px": 24,
+ "larguras": {
+  "An oven that takes flour all the way to warm bread.": 663,
+  "Bakery": 88,
+  "FR": 32,
+  "Flour goes in, warm bread comes out.": 466,
+  "OV": 30,
+  "The oven is never cold.": 282,
+  "another baker": 184,
+  "daily box": 99,
+  "final weigh": 177,
+  "order": 63,
+  "phone": 65,
+  "salt rules": 115,
+  "taste": 83,
+  "timer": 64,
+  "weigh": 84
+ },
+ "linhas": {
+  "Who bakes the day.": 248,
+  "Whatever may begin a bake before one wakes up to call: an order, a phone, a timer. Every request is more flour used.": 738,
+  "What holds the stale loaf out: taste, careful weigh, final weigh.": 702
+ }
+}

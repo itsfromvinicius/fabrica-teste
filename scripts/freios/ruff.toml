@@ -1,0 +1,4 @@
+extend = "ruff.regras.toml"
+extend-exclude = [
+  "scripts/crew.py",
+]
