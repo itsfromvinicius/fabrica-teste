@@ -40,7 +40,8 @@ O agente por etiqueta está desligado. Para ligar faltam o workflow no repositó
 - `Door: one-way` espera o dono. Falar de "one-way", "sem volta" ou "irreversível" em outra linha do corpo anula o two-way.
 - Contam só as linhas que aparecem como texto: comentário HTML, citação, cerca e bloco de código com 4 espaços não contam.
 - Vetos: a Fábrica, os workflows, os freios e as travas; segredo e login; código que publica ou apaga na conta do dono; licença; link simbólico e submódulo; lista de mudanças cortada; repositório fora de `NAO_PUBLICAM_DA_MAIN`.
-- O veto olha só o caminho do arquivo. Arquivo novo que publica ou apaga, com nome comum, não é visto pelo código: quem o prende é a resposta do revisor.
+- O veto olha só o caminho do arquivo. Arquivo novo que publica ou apaga, com nome comum, não é visto pelo código: quem o prende é a resposta do revisor. O mesmo vale para segredo, login e trava em arquivo de nome comum (`x_conta.py`, `crew.py`): duas perguntas fechadas ao revisor cobrem isso.
+- A resposta do revisor só conta com os campos exatos, sim ou não de verdade e motivo preenchido. Fora disso, é sem volta.
 - Arquivo que um serviço ligado usa não prende mais. Vira aviso ao revisor, que confere se reverter o commit basta.
 
 ### O aviso do que está no ar

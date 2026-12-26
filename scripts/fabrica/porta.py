@@ -14,10 +14,12 @@ DE_IDA_E_VOLTA = ("two-way", "two way", "ida e volta")
 DE_SEM_VOLTA = ("one-way", "one way", "sem volta")
 RESSALVA = re.compile(r"one[- ]way|sem volta|irreversivel|nao (tem|ha) volta")
 RESPOSTAS = ("ida_e_volta", "sem_volta", "nao_sei")
-PERIGOS = {"muda_dado_gravado": "muda dado gravado", "efeito_para_fora": "tem efeito para fora", "publica_ou_apaga_na_conta": "publica ou apaga na conta do dono"}
+PERIGOS = {"muda_dado_gravado": "muda dado gravado", "efeito_para_fora": "tem efeito para fora", "publica_ou_apaga_na_conta": "publica ou apaga na conta do dono",
+           "mexe_em_segredo_ou_login": "mexe em segredo ou login", "afrouxa_trava_ou_freio": "afrouxa trava ou freio"}
+SIM_OU_NAO = (*PERIGOS, "revert_basta")
 VETOS = {
     "a Fábrica, os workflows, os freios e as travas": re.compile(
-        r"\.github/(workflows|actions)/|scripts/(fabrica|freios)/|\.githooks/|\.pi/|\.claude/|\.agents/skills/|\.git(modules|attributes)$|(.*/)?(agents|claude)\.md$"
+        r"\.github/|\.sandcastle/|scripts/(fabrica|freios)/|\.githooks/|\.husky/|\.pi/|\.claude/|\.agents/|\.git(modules|attributes)$|(.*/)?(agents|claude|coding_standards)\.md$|(.*/)?\.mcp\.json$"
         r"|(model_routing|repos)\.json$|scripts/(crew_(mesclar|uma_revisao|autopull|autoatualiza|pronto|revisor_auto|triagem\w*)|secondmate_regras|\w+_trava)\.py$"),
     "segredo e login": re.compile(r"(.*/)?(test_)?(segredos?|logins?|acessos?|senhas?|tokens?|credenciais|credentials)(_\w+)?(\.\w+|/.*)$|(.*/)?\.env(\..+)?$"),
     "código que publica ou apaga na conta do dono": re.compile(r"(.*/)?(publicar|posts?_\w+|hostinger\w*)(/.+|\.\w+)$"),
@@ -87,7 +89,16 @@ def porta_do_autor(corpo):
     return IDA_E_VOLTA, None
 
 
+def resposta_inteira(dita):
+    if not isinstance(dita, dict) or set(dita) != {"qual", "motivo", *SIM_OU_NAO}:
+        return False
+    motivo = dita["motivo"]
+    return dita["qual"] in RESPOSTAS and isinstance(motivo, str) and motivo.strip() != "" and all(isinstance(dita[campo], bool) for campo in SIM_OU_NAO)
+
+
 def falta_do_revisor(dita):
+    if not resposta_inteira(dita):
+        return "a resposta do revisor sobre a porta veio incompleta ou fora do formato"
     if dita["qual"] != "ida_e_volta":
         return f"o revisor não confirma a volta ({dita['qual']}): {dita['motivo']}"
     ruins = [nome for campo, nome in PERIGOS.items() if dita[campo]]

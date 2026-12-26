@@ -7,7 +7,8 @@ from scripts.fabrica import porta
 
 REPO = "itsfromvinicius/home-repo"
 CORPO = "## Merge Danger\n\n**Door:** Two-way.\n\nReverter o commit desfaz.\n\n**Atenção:** BAIXA\n"
-CONFIRMA = {"qual": "ida_e_volta", "motivo": "reverter basta", "muda_dado_gravado": False, "efeito_para_fora": False, "publica_ou_apaga_na_conta": False, "revert_basta": True}
+CONFIRMA = {"qual": "ida_e_volta", "motivo": "reverter basta", "muda_dado_gravado": False, "efeito_para_fora": False, "publica_ou_apaga_na_conta": False,
+            "mexe_em_segredo_ou_login": False, "afrouxa_trava_ou_freio": False, "revert_basta": True}
 
 
 def bruto(*mudancas, modo="100644"):
@@ -36,7 +37,7 @@ class Porta(unittest.TestCase):
             self.assertIn("não confirma", self.presa(revisor={**CONFIRMA, "qual": qual}))
 
     def test_o_revisor_que_se_contradiz_prende(self):
-        for campo in (*porta.PERIGOS, "revert_basta"):
+        for campo in porta.SIM_OU_NAO:
             with self.subTest(campo=campo):
                 self.assertIn("mas aponta", self.presa(revisor={**CONFIRMA, campo: not CONFIRMA[campo]}))
 
@@ -81,6 +82,20 @@ class Porta(unittest.TestCase):
         for ruim in ("", BOA + cabecalho, BOA + cabecalho + "\0", BOA[:-1], BOA + "\0", BOA + cabecalho + "\0\0", BOA + ":100644\0docs/x.md\0"):
             with self.subTest(fim=ruim[-20:]):
                 self.assertIn("cortada", self.presa(mudou=ruim))
+
+    def test_resposta_fora_do_formato_prende(self):
+        trocas = [{campo: ruim} for campo in porta.SIM_OU_NAO for ruim in ("false", "nao", "", None, 0, 1)]
+        trocas += [{"qual": "sim"}, {"qual": None}, {"qual": []}, {"motivo": " "}, {"motivo": None}, {"a_mais": False}]
+        faltando = [{k: v for k, v in CONFIRMA.items() if k != campo} for campo in CONFIRMA]
+        for ruim in [{**CONFIRMA, **troca} for troca in trocas] + faltando + [None, "ida_e_volta", [], {}]:
+            with self.subTest(resposta=ruim):
+                self.assertIn("fora do formato", self.presa(revisor=ruim))
+
+    def test_a_fabrica_nova_e_as_travas_de_nome_comum(self):
+        for caminho in (".sandcastle/agent-workflows/review/prompt.md", ".husky/pre-commit", ".mcp.json", "scripts/x/.mcp.json",
+                        "CODING_STANDARDS.md", ".github/PULL_REQUEST_TEMPLATE.md", ".github/dependabot.yml", ".agents/x.json"):
+            with self.subTest(caminho=caminho):
+                self.assertIn("a Fábrica", self.presa(mudou=bruto(("M", caminho))))
 
     def test_o_revisor_nao_ve_a_porta_do_autor(self):
         visto = porta.sem_a_porta("Muda a cor.\n**Door:** two-way\nA porta é de ida e volta\nImporta o módulo.\nÉ ONE WAY")
