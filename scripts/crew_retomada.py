@@ -196,10 +196,8 @@ def trocar_vetado(meta):
         rotas = crew.load("model_routing.json").get("routes", {})
         meta["model"], meta["thinking"] = crew.route_for(meta.get("type") if meta.get("type") in rotas else None, None)
     else:
-        permitido = crew.module("crew_esforco").baixar(meta, usado, nivel)
-        if permitido != nivel or crew.MODELO_VETADO.search(meta.get("model") or ""):
-            meta["model"], meta["thinking"] = usado, permitido
-        if permitido == nivel:
+        meta["model"], meta["thinking"] = usado, crew.module("crew_esforco").baixar(meta, usado, nivel)
+        if antes == modelo_de(meta):
             return {}
     meta["trocou_de"] = antes
     return dict(troca=dict(antes=antes, agora=modelo_de(meta)))
@@ -289,7 +287,7 @@ def registrar(sub):
     s.add_argument("name")
     s.add_argument("--start-timeout", type=int, default=90, help="seconds to wait for Pi to be ready")
     s.add_argument("--prompt-timeout", type=int, default=20, help="seconds to wait, after each send, for Pi to start on the message")
-    crew.module("crew_esforco").argumento(s)
+    crew.module("crew_esforco").argumento(s, crew.module("crew_esforco").AO_RETOMAR)
     s.set_defaults(fn=retomar)
     crew.module("crew_chief").registrar(sub)
     crew.module("crew_drill_sozinha").registrar(sub)

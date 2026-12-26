@@ -4,7 +4,7 @@ import types
 import unittest
 
 from scripts.test_crew import CrewCase
-from scripts.test_crew_retomar import Base
+from scripts.test_crew_retomar import BRIDGE, Base, resposta
 
 OPUS = "claude-bridge/claude-opus-5-6"
 PALAVRAS = "pode usar high nesta tarefa"
@@ -69,11 +69,11 @@ class Spawn(CrewCase):
 
 
 class Retomar(Base):
-    def em_high(self, **campos):
+    def em_high(self, conversa="high", **campos):
         self.parado(type="implement", model=OPUS, thinking="high", **campos)
         provedor, _, nome = OPUS.partition("/")
         mensagem = dict(role="assistant", provider=provedor, model=nome, stopReason="stop", content=[])
-        self.escrever("t-job", [json.dumps(evento) for evento in (dict(type="thinking_level_change", thinkingLevel="high"), dict(type="message", message=mensagem))])
+        self.escrever("t-job", [json.dumps(evento) for evento in (dict(type="thinking_level_change", thinkingLevel=conversa), dict(type="message", message=mensagem))])
 
     def voltar(self, **campos):
         resultado = self.crew.module("crew_retomada").retomar(types.SimpleNamespace(name="t-job", start_timeout=5, prompt_timeout=10, **campos))
@@ -86,6 +86,22 @@ class Retomar(Base):
         self.assertIn("--model %s:medium" % OPUS, comando)
         self.assertEqual(resultado["troca"], dict(antes=OPUS + ":high", agora=OPUS + ":medium"))
         self.assertEqual(self.crew.read_meta("t-job")["thinking"], "medium")
+        self.assertNotIn("trocou_de", self.crew.read_meta("t-job"))
+
+    def test_ficha_em_high_nao_reabre_high_quando_a_conversa_ja_esta_em_medium(self):
+        self.em_high("medium", desfecho=BRIDGE)
+        self.responder = lambda _: resposta("error", BRIDGE["message"])
+        resultado, comando = self.voltar()
+        self.assertEqual(resultado["copia"], "caiu no recomeço")
+        self.assertIn("--model %s:medium" % OPUS, comando)
+        self.assertNotIn("troca", resultado)
+        self.assertEqual(self.crew.read_meta("t-job")["thinking"], "medium")
+
+    def test_segunda_tentativa_ainda_avisa_o_worker_da_troca(self):
+        self.em_high("medium", trocou_de=OPUS + ":high")
+        resultado, _ = self.voltar()
+        self.assertEqual(resultado["troca"], dict(antes=OPUS + ":high", agora=OPUS + ":medium"))
+        self.assertIn("Modelo trocado de %s:high" % OPUS, self.mensagens[-1][1])
         self.assertNotIn("trocou_de", self.crew.read_meta("t-job"))
 
     def test_continua_em_high_quando_o_dono_pediu_ao_abrir(self):

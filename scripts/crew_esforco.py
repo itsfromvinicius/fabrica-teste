@@ -7,6 +7,7 @@ FLAG = "--esforco-alto-do-dono"
 PERMITIDOS = ("off", "minimal", "low", "medium")
 NO_NOME = re.compile(r"\bx?high\b", re.IGNORECASE)
 AJUDA = "só o dono libera high ou acima, e só para esta tarefa: as palavras dele, entre aspas; o chief nunca usa por conta própria"
+AO_RETOMAR = AJUDA + ". Só mantém o esforço em que a conversa estava: não sobe quem já está em medium"
 
 
 def palavras_do_dono(a):
@@ -39,8 +40,8 @@ def baixar(meta, modelo, nivel):
     return "medium"
 
 
-def argumento(s):
-    s.add_argument(FLAG, metavar="PALAVRAS", help=AJUDA)
+def argumento(s, ajuda=AJUDA):
+    s.add_argument(FLAG, metavar="PALAVRAS", help=ajuda)
 
 
 def repassar(a):
