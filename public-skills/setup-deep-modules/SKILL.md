@@ -11,9 +11,9 @@ A **deep module** puts a lot of behaviour behind a small **interface**: everythi
 This skill makes the repo's own check enforce four rules:
 
 1. **Entry only**: code outside a module imports its entry.
-2. **Free inside**: files of one module import each other freely.
+2. **Free inside**: files of one module import each other freely, short of a cycle.
 3. **Tests through the entry**: a test reaches modules the way callers do, its own module included.
-4. **No cycles**.
+4. **No cycles**, between modules or between files of one module.
 
 It changes setup files only. The repo's code stays as it is, and imports that break a rule today are recorded as known violations.
 
@@ -41,7 +41,7 @@ If the layout supports two readings of modules or entries, ask the user which on
 | Go | [go.md](go.md) |
 | Any other | [other-languages.md](other-languages.md) |
 
-What the compiler already guarantees needs no tool. Use a tool only for the rules left over.
+What the compiler already guarantees needs no tool. If the repo already runs a tool that can enforce the rules left over, extend that one instead of adding another.
 
 **Done when** each of the four rules has a named enforcer, or is written down as **not enforced** with the reason.
 
@@ -55,7 +55,9 @@ Install the tool with the repo's package manager and write the rules for the mod
 
 Add the rules to the check from step 1, so people and CI run them without a new habit. Record today's violations in the tool's list of known violations: the check is green now and fails on every new one.
 
-**Done when** the check runs the rules and passes.
+If the repo has a commit hook, time the rules' command. At about 2 seconds or less, add it to the hook too, to run only when a commit changes code in that language; slower, leave it in the check and report the time. If there is no hook, only offer one in the report.
+
+**Done when** the check runs the rules and passes, and the hook question has its answer: added, too slow with the time, or offered.
 
 ## 5. Prove it
 

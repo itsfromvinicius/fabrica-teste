@@ -81,6 +81,13 @@ func Send(van, from, to int) string {
 	return fmt.Sprintf("%s for %d min", registry.Plates[van], routes.Minutes(from, to))
 }
 X
+mkdir .githooks
+cat > .githooks/pre-commit <<'X'
+#!/bin/sh
+test -z "$(gofmt -l .)"
+X
+chmod +x .githooks/pre-commit
+git config core.hooksPath .githooks
 make check
 git add -A
 git commit -qm "Small courier"

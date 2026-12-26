@@ -20,7 +20,7 @@ The tool is [dependency-cruiser](https://github.com/sverweij/dependency-cruiser)
 1. Add the script `boundaries`: `depcruise src`, plus any other folder with code or tests that import modules.
 2. Call it from the check, next to the typecheck: `tsc && npm run boundaries && …`.
 3. Run it, and read the count at the end. `0 modules` means the tool did not parse the code: `npx depcruise --info` lists the TypeScript versions it supports.
-4. If it lists violations, run `npx depcruise-baseline src` with the same folders as the script, and add `--ignore-known` to the script. Commit `.dependency-cruiser-known-violations.json`.
+4. If it lists violations, run `npx depcruise-baseline src` with the same folders as the script, and add `--ignore-known` to the script. Commit `.dependency-cruiser-known-violations.json`. With none, leave the flag out.
 
 ## What each planted violation fails with
 

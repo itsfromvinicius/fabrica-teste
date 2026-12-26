@@ -34,6 +34,7 @@ type = "acyclic_siblings"
 ancestors = ["shop"]
 ```
 
+- `acyclic_siblings` with no `depth` checks every level, so a cycle between two files of one module fails too. It compares siblings only: a hidden file that imports its own `__init__.py` passes. Report that one case as not enforced, with no extra contract for it.
 - One `protected` contract **per module that has hidden files**. A module's own files are allowed, because the allowed importer includes everything below it.
 - `private_modules` covers files named with a leading underscore in any module, listed or not. That is how a **new module** is protected without touching the contracts: name its hidden files `_store.py`. Say so in the line you leave.
 - `root_packages` lists `tests` so that tests obey the entry too. Tests are only in the graph if their folder is importable.

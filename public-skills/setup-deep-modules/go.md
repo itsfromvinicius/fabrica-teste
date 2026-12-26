@@ -2,7 +2,7 @@
 
 The compiler does half of the work:
 
-- **No cycles** between packages: an import cycle does not compile.
+- **No cycles** between packages: an import cycle does not compile. A cycle between two **modules** can still compile when one side imports a hidden package instead of the entry. `entry-only` catches that import, unless it is a known violation.
 - **Entry only**, for anything under an `internal/` folder: only code inside the parent of `internal/` can import it. A module that hides its packages in `billing/internal/` needs no tool for that rule, new modules included.
 
 Two rules are left for [golangci-lint](https://golangci-lint.run), which most repos already run: hidden packages that are **not** under `internal/`, and tests.
@@ -38,7 +38,7 @@ linters:
 
 ## Wire
 
-1. The command is `golangci-lint run`. If CI already runs it, there is nothing to add; pin the same version locally.
+1. The command is `golangci-lint run`. It hides repeated messages, so list today's violations with `--max-same-issues=0 --max-issues-per-linter=0`. If CI already runs it, there is nothing to add; pin the same version locally.
 2. For violations that exist today, add one entry per file, so the code stays untouched:
 
    ```yaml

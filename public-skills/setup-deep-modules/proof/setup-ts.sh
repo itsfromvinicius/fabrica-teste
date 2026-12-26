@@ -135,5 +135,12 @@ console.log(buy(2, 1, "ada@example.com"));
 X
 npm install --save-dev typescript @types/node
 npm run check
+mkdir .githooks
+cat > .githooks/pre-commit <<'X'
+#!/bin/sh
+if git diff --cached --name-only | grep -q '\.ts$'; then npm run -s typecheck; fi
+X
+chmod +x .githooks/pre-commit
+git config core.hooksPath .githooks
 git add -A
 git commit -qm "Small bookshop"
