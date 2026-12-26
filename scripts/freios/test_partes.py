@@ -66,6 +66,12 @@ class OComando(unittest.TestCase):
         self.modulo("a", "pass")
         self.modulo("b", "pass")
         self.assertEqual(self.codigos(), [0, 0])
+        registro = "".join(self.rodar(f"{n}/2").stderr for n in (1, 2))
+        novas = partes.regravar(registro, {"medido_em": "x", "modulos": {"test_a": 9.0, "test_z": 1.0}})
+        self.assertEqual(sorted(novas["modulos"]), ["test_a", "test_b", "test_z"])
+        self.assertLess(novas["modulos"]["test_a"], 9.0)
+        with self.assertRaises(ValueError):
+            partes.regravar("Ran 2 tests", novas)
 
     def test_so_a_parte_do_teste_quebrado_falha(self):
         self.modulo("a", "pass")

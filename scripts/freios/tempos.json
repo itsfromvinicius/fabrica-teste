@@ -1,5 +1,5 @@
 {
-  "medido_em": "VPS, nice 19, python -m unittest <módulo>, um de cada vez, com a partida do interpretador; módulo -> segundos. Serve para repartir os testes do CI (partes.py)",
+  "medido_em": "GitHub Actions, segundos por módulo. Para atualizar: gh run view <rodada de Freios> --log | python -m scripts.freios.partes. Serve para repartir os testes do CI (partes.py)",
   "falharam_na_medicao": [
     ".agents.skills.verify-video.scripts.test_verificar",
     "scripts.video.test_prototipo_kit",
