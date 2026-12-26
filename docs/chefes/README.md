@@ -1,41 +1,63 @@
 # Um chief por frente, com um superior
 
-Piloto de 1 dia. Nasce desligado: sem `python3 scripts/crew.py chefes ligar`, só há um chief e nada muda na rota dos avisos.
+Nasce desligado: sem `python3 scripts/crew.py chefes ligar`, só há um chief e nada muda na rota dos avisos.
 
-| Chief | Cuida de | Modelo | Fala com o dono |
-|---|---|---|---|
-| superior (`chief`) | dono, fábrica (home-repo) e o que toca duas frentes | Opus | sim, só ele |
-| `chief-pm` | PerpetualMiner e o site dele | Sonnet | não |
-| `chief-conteudo` | YouTube, X, outras redes e as redes do PerpetualMiner | Sonnet | não |
+| Chief | Cuida de | Fala com o dono |
+|---|---|---|
+| superior (`chief`, Opus) | dono, prioridades e o que toca duas frentes; abre frentes | sim, só ele |
+| [`chief-fabrica`](chief-fabrica.md) | home-repo, PRs, revisores, crew e a Software Factory em todos os repositórios | não |
+| [`chief-x`](chief-x.md) | posts, respostas, artigos, app, robô da VPS, horários, análise | não |
+| [`chief-youtube`](chief-youtube.md) | canal, vídeos, cortes, capas e as redes que recebem os vídeos | não |
+| [`chief-gravacao`](chief-gravacao.md) | do roteiro ao vídeo pronto | não |
+| [`chief-atencao`](chief-atencao.md) | página do dono, decisões com botão, avisos | não |
+| [`chief-coletor`](chief-coletor.md) | WhatsApp, notificações, bookmarks, perfis, notícias e a voz do dono | não |
+| [`chief-pm`](chief-pm.md) | PerpetualMiner, site, lojas e venda | não |
 
-Ordens: [superior](superior.md), [PerpetualMiner](chief-pm.md), [Conteúdo](chief-conteudo.md).
+Os chiefs de frente usam Sonnet. Ordens: [superior](superior.md) e [guia comum das frentes](guia.md). Quem abre um chief de frente já carrega a skill `chief-of-staff`, o guia e o arquivo da frente; faltando um deles, a abertura é recusada.
 
 ## Quem decide o quê
 
 | Assunto | Quem decide |
 |---|---|
 | Como fazer, quem faz, ordem do trabalho, qual teste, conserto | o chief da frente, sozinho |
-| Merge de PR revisada e provada | o superior, depois do sim do dono; a frente manda a PR pronta e o SHA conferido |
+| Merge que tem volta | o chief da frente; o código confere (abaixo) |
+| Merge sem volta | o dono, levado pelo superior com a recomendação da frente |
 | Contrato entre dois workers da mesma frente | os dois workers, direto |
 | Assunto que toca duas frentes, prioridade entre frentes, máquina disputada | o superior |
 | Gasto, publicação, o que não tem volta, gosto, mudança de escopo | o dono, levado pelo superior com uma recomendação |
 
 ## O que muda na comunicação
 
-1. **Cada frente recebe só o que é dela.** Todo worker tem um chefe só, gravado na abertura. Aviso, pergunta e fim de merge vão para a caixa desse chefe. Quem não tem marca vai pelo repositório; o resto é do superior. O código recusa ordem, resposta, fechamento e merge pedidos por outro chief.
+1. **Cada frente recebe só o que é dela.** Todo worker tem um chefe só, gravado na abertura. Aviso, pergunta e fim de merge vão para a caixa desse chefe. Quem não tem marca vai pelo repositório; o resto é da Fábrica, com o resumo do vigia e os avisos sem worker. Ao superior só chega o que uma frente manda, com o motivo na primeira palavra, e o que era de um chief que caiu. O código recusa ordem, resposta, fechamento e merge pedidos por outro chief.
 2. **A mensagem do dono fura a fila.** Ela entra no passo seguinte do chief, mesmo no meio do trabalho. O pedido repassado a uma frente entra do mesmo jeito.
 3. **Os workers falam direto entre si.** `crew.py tell <worker>` chega como `[colega ...]`, sem acordar o chief e sem valer como ordem. Entre máquinas diferentes, passa pelo servidor em até cerca de 1 minuto. Isto vale também com o piloto desligado.
-4. **As frentes falam direto entre si.** `crew.py tell chief-conteudo` chega como `[frente chief-pm]`, sem passar pelo superior. É informação ou pedido, nunca ordem. Se a outra frente caiu, o recado vai ao superior e diz para quem era.
+4. **As frentes falam direto entre si.** `crew.py tell chief-x` chega como `[frente chief-pm]`, sem passar pelo superior. É informação ou pedido, nunca ordem. Se a outra frente caiu, o recado vai ao superior e diz para quem era.
 
 | De | Para | Como | Vale como |
 |---|---|---|---|
 | dono | superior | página ou terminal | ordem |
 | superior | frente | `chefes repassar` (pedido do dono, com recibo) ou `tell chief-pm` | ordem |
-| frente | superior | `tell chief`; `chefes recebi` e `chefes feito` | informação ou pergunta |
-| frente | outra frente | `tell chief-conteudo` | informação ou pedido |
+| frente | superior | `tell chief` com `SEM VOLTA`, `DECISÃO DO DONO`, `PROBLEMA` ou `RESUMO`; `chefes feito` | informação ou pergunta |
+| frente | outra frente | `tell chief-x` | informação ou pedido |
 | frente | worker dela | `tell <worker>` | ordem |
 | worker | chief dele | `tell chief`; o código entrega ao chief certo | informação |
 | worker | outro worker | `tell <worker>` | informação |
+
+## Merge que a frente faz sozinha
+
+`crew.py mesclar` pedido por uma frente só entra na fila se tudo isto valer; senão a recusa diz o que faltou e como subir:
+
+- a PR é da própria frente (pelo worker que abriu a branch) e está no home-repo; PerpetualMiner e o site publicam a partir da main;
+- o corpo tem uma única linha `**Door:**`, e ela diz two-way, sozinho ou seguido de dois-pontos e de como voltar; ressalva não vale;
+- o revisor confirmou a porta com a linha `Porta: two-way` no registro daquele commit; se um registro discordar, ela é sem volta;
+- nenhum arquivo é trava, segredo, licença ou código que publica: os protegidos de `scripts/fabrica/agente.py` (freios, Fábrica, crew, `.github`, `.pi`, skills) e os nomes em `scripts/crew_porta.py`;
+- o Registro da PR (revisão CLEAN e prova) vale para o commit conferido.
+
+Depois disso vale o de sempre: o vigia espera a CI inteira ficar verde e junta só aquele commit. O código não lê a mudança para julgar se ela tem volta: isso é do autor e do revisor.
+
+## Frente parada dorme
+
+Depois de 20 minutos parada e com a caixa vazia, a frente tem o painel fechado e deixa de ocupar memória. Quando chega um pedido, um aviso ou uma pergunta, ela reabre na mesma conversa em até cerca de 1 minuto. Aviso de rotina guardado não a mantém acordada nem se perde: entra quando ela acordar. Se não abrir em 3 minutos, é tratada como queda: a caixa volta ao superior.
 
 ## Como nenhuma mensagem do dono se perde
 
@@ -55,7 +77,7 @@ Ordens: [superior](superior.md), [PerpetualMiner](chief-pm.md), [Conteúdo](chie
 | Repasses sem confirmação em 5 minutos | não existe hoje | zero |
 | Relatórios parados há mais de 1 hora | não medido | até 2 no dia |
 | Ordem de chief errado que chegou a um worker | não medido | zero |
-| Cota dos três chiefs por relatório tratado | medir no passo 1 | igual ou menor que a de um chief só |
+| Cota dos chiefs por relatório tratado | medir no passo 1 | igual ou menor que a de um chief só |
 
 Volta na hora se uma mensagem do dono se perder, uma ordem contrária estragar trabalho ou algo sair sem o sim dele.
 
@@ -63,11 +85,11 @@ Volta na hora se uma mensagem do dono se perder, uma ordem contrária estragar t
 
 `ligar` recusa enquanto a troca de conversa (passo 1) não estiver ligada e com 3 trocas medidas.
 
+As frentes nascem dormindo; não é preciso abrir uma a uma.
+
 ```
-python3 scripts/crew.py chefes abrir chief-pm
-python3 scripts/crew.py chefes abrir chief-conteudo
 python3 scripts/crew.py chefes ligar
-python3 scripts/crew.py chefes passar chief-conteudo <workers de conteúdo abertos no home-repo>
+python3 scripts/crew.py chefes passar chief-x <workers de posts abertos no home-repo>
 python3 scripts/crew.py chefes situacao
 python3 scripts/crew.py chefes desligar
 ```

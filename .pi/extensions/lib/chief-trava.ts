@@ -86,7 +86,7 @@ export function atalhoDeMerge(comando: string): string | undefined {
 export function recusaDaFrente(comando: string): string | undefined {
   if (/\bresponder\.py\b/.test(comando)) return "Só o superior fala com o dono. Mande o texto a ele: `python3 scripts/crew.py tell chief \"...\"`.";
   const junta = partesDe(comando).some((parte) => GH_MERGE.test(parte) || pelaApi(parte));
-  return junta ? "Só o superior junta PR, depois do sim do dono. Mande a ele a PR pronta e o SHA conferido: `python3 scripts/crew.py tell chief \"...\"`." : undefined;
+  return junta ? "A frente junta só as PRs dela que têm volta, por `python3 scripts/crew.py mesclar <repo>#N <SHA conferido>`. O que não tem volta sobe: `python3 scripts/crew.py tell chief \"SEM VOLTA ...\"`." : undefined;
 }
 
 function sleeps(comando: string): number[] {

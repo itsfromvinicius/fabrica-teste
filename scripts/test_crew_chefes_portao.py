@@ -15,13 +15,12 @@ class SoOSuperior(ChefesCase):
         self.assertTrue(self.rodar("ask", lambda a: dict(ok=True), para=None, repo="PerpetualMiner")["ok"])
         self.assertTrue(self.rodar("ask", lambda a: dict(ok=True), eu="chief-pm", para=None, em_nome_de="pm-a", repo=None)["ok"])
 
-    def test_so_o_superior_junta_pr_com_o_piloto_ligado_ou_nao(self):
-        for ligado in (True, False):
-            for eu in self.chefes.FRENTES:
-                with self.subTest(eu=eu, ligado=ligado), self.assertRaisesRegex(self.crew.Fail, "só o superior junta PR"):
-                    self.rodar("mesclar", lambda a: self.fail("mesclou"), eu=eu, alvo="PerpetualMiner#7")
-            self.assertTrue(self.rodar("mesclar", lambda a: dict(ok=True), alvo="PerpetualMiner#7")["ok"])
-            self.rodar("chefes", self.chefes.desligar)
+    def test_com_o_piloto_desligado_so_o_superior_junta_pr(self):
+        self.rodar("chefes", self.chefes.desligar)
+        for eu in self.chefes.FRENTES:
+            with self.subTest(eu=eu), self.assertRaisesRegex(self.crew.Fail, "quem junta PR é o superior"):
+                self.rodar("mesclar", lambda a: self.fail("mesclou"), eu=eu, alvo="home-repo#7", cancelar=False)
+        self.assertTrue(self.rodar("mesclar", lambda a: dict(ok=True), alvo="PerpetualMiner#7", cancelar=False)["ok"])
 
 
 class QuemAbreOQue(ChefesCase):
@@ -39,24 +38,40 @@ class QuemAbreOQue(ChefesCase):
         return self.rodar("spawn", lambda a: dict(ok=True, name="novo"), eu=eu, **pedido)
 
     def test_cada_chief_abre_so_no_que_e_dele(self):
-        for eu, repo in (("chief-pm", "home-repo"), ("chief-conteudo", "PerpetualMiner"), (None, "PerpetualMiner")):
+        for eu, repo in (("chief-pm", "home-repo"), ("chief-x", "PerpetualMiner"), (None, "PerpetualMiner"), (None, "home-repo")):
             with self.subTest(eu=eu, repo=repo), self.assertRaisesRegex(self.crew.Fail, "não abri"):
                 self.abre(eu, repo)
-        for eu, repo in (("chief-pm", "PerpetualMiner"), ("chief-conteudo", "home-repo"), (None, "home-repo")):
+        for eu, repo in (("chief-pm", "PerpetualMiner"), ("chief-x", "home-repo"), ("chief-fabrica", "home-repo"), ("chief-fabrica", "PerpetualMiner")):
             with self.subTest(eu=eu, repo=repo):
                 self.assertTrue(self.abre(eu, repo)["ok"])
 
     def test_conserto_e_revisao_seguem_o_dono_da_pr(self):
-        for eu, pr in (("chief-conteudo", "7"), (None, "8")):
+        for eu, pr in (("chief-x", "7"), ("chief-fabrica", "8"), (None, "8")):
             for campos in (dict(etapa="fix", pr=pr), dict(type="fix", request="conserte a PR #" + pr), dict(type="review", revisa=["home-repo#" + pr])):
                 with self.subTest(eu=eu, alvo=pr, campos=campos), self.assertRaisesRegex(self.crew.Fail, "não abri"):
                     self.abre(eu, "home-repo", **campos)
-        self.assertTrue(self.abre("chief-conteudo", "home-repo", etapa="fix", pr="8")["ok"])
-        self.assertTrue(self.abre(None, "home-repo", etapa="fix", pr="7")["ok"])
+        self.assertTrue(self.abre("chief-x", "home-repo", etapa="fix", pr="8")["ok"])
+        self.assertTrue(self.abre("chief-fabrica", "home-repo", etapa="fix", pr="7")["ok"])
 
     def test_com_a_frente_caida_o_superior_abre_no_lugar_dela(self):
         self.chief("chief-pm", pid=999999999)
         self.assertTrue(self.abre(None, "PerpetualMiner")["ok"])
+        self.crew.module("crew_chefes_sono").deitar("chief-pm")
+        with self.assertRaisesRegex(self.crew.Fail, "abre frente, não worker"):
+            self.abre(None, "PerpetualMiner")
+
+    def test_frente_junta_so_a_pr_dela_e_so_se_a_porta_deixar(self):
+        porta, conferidas = self.crew.module("crew_porta"), []
+        porta.conferir = conferidas.append
+        junta = lambda eu, pr, cancelar=False: self.rodar("mesclar", lambda a: dict(ok=True), eu=eu, alvo="home-repo#" + pr, sha="a" * 40, cancelar=cancelar)
+        for eu, pr in (("chief-x", "7"), ("chief-fabrica", "8"), ("chief-pm", "8")):
+            with self.subTest(eu=eu, pr=pr), self.assertRaisesRegex(self.crew.Fail, "não juntei"):
+                junta(eu, pr)
+        self.assertEqual(conferidas, [])
+        self.assertTrue(junta("chief-x", "8")["ok"])
+        self.assertEqual(conferidas, [dict(pr="dono/home-repo#8", slug="dono/home-repo", numero=8, head="a" * 40)])
+        porta.conferir = lambda ficha: self.fail("cancelar não precisa da porta")
+        self.assertTrue(junta("chief-x", "8", cancelar=True)["ok"])
 
 
 class DesligadoComPainelAberto(ChefesCase):

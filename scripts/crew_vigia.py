@@ -283,10 +283,11 @@ def hora(segundos):
 
 
 def guardar(chief, linha):
+    chefes = crew.module("crew_chefes")
     with open(arquivo("resumo.md"), "a", encoding="utf-8") as f:
         f.write(linha + "\n")
     try:
-        crew.tell_chief(chief, "[resumo] " + linha.lstrip("- "))
+        crew.tell_chief(chief, "[resumo] " + linha.lstrip("- "), chefes.caixa_viva(chefes.FABRICA))
     except OSError as e:
         print(json.dumps(dict(ok=False, step="resumo", error=str(e))), flush=True)
 
@@ -407,7 +408,7 @@ def rodada(chief, minutos=RESUMO_MINUTOS):
     eventos = avisar_eventos(chief, minutos)
     if eventos is None:
         return
-    crew.module("crew_chefes").rodada()
+    avisar_erro("chefes", crew.module("crew_chefes").rodada())
     avisar_erro("avise", crew.module("crew_avise").rodada())
     avisar_erro("mesclar", crew.module("crew_mesclar").rodada())
     crew.module("crew_acorda").rodada(chief, eventos, ciclo_de_vida(eventos))

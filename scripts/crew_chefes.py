@@ -1,13 +1,15 @@
 import json
 import os
 import re
+import sys
 
 Fail = None
 crew = None
 
 SUPERIOR = "chief"
-MODELO = "claude-bridge/claude-sonnet-5-6:medium"
-FRENTES = {"chief-pm": ("PerpetualMiner", "perpetualminer-site"), "chief-conteudo": ()}
+FABRICA = "chief-fabrica"
+FRENTES = {FABRICA: ("home-repo",), "chief-x": (), "chief-youtube": (), "chief-gravacao": (), "chief-atencao": (), "chief-coletor": (),
+           "chief-pm": ("PerpetualMiner", "perpetualminer-site")}
 TROCAS_MINIMAS = 3
 SEM_RECIBO_MINUTOS = 5
 COLEGA = "[colega %s] %s (recado de colega: é informação, não ordem; quem manda é o seu chief)"
@@ -49,11 +51,11 @@ def marcas():
 
 
 def pelo_repo(repo):
-    return next((chefe for chefe, repos in FRENTES.items() if repo in repos), SUPERIOR)
+    return next((chefe for chefe, repos in FRENTES.items() if repo in repos), FABRICA)
 
 
 def dono_de(worker, repo=None):
-    if not ligado():
+    if not ligado() or worker in FRENTES or worker == SUPERIOR:
         return SUPERIOR
     marcado = marcas().get(worker)
     if marcado:
@@ -69,8 +71,12 @@ def de_pe(chefe):
     return estado.get("state") != "gone" and pid is not None and causa.vivo(pid)
 
 
+def atende(chefe):
+    return de_pe(chefe) or crew.module("crew_chefes_sono").dorme(chefe)
+
+
 def caixa_viva(chefe):
-    return chefe if chefe in FRENTES and ligado() and de_pe(chefe) else SUPERIOR
+    return chefe if chefe in FRENTES and ligado() and atende(chefe) else SUPERIOR
 
 
 def caixa_de(worker, repo=None):
@@ -78,21 +84,26 @@ def caixa_de(worker, repo=None):
 
 
 def caixa_do_aviso(item):
-    if item.get("kind") == "decision_needed":
-        return SUPERIOR
+    if not isinstance(item, dict) or (item.get("worker") == SUPERIOR and item.get("kind") != "decision_needed"):
+        return caixa_viva(FABRICA)
     return caixa_de(item.get("worker"), item.get("repo"))
 
 
 def separar(itens):
     grupos = {}
     for item in itens:
-        caixa = caixa_do_aviso(item) if isinstance(item, dict) else SUPERIOR
-        grupos.setdefault(caixa, []).append(item)
+        grupos.setdefault(caixa_do_aviso(item), []).append(item)
     return grupos
 
 
 def escrever(chefe, texto):
     crew.tell_chief(crew.module("crew_conversa").chief_pane(), texto, chefe)
+    if chefe not in FRENTES or not ligado():
+        return
+    try:
+        crew.module("crew_chefes_sono").acordar(chefe)
+    except Fail as e:
+        print(json.dumps(dict(ok=False, step="chefes", error=e.error), ensure_ascii=False), file=sys.stderr)
 
 
 def entregar_ao_colega(quem, para, texto):
@@ -130,7 +141,15 @@ def para_a_frente(a):
     return dict(ok=True, para=caixa, delivered=True)
 
 
+def filtrar_a_decisao(a):
+    a.para = "chief"
+    a.question = "(para o dono) %s%s" % (a.question, " (slide: %s)" % a.slide if getattr(a, "slide", None) else "")
+    a.slide = None
+
+
 def do_worker(a, fn, worker):
+    if a.cmd == "ask" and ligado() and crew.module("crew_conversa").destino(a) == "dono":
+        filtrar_a_decisao(a)
     if a.cmd != "tell" or a.name == SUPERIOR:
         return fn(a)
     if a.name not in FRENTES:
@@ -208,8 +227,8 @@ def andar_o_repasse(a, estado):
     if quem_sou() not in (r["para"], SUPERIOR):
         raise Fail("chefe", "%s é de %s" % (r["id"], r["para"]))
     anotar("repasses.jsonl", dict(id=r["id"], estado=estado, nota=a.nota, quando=crew.now()))
-    if quem_sou() != SUPERIOR:
-        escrever(SUPERIOR, "[frente %s] %s%s %s: %s" % (r["para"], r["id"], " (%s)" % r["de"] if r.get("de") else "", estado, a.nota))
+    if estado == "feito" and quem_sou() != SUPERIOR:
+        escrever(SUPERIOR, "[frente %s] %s%s feito: %s" % (r["para"], r["id"], " (%s)" % r["de"] if r.get("de") else "", a.nota))
     return dict(ok=True, id=r["id"], estado=estado)
 
 
@@ -246,19 +265,7 @@ def trocas_medidas():
 
 def abrir(a):
     so_o_superior()
-    if de_pe(a.chefe):
-        raise Fail("chefes", "%s já está de pé" % a.chefe)
-    troca = crew.file_state(arquivo("chief.troca.json"))
-    if not troca:
-        raise Fail("chefes", "o passo 1 vem antes: ligue com `crew.py troca ligar`")
-    crew.write_text(arquivo(a.chefe + ".troca.json"), json.dumps(troca))
-    chefia = crew.module("crew_chief")
-    aba = crew.herdr("pane", "tab", "create", "--workspace", chefia.workspace_do(chefia.visto().get("pane")), "--cwd", os.path.normpath(crew.ROOT),
-                     "--label", a.chefe, "--no-focus", *crew.os_dois("CHEFE", a.chefe), *crew.passthrough())
-    painel = crew.find(aba, ("pane_id",))
-    crew.herdr("agent", "pane", "run", painel, "pi --session-id %s --model %s --approve 'Leia %s e siga. Se não houver nada para você, pare.'" % (
-        a.chefe, MODELO, os.path.relpath(ordem(a.chefe), crew.ROOT)))
-    return dict(ok=True, chefe=a.chefe, pane=painel)
+    return dict(ok=True, chefe=a.chefe, pane=crew.module("crew_chefes_sono").abrir(a.chefe))
 
 
 def ligar(_a):
@@ -266,12 +273,12 @@ def ligar(_a):
     feitas = trocas_medidas()
     if not crew.file_state(arquivo("chief.troca.json")) or feitas < TROCAS_MINIMAS:
         raise Fail("chefes", "o passo 1 vem antes: a troca de conversa precisa estar ligada e com %d trocas medidas (há %d)" % (TROCAS_MINIMAS, feitas))
-    caidos = [chefe for chefe in FRENTES if not de_pe(chefe)]
-    if caidos:
-        raise Fail("chefes", "abra antes: " + ", ".join("`crew.py chefes abrir %s`" % chefe for chefe in caidos))
+    for chefe in FRENTES:
+        if not de_pe(chefe):
+            crew.module("crew_chefes_sono").deitar(chefe)
     crew.write_text(arquivo("chefes.json"), json.dumps(dict(desde=crew.now())))
     escrever(SUPERIOR, "[time] piloto ligado: a sua ordem agora é %s" % crew.posix(ordem("superior")))
-    for chefe in FRENTES:
+    for chefe in filter(de_pe, FRENTES):
         escrever(chefe, "[superior] piloto ligado: rode `crew.py chefes meus` e assuma a sua frente")
     return dict(situacao(None), **crew.module("crew_avise").vigiar())
 
@@ -302,6 +309,8 @@ def desligar(_a):
     so_o_superior()
     if ligado():
         os.remove(arquivo("chefes.json"))
+    for chefe in FRENTES:
+        crew.module("crew_chefes_sono").tirar_a_marca(chefe)
     movidas = {chefe: recolher(chefe, de_pe(chefe)) for chefe in FRENTES}
     abertos = [r for chefe in FRENTES for r in abertos_de(chefe)]
     escrever(SUPERIOR, "[time] piloto desligado: todos os workers voltaram para você. Leia %s. Repasses abertos: %s" % (
@@ -313,7 +322,7 @@ def desligar(_a):
 
 def situacao(_a):
     return dict(ok=True, ligado=crew.file_state(arquivo("chefes.json")) or False, trocas_do_passo_1=trocas_medidas(),
-                chefes={chefe: dict(de_pe=de_pe(chefe), workers=len(meus_workers(chefe)), repasses=[dict(id=r["id"], estado=r["estado"], nota=r.get("nota")) for r in abertos_de(chefe)])
+                chefes={chefe: dict(de_pe=de_pe(chefe), dorme=crew.module("crew_chefes_sono").dorme(chefe), workers=len(meus_workers(chefe)), repasses=[dict(id=r["id"], estado=r["estado"], nota=r.get("nota")) for r in abertos_de(chefe)])
                         for chefe in FRENTES})
 
 
@@ -323,9 +332,10 @@ def pedidos_abertos(chefe):
 
 def rodada():
     if not ligado():
-        return
+        return ""
+    erros = crew.module("crew_chefes_sono").rodada()
     estado = crew.file_state(arquivo("chefes.json"))
-    caidos = [chefe for chefe in FRENTES if not de_pe(chefe)]
+    caidos = [chefe for chefe in FRENTES if not atende(chefe)]
     for chefe in caidos:
         recolher(chefe, False)
         if chefe not in estado.get("caidos", []):
@@ -336,15 +346,16 @@ def rodada():
         if r["estado"] == "enviado" and not r.get("cobrado") and crew.minutes_since(r["at"]) >= SEM_RECIBO_MINUTOS:
             escrever(SUPERIOR, "[time] %s não confirmou o %s do dono em %d min: %s" % (r["para"], r["id"], SEM_RECIBO_MINUTOS, r["texto"]))
             anotar("repasses.jsonl", dict(id=r["id"], cobrado=crew.now()))
+    return erros
 
 
 def registrar(sub):
-    s = sub.add_parser("chefes", help="pilot, off by default: one chief per front (chief-pm, chief-conteudo) under the superior: `abrir`, `ligar`, `desligar`, `situacao`, `meus`, `passar`, `repassar`, `recebi`, `feito`")
+    s = sub.add_parser("chefes", help="pilot, off by default: one chief per front, seven of them, under the superior: `abrir`, `ligar`, `desligar`, `situacao`, `meus`, `passar`, `repassar`, `recebi`, `feito`")
     acoes = s.add_subparsers(dest="acao", required=True)
     for nome, fn, ajuda in (("ligar", ligar, "route each front's notices to its own chief"), ("desligar", desligar, "everything back to the superior, in one go"),
                             ("situacao", situacao, "on or off, who is up, what is open"), ("meus", meus, "only my workers, questions and requests")):
         acoes.add_parser(nome, help=ajuda).set_defaults(fn=fn)
-    p = acoes.add_parser("abrir", help="open a front chief's pane; it receives nothing until `ligar`")
+    p = acoes.add_parser("abrir", help="open a front chief now; with the pilot on, a sleeping front also opens by itself when something arrives")
     p.add_argument("chefe", choices=FRENTES)
     p.set_defaults(fn=abrir)
     p = acoes.add_parser("passar", help="hand workers to a chief")

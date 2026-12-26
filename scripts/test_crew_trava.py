@@ -135,12 +135,12 @@ class TravaDoChief(unittest.TestCase):
         juntam = ("gh pr merge 7 --squash", "gh pr --repo dono/loja merge 7", "gh api -X PUT repos/dono/loja/pulls/7/merge")
         for comando, saida in zip(juntam, self.bash(*juntam, conversa="chief-pm"), strict=True):
             with self.subTest(comando):
-                self.assertIn("Só o superior junta PR", (saida["feito"] or {}).get("reason", ""))
+                self.assertIn("A frente junta só as PRs dela que têm volta", (saida["feito"] or {}).get("reason", ""))
         fala, le = self.bash("python3 scripts/crew.py tell chief 'pronta: gh pr merge 7'", "gh pr view 7", conversa="chief-pm")
         self.assertEqual((fala["feito"], le["feito"], self.bash(juntam[0])[0]["feito"]), (None, None, None))
 
     def test_a_trava_vale_para_o_chief_de_frente(self):
-        espera, = self.bash(ESPERAS["sleep solto"], conversa="chief-conteudo")
+        espera, = self.bash(ESPERAS["sleep solto"], conversa="chief-x")
         self.assertTrue(espera["feito"]["block"])
 
     def test_recusa_juntar_pr_por_atalho(self):

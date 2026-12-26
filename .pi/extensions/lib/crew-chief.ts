@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 export const CHIEF_SESSION = "chief";
-const CHIEFS = new Set([CHIEF_SESSION, "chief-pm", "chief-conteudo"]);
+const CHIEFS = new Set([CHIEF_SESSION, "chief-fabrica", "chief-x", "chief-youtube", "chief-gravacao", "chief-atencao", "chief-coletor", "chief-pm"]);
 
 export function chiefName(sessionId: string | undefined): string | undefined {
   return sessionId && CHIEFS.has(sessionId) ? sessionId : undefined;
