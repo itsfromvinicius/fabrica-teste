@@ -4,9 +4,6 @@ on:
   issues:
     types: [labeled]
 
-  schedule:
-    - cron: "*/15 * * * *"
-
   workflow_dispatch:
     inputs:
       spec_issue:
@@ -20,6 +17,7 @@ permissions:
 concurrency:
   group: ${{ (github.event_name != 'issues' || github.event.label.name == 'agent:implement-spec') && 'agent-implement-spec' || format('ignore-{0}', github.run_id) }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   survey:
@@ -84,13 +82,13 @@ jobs:
           ticket=$(jq -r --argjson closed "$closed_positions" '
             [ .[]
               | select(.state=="OPEN")
-              | select(.labels | index("agent:blocked") | not)
+              | select(.labels | any(. == "agent:blocked" or . == "agent:in-review") | not)
               | select(all(.depends[]; . as $d | $closed | index($d) != null))
             ] | .[0].number // empty
           ' /tmp/queue-sorted.json)
 
           parked_count=$(jq '[ .[] | select(.state=="OPEN") | select(.labels | index("agent:blocked")) ] | length' /tmp/queue-sorted.json)
-          open_count=$(jq '[ .[] | select(.state=="OPEN") | select(.labels | index("agent:blocked") | not) ] | length' /tmp/queue-sorted.json)
+          open_count=$(jq '[ .[] | select(.state=="OPEN") | select(.labels | any(. == "agent:blocked" or . == "agent:in-review") | not) ] | length' /tmp/queue-sorted.json)
           echo "remaining=$open_count" >> "$GITHUB_OUTPUT"
           if [ "$parked_count" -gt 0 ]; then
             echo "::notice::Spec #$spec has $parked_count ticket(s) parked for a person. Take \`agent:blocked\` off one to put it back in the queue."
@@ -414,7 +412,7 @@ jobs:
 
           gh pr edit "$BRANCH" --add-label "agent:review"
 
-      - name: Close the ticket and move the queue on
+      - name: Hand the ticket to review, or park it
         if: always()
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
@@ -425,8 +423,11 @@ jobs:
           gh issue edit "$TICKET" --remove-label "agent:in-progress" || true
 
           if [ "${{ steps.ship.outputs.shipped }}" = "true" ]; then
-            gh issue close "$TICKET" \
-              --comment "Built and opened as a draft PR, ${PR_URL}, from \`${BRANCH}\` — [logs](${RUN_URL}). Closing so the queue moves on; the pull request is where the review happens. <!-- factory:status -->"
+            gh label create "agent:in-review" --color 5319E7 \
+              --description "Its pull request is open. Merging it closes this ticket" || true
+            gh issue edit "$TICKET" --add-label "agent:in-review"
+            gh issue comment "$TICKET" \
+              --body "Built and opened as a draft PR, ${PR_URL}, from \`${BRANCH}\` — [logs](${RUN_URL}). Merging it closes this ticket and starts the ones that depend on it. <!-- factory:status -->"
           else
             gh label create "agent:blocked" --color B60205 \
               --description "An agent run failed here. Its comment says how to retry" || true
