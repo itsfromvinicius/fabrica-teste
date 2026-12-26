@@ -20,12 +20,9 @@ function baseRef() {
   return found ?? "HEAD";
 }
 
-function changedLines(base) {
-  const changed = new Map();
-  const add = (file, start, count) => {
-    if (count) changed.set(file, [...(changed.get(file) ?? []), [start, start + count - 1]]);
-  };
+function diffHunks(base) {
   const options = ["-U0", "--relative", "--no-ext-diff", "--no-color", "--diff-filter=d", "--src-prefix=a/", "--dst-prefix=b/"];
+  const found = [];
   let file;
   let inHeader = false;
   for (const line of git("diff", ...options, base, "--").split("\n")) {
@@ -34,10 +31,20 @@ function changedLines(base) {
     const hunk = HUNK.exec(line);
     if (!hunk) continue;
     inHeader = false;
-    if (file) add(file, Number(hunk[1]), Number(hunk[2] ?? 1));
+    if (file) found.push([file, Number(hunk[1]), Number(hunk[2] ?? 1)]);
   }
-  for (const untracked of git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean)) {
-    add(untracked, 1, readFileSync(untracked, "utf8").replace(/\n$/, "").split("\n").length);
+  return found;
+}
+
+function untrackedHunks() {
+  const names = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
+  return names.map((name) => [name, 1, readFileSync(name, "utf8").replace(/\n$/, "").split("\n").length]);
+}
+
+function changedLines(base) {
+  const changed = new Map();
+  for (const [file, start, count] of [...diffHunks(base), ...untrackedHunks()]) {
+    if (count) changed.set(file, [...(changed.get(file) ?? []), [start, start + count - 1]]);
   }
   return changed;
 }
