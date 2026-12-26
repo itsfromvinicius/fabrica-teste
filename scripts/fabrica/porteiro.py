@@ -5,6 +5,8 @@ from scripts.fabrica.agente import PERMISSOES
 DE_ISSUE = ("agent:implement", "agent:explore")
 DE_PR = "agent:review"
 LIGADA = "ligada"
+DA_FABRICA = (".github/", ".sandcastle/", "scripts/fabrica/")
+LISTA_CHEIA = 3000
 TETO_POR_DIA = 20
 
 
@@ -28,6 +30,15 @@ def da_pr(evento, repositorio):
         return "a PR vem de um fork"
     if pr["base"]["ref"] != evento["repository"]["default_branch"]:
         return "a PR não aponta para a branch principal"
+    return None
+
+
+def dos_arquivos(arquivos):
+    if len(arquivos) >= LISTA_CHEIA:
+        return "a PR tem arquivos demais para conferir; a revisão é manual"
+    nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
+    if any(nome.lower().startswith(DA_FABRICA) for nome in nomes):
+        return "a PR mexe na própria Fábrica; a revisão é manual"
     return None
 
 
