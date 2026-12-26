@@ -87,14 +87,12 @@ const RECADOS = {
   decidir: p => (p.mudou ? `<details class="recado"><summary><b>Mudou:</b> ${limpo(oQueMudou(p))}</summary>${p.anterior ? `<button data-a="antes" data-id="${limpo(p.id)}">Ver como era</button>` : ''}</details>` : ''),
   marcado: p => (noRobo(p) && !parado() ? reserva(p) : semSaida(p)),
 };
-const ONDE = { pc: ['no seu PC', 'PC ligado e desbloqueado nessa hora, com o X aberto no Opera e sem ninguém mexendo.'], vps: ['na VPS', 'Sai sem precisar do seu PC.'] };
 const comeca = m => (m > 0 ? `<b>Começa em ${m} min.</b> ` : '<b>Começa agora.</b> ');
 function reserva(p) {
   const { em_min: min, aviso, segura } = p.agenda;
   if (segura) return nota(`<b>Não vai sair: ${limpo(segura)}.</b> Se ainda quer, toque em Mudar hora para confirmar de novo.`, 'ruim');
   const falta = aviso ? ` <b>Agora falta: ${limpo(aviso)}.</b>` : '';
-  const [lugar, condicao] = ONDE[p.agenda.onde];
-  return nota(`<b>Reservado: ${quando(p)}, pelo Robô, ${lugar}.</b> ${min === null || min === undefined ? '' : comeca(min)}${condicao}${falta}`, aviso ? 'ruim' : '');
+  return nota(`<b>Reservado: ${quando(p)}, pelo Robô, na VPS.</b> ${min === null || min === undefined ? '' : comeca(min)}Sai sem precisar do seu PC.${falta}`, aviso ? 'ruim' : '');
 }
 const semSaida = p => (p.agenda.sai_sozinho || parado() ? '' : nota(`<b>Marcado, mas ainda não sai sozinho.</b> ${limpo(p.agenda.aviso || 'O envio está desligado ou a fila está travada.')}`, 'ruim'));
 const roboNaoSaiu = p => (p.robo?.estado === 'nao_saiu' && situacao(p) === 'decidir' ? nota(limpo(p.robo.frase), 'ruim') : '');
@@ -118,14 +116,14 @@ export function recado(p) {
 
 const PRECO = {
   api: p => `${dinheiro(p.custo_usd)} por este post`,
-  site: (p, c) => `Pelo site do X, ${ONDE[c.onde][0]}, agora ou com hora marcada`,
+  site: () => 'Pelo site do X, na VPS, agora ou com hora marcada',
   pc: () => '',
   mao: () => 'Você toca em Postar no X. Só a conferência custa',
 };
 export function folhaCaminhos(id) {
   const p = post(id);
   const preso = c => (c.id === 'mao' && situacao(p) === 'marcado' ? 'tire da agenda primeiro' : c.motivo);
-  const linha = c => `<button data-a="escolherCaminho" data-id="${limpo(id)}" data-caminho="${c.id}" aria-pressed="${p.caminho === c.id}" ${c.pronto && !preso(c) ? '' : 'disabled'}>${limpo(c.nome)}<small>${limpo(preso(c) ? `${preso(c)[0].toUpperCase()}${preso(c).slice(1)}` : [PRECO[c.id]?.(p, c), c.aviso].filter(Boolean).join('. '))}</small></button>`;
+  const linha = c => `<button data-a="escolherCaminho" data-id="${limpo(id)}" data-caminho="${c.id}" aria-pressed="${p.caminho === c.id}" ${c.pronto && !preso(c) ? '' : 'disabled'}>${limpo(c.nome)}<small>${limpo(preso(c) ? `${preso(c)[0].toUpperCase()}${preso(c).slice(1)}` : [PRECO[c.id]?.(p), c.aviso].filter(Boolean).join('. '))}</small></button>`;
   return `${topo('Como ele vai para o X?')}<div class="miolo"><p class="explica">É quem leva o post até o X. Ligado hoje: <b>${limpo(ligadosHoje())}</b>. Escolher não posta nada.</p><label class="lembrar"><input type="checkbox" id="sempre" ${F.sempre ? 'checked' : ''}>Usar também nos próximos</label>
     <div class="caminhos">${S.dados.caminhos.map(linha).join('')}</div></div>`;
 }
@@ -144,7 +142,7 @@ export function folhaQuando(id) {
   const livre = !ocupada(p, e.dia, e.hora);
   return `${topo('Que dia ele sai?')}<div class="miolo"><div class="dias">${dias}</div>
     <div class="horas">${horas}<label>Outra<input type="time" id="outra-hora" value="${e.hora}"></label></div>
-    <p class="nota">${vizinho ? `Nesse dia já tem ${quando(vizinho)}: ${limpo(titulo(vizinho))}` : ''}</p>${noRobo(p) ? '<p class="nota">Pelo Robô: PC ligado e desbloqueado nessa hora.</p>' : ''}${doToque('nota')}</div>
+    <p class="nota">${vizinho ? `Nesse dia já tem ${quando(vizinho)}: ${limpo(titulo(vizinho))}` : ''}</p>${noRobo(p) ? '<p class="nota">Pelo Robô, na VPS: sai sem precisar do seu PC.</p>' : ''}${doToque('nota')}</div>
     <div class="acoes">${livre ? botaoMarcar(p, e, situacao(p) === 'marcado' ? 'Mudar para' : 'Marcar para') : '<p class="nota">Esse horário já passou ou está a menos de 30 minutos de outro post.</p>'}</div>`;
 }
 export function acharHora(p, dia, hora) {

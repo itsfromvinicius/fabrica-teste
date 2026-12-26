@@ -188,9 +188,8 @@ class PelaVps(ComVps):
 class DoBotao(ComVps):
     def setUp(self):
         super().setUp()
-        (self.pasta / destino.NOME).touch()
         simulado = self.pasta / destino.SIMULADO
-        simulado.mkdir()
+        simulado.mkdir(exist_ok=True)
         (simulado / "partes.py").write_text(f"{ROBO}print(vps_partes.selo(vps_partes.ler(pasta, sys.argv[1])))\n", encoding="utf-8")
         robo = f"vps_postar.Robo(pasta, pasta / 'casa-vps', navegador, {self.falso.base!r})"
         (simulado / "postar.py").write_text(f"{ROBO}print(vps_postar.enviar({robo}, *sys.argv[1:]))\n", encoding="utf-8")
@@ -208,16 +207,14 @@ class DoBotao(ComVps):
         robo = self.dados()["robo"]
         self.assertEqual((robo["estado"], len(robo["links"]), len(self.falso.envios)), ("saiu", len(self.falso.no_ar), 1), robo["frase"])
 
-    def test_postar_agora_sai_pela_vps_sem_perguntar_ao_pc(self):
+    def test_postar_agora_sai_pela_vps(self):
         self.post(("one", 1), ("two", 1))
-        with mock.patch.object(robo_pc.sonda_pc, "motivo", side_effect=AssertionError("perguntou ao PC")):
-            self.assertIn("VPS", self.pedir("agora", caminho="site")["aviso"])
-            self.saiu_pela_vps()
+        self.assertIn("VPS", self.pedir("agora", caminho="site")["aviso"])
+        self.saiu_pela_vps()
 
     def test_marcado_sai_pela_vps_na_hora_e_uma_vez(self):
         self.post(("one", 0), ("two", 1))
         self.assertIn("sem precisar do seu PC", self.marcar_robo()["aviso"])
-        self.assertEqual(self.dados()["agenda"]["onde"], "vps")
         quando = datetime.fromisoformat(marcas_do_robo.ler(self.pasta)["a"]["quando"])
         for segundos, lancados in ((-1, []), (1, ["a"]), (6, ["a"])):
             with mock.patch.object(robo_pc, "_agora", lambda ate=quando + timedelta(seconds=segundos): ate):
@@ -270,11 +267,10 @@ class DoBotao(ComVps):
         self.assertEqual(self.lancados, [])
 
     def test_reserva_feita_para_o_pc_nao_muda_para_a_vps_sozinha(self):
-        (self.pasta / destino.NOME).unlink()
-        with mock.patch.object(robo_pc, "_selo_do_robo", return_value="s"):
-            self.marcar_robo()
-        (self.pasta / destino.NOME).touch()
+        self.marcar_robo()
         ficha = marcas_do_robo.ler(self.pasta)["a"]
+        self.assertEqual(robo_pc._impedido(self.pasta, "a", ficha), "")
+        del ficha["onde"]
         self.assertIn("mudou de lugar", robo_pc._impedido(self.pasta, "a", ficha))
 
 
