@@ -1,0 +1,41 @@
+name: Exemplos do Agent Browser
+on:
+  push:
+    branches: [prova/agent-browser-doc]
+permissions:
+  contents: read
+jobs:
+  exemplos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install -g agent-browser@0.27.0 && agent-browser install --with-deps >/dev/null 2>&1
+      - name: Exemplos
+        run: |
+          (cd pagina && python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 2
+          r() { echo "\$ agent-browser $*"; agent-browser "$@" 2>&1; echo "[saida $?]"; }
+          s=$(date +%s.%N)
+          agent-browser open http://127.0.0.1:8123/form.html >/dev/null
+          echo "open: $(echo "$(date +%s.%N) - $s" | bc) s"
+          ps -eo rss,args | awk '/[c]hrome|[a]gent-browser/{t+=$1} END{printf "memoria somada (RSS, conta memoria partilhada mais de uma vez): %d MB\n", t/1024}'
+          agent-browser close >/dev/null
+          r open http://127.0.0.1:8123/form.html
+          r snapshot -i
+          r get text '#saida'
+          r fill '#nome' Maria
+          r click @e3
+          r snapshot -i
+          r find role button click --name Enviar
+          r get text '#saida'
+          r is enabled 'button[disabled]'
+          r get count button
+          r console
+          r errors
+          r screenshot /tmp/foto.png
+          r click '#naoexiste'
+          r open http://127.0.0.1:9/
+          r close

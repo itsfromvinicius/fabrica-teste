@@ -1,0 +1,10 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Cadastro de teste</title></head><body>
+<h1>Cadastro de teste</h1>
+<form onsubmit="event.preventDefault(); document.querySelector('#saida').textContent = 'Olá, ' + document.querySelector('#nome').value;">
+<label>Nome <input id="nome" name="nome"></label>
+<button type="submit">Enviar</button>
+<button type="button" disabled>Apagar</button>
+</form>
+<p id="saida">ninguém ainda</p>
+<script>console.log('pagina pronta');</script>
+</body></html>
