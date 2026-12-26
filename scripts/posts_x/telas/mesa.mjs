@@ -179,7 +179,8 @@ export function pintar() {
   const antes = papel && { id: papel.dataset.rola, y: papel.scrollTop, aberto: Boolean($('details.recado')?.open) };
   const devolver = guardarVideos();
   $('#app').innerHTML = desenhar();
-  $('.abas b').textContent = S.dados.responder || '';
+  const contador = $('.abas b');
+  if (contador) contador.textContent = S.dados.responder || '';
   devolver();
   ajustarImagens();
   rolarFila();

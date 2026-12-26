@@ -21,9 +21,21 @@ const ABERTO = '<p class="aberto"><span>Aberto no X</span><button data-a="postei
 const bloco = (item, tipo) => `<div class="rascunho" data-tipo="${tipo}">
   <label><span class="selo">${NOMES[tipo]}</span><textarea rows="3" maxlength="280">${limpo(textoDe(item, tipo))}</textarea></label>
   <a class="abrir" href="${limpo(endereco(item, tipo))}" target="_blank" rel="noopener noreferrer">Abrir o ${NOMES[tipo].toLowerCase()} no X</a>${item.abertos.includes(tipo) ? ABERTO : ''}</div>`;
+const foto = (nome, classe) => `<img class="${classe}" src="responder/img/${limpo(nome)}" alt="">`;
+const midia = post => {
+  const capas = post.imagens.map(nome => foto(nome, 'anexo')).join('');
+  const video = post.video ? `<span class="video">${foto(post.video, 'anexo')}<b>▶ Vídeo</b></span>` : '';
+  return capas || video ? `<div class="midia" data-n="${post.imagens.length + (post.video ? 1 : 0)}">${capas}${video}</div>` : '';
+};
+const quem = (post, depois = '') => `<p class="quem">${post.foto ? foto(post.foto, 'rosto') : ''}<span>${post.nome ? `<b>${limpo(post.nome)}</b> ` : ''}<span class="arroba">@${limpo(post.autor)}</span>${depois}</span></p>`;
+const outro = (post, classe) => post ? `<div class="${classe}">${quem(post)}<p class="texto">${limpo(post.texto)}</p>${midia(post)}</div>` : '';
 const cartao = item => `<article data-id="${limpo(item.id)}">
-  <p class="quem"><b>@${limpo(item.autor)}</b> <span>${haQuanto(item.publicado_em)}</span> <a href="${limpo(item.link)}" target="_blank" rel="noopener noreferrer">Ver o post</a></p>
+  ${outro(item.acima, 'acima')}
+  ${item.resposta_a ? `<p class="resposta">Em resposta a @${limpo(item.resposta_a)}</p>` : ''}
+  ${quem(item, ` · ${haQuanto(item.publicado_em)}`)}
   <p class="dele">${limpo(item.texto)}</p>
+  ${midia(item)}${outro(item.citado, 'citado')}
+  <a class="ver" href="${limpo(item.link)}" target="_blank" rel="noopener noreferrer">Ver o post no X</a>
   ${Object.keys(item.rascunhos).map(tipo => bloco(item, tipo)).join('')}
   <button class="nao" data-a="nao">Não serve</button></article>`;
 

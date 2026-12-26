@@ -67,6 +67,18 @@ class Lista(ComRascunhos):
         self.assertEqual((um["autor"], um["o_que"], um["tipo"], um["texto"]), ("exemplo_ana", "usei", "reply", "Mudei o texto."))
         self.assertEqual(set(dois), {"id", "autor", "o_que", "quando"})
 
+    def test_o_post_vai_completo_e_so_com_imagem_guardada_aqui(self):
+        citado = {"autor": "exemplo_bia", "nome": "Bia", "texto": "Antes.\nDepois.", "imagens": ["https://pbs.twimg.com/a.jpg", "../../x.jpg"]}
+        self.escrever(self.item("1", 1, nome="Ana", foto="0123456789ab.jpg", citado=citado, acima="torto", resposta_a="exemplo_caio"))
+        [item] = responder.dados(self.pasta)["itens"]
+        self.assertEqual((item["nome"], item["foto"], item["resposta_a"], item["acima"]), ("Ana", "0123456789ab.jpg", "exemplo_caio", None))
+        self.assertEqual((item["citado"]["texto"], item["citado"]["imagens"]), ("Antes.\nDepois.", []))
+        pasta = self.pasta.parent / responder.PASTA / "img"
+        pasta.mkdir()
+        (pasta / "0123456789ab.jpg").write_bytes(b"jpg")
+        self.assertEqual(responder.imagem(self.pasta, "0123456789ab.jpg"), ("image/jpeg", b"jpg"))
+        self.assertIsNone(responder.imagem(self.pasta, "../retorno.jsonl"))
+
     def test_o_aviso_junta_so_os_novos_que_ainda_estao_na_lista(self):
         self.escrever(self.item("1", 1), self.item("2", 2), self.item("3", 30))
         arquivo = self.pasta.parent / responder.PASTA / "aviso.json"

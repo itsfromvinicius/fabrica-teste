@@ -1,4 +1,6 @@
 import json
+import struct
+import zlib
 from urllib.parse import parse_qs, urlsplit
 
 from scripts.posts_x import responder
@@ -6,6 +8,15 @@ from scripts.posts_x.test_responder import COISA, ComRascunhos
 from scripts.posts_x.test_tela_pagina import Tela
 
 LONGO = "Uma frase comprida sobre agentes que rodam a noite inteira. " * 4
+
+
+def liso(cor, largura=160, altura=90):
+    def pedaco(nome, dados):
+        return struct.pack(">I", len(dados)) + nome + dados + struct.pack(">I", zlib.crc32(nome + dados))
+
+    linhas = (b"\0" + bytes.fromhex(cor) * largura) * altura
+    cabeca = struct.pack(">IIBBBBB", largura, altura, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + pedaco(b"IHDR", cabeca) + pedaco(b"IDAT", zlib.compress(linhas)) + pedaco(b"IEND", b"")
 
 
 class Responder(Tela):
@@ -42,6 +53,34 @@ class Responder(Tela):
         self.abrir()
         self.ve(".faixa.novos", "2 posts novos")
 
+    def test_o_post_aparece_como_no_x_com_imagem_da_casa(self):
+        pasta = self.pasta.parent / responder.PASTA / "img"
+        pasta.mkdir()
+        for numero, cor in enumerate(("00754e", "1d6fe0", "b3261e")):
+            (pasta / f"{numero:012x}.png").write_bytes(liso(cor))
+        rosto, um, dois = (f"{numero:012x}.png" for numero in range(3))
+        outro = {"nome": "Bia Exemplo", "autor": "exemplo_bia", "foto": rosto, "texto": "O post citado.\nSegunda linha."}
+        acima = {"nome": "Caio Exemplo", "autor": "exemplo_caio", "texto": "O post de cima."}
+        mais = {"nome": "Ana Exemplo", "foto": rosto, "imagens": [um, dois], "citado": outro | {"video": um}, "acima": acima, "resposta_a": "exemplo_caio"}
+        self.escrever(self.item("2006000000000000001", 1, texto="Primeira linha.\n\nOutra linha.", **mais))
+        self.abrir()
+        self.pagina.click('.abas a[href="responder.html"]')
+        self.pagina.wait_for_function("[...document.querySelectorAll('article img')].length === 5 && [...document.querySelectorAll('article img')].every(i => i.complete && i.naturalWidth)")
+        self.assertEqual(self.pagina.inner_text(".dele"), "Primeira linha.\n\nOutra linha.")
+        self.assertIn("Ana Exemplo @exemplo_ana", self.pagina.inner_text("article > .quem"))
+        self.assertIn("O post de cima.", self.pagina.inner_text(".acima"))
+        self.assertIn("Segunda linha.", self.pagina.inner_text(".citado"))
+        self.assertEqual(self.pagina.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+        self.foto("responder-4-como-no-x")
+
+    def test_a_tela_de_posts_com_index_antigo_nao_para(self):
+        erros = []
+        self.pagina.on("pageerror", lambda erro: erros.append(str(erro)))
+        self.pagina.add_init_script("new MutationObserver(() => document.querySelector('.abas')?.remove()).observe(document, {childList: true, subtree: true})")
+        self.abrir()
+        self.assertEqual((self.pagina.locator(".abas").count(), erros), (0, []))
+        self.assertGreater(self.pagina.locator("#app .mesa, #app .faixa, #app p").count(), 0)
+
     def destino(self, numero, tipo):
         href = self.pagina.get_attribute(f'article[data-id="{numero}"] [data-tipo="{tipo}"] a', "href")
         return urlsplit(href).path, {chave: valor[0] for chave, valor in parse_qs(urlsplit(href).query).items()}
@@ -54,8 +93,8 @@ class Responder(Tela):
         self.assertEqual(self.pagina.inner_text("article:first-of-type .dele"), COISA)
         self.assertEqual(self.pagina.evaluate("[window.furo, document.querySelectorAll('article img').length]"), [None, 0])
         self.assertEqual(self.pagina.locator("article:first-of-type .selo").all_inner_texts(), ["REPLY", "QUOTE"])
-        ordem = "[...document.querySelector('article').querySelectorAll('.quem b, .quem a, .dele, .selo, textarea')].map(e => e.className || e.tagName)"
-        self.assertEqual(self.pagina.evaluate(ordem), ["B", "A", "dele", "selo", "TEXTAREA", "selo", "TEXTAREA"])
+        ordem = "[...document.querySelector('article').querySelectorAll('.arroba, .dele, .ver, .selo, textarea')].map(e => e.className || e.tagName)"
+        self.assertEqual(self.pagina.evaluate(ordem), ["arroba", "dele", "ver", "selo", "TEXTAREA", "selo", "TEXTAREA"])
         self.assertIn("há 1 h", self.pagina.inner_text("article:first-of-type .quem"))
         self.assertEqual(self.pagina.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
         baixos = "[...document.querySelectorAll('a, button')].filter(b => b.getBoundingClientRect().height < 44).map(b => b.textContent)"

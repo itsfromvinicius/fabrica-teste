@@ -336,6 +336,9 @@ class Pedido(mao.Pedido):
             return None
         if caminho in ("/app/dados.json", "/app/responder.json"):
             return self._json(200, self._lido(caminho))
+        if caminho.startswith("/app/responder/img/"):
+            achada = responder.imagem(self.server.pasta, caminho.removeprefix("/app/responder/img/"))
+            return self._responder(200, *achada) if achada else self._json(404, {"erro": "não existe"})
         if caminho.startswith("/app/img/"):
             return self._imagem_do_app(caminho.removeprefix("/app/img/"))
         if caminho.startswith("/app/"):

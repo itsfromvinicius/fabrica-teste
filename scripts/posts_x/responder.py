@@ -11,6 +11,8 @@ DIA = timedelta(days=1)
 FOLGA = timedelta(minutes=5)
 LINK = re.compile(r"https://x\.com/[A-Za-z0-9_]{1,15}/status/([0-9]{1,19})")
 BOTOES = ("reply", "quote")
+ARQUIVO = re.compile(r"[0-9a-f]{12,64}\.(jpg|png|webp)")
+TIPOS = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 MAIOR_TEXTO = 280
 
 
@@ -56,6 +58,26 @@ def _publicado(cru, agora):
     return momento if agora - DIA < momento <= agora + FOLGA else None
 
 
+def _arquivo(nome):
+    return nome if isinstance(nome, str) and ARQUIVO.fullmatch(nome) else ""
+
+
+def _post(cru):
+    if not isinstance(cru, dict):
+        return None
+    post = {chave: str(cru.get(chave) or "") for chave in ("nome", "autor", "texto")}
+    imagens = cru.get("imagens")
+    imagens = [nome for nome in map(_arquivo, imagens if isinstance(imagens, list) else []) if nome]
+    return post | {"foto": _arquivo(cru.get("foto")), "imagens": imagens[:4], "video": _arquivo(cru.get("video"))}
+
+
+def imagem(pasta, nome):
+    arquivo = pasta.parent / PASTA / "img" / nome
+    if not _arquivo(nome) or not arquivo.is_file():
+        return None
+    return TIPOS[arquivo.suffix[1:]], arquivo.read_bytes()
+
+
 def _item(cru, agora, toques):
     if not isinstance(cru, dict):
         return None
@@ -70,7 +92,8 @@ def _item(cru, agora, toques):
     rascunhos = {tipo: abertos.get(tipo) or str(cru[tipo]) for tipo in BOTOES if cru.get(tipo) and tipo not in fechados}
     if not rascunhos:
         return None
-    campos = {chave: str(cru.get(chave, "")) for chave in ("id", "link", "autor", "texto")}
+    campos = _post(cru) | {"id": link[1], "link": link[0], "resposta_a": str(cru.get("resposta_a") or "")}
+    campos |= {"citado": _post(cru.get("citado")), "acima": _post(cru.get("acima"))}
     return campos | {"publicado_em": momento.astimezone(timezone.utc).isoformat(), "rascunhos": rascunhos, "abertos": [tipo for tipo in rascunhos if tipo in abertos]}
 
 
