@@ -72,16 +72,45 @@ class Entrega(unittest.TestCase):
     def test_mudar_apagar_ou_renomear_o_que_ja_existe_reprova(self):
         for mudanca in ({"docs/velho.md": "novo\n"}, {"docs/velho.md": None, "docs/renomeado.md": "velho\n"}):
             with self.subTest(mudanca):
+                self.git("switch", "-q", "--detach", self.base)
                 self.assertIn("já existia", " ".join(self.faltas(mudanca)))
 
     def test_pasta_fora_da_lista_e_regra_de_agente_reprovam(self):
-        for caminho in ("scripts/x.py", ".github/workflows/x.yml", ".pi/x.ts", "docs/video/AGENTS.md", ".claude/skills/x/SKILL.md", ".githooks/x"):
+        for caminho in ("scripts/x.py", ".github/workflows/x.yml", ".pi/x.ts", "docs/video/AGENTS.md", "docs/CLAUDE.local.md", "docs/x.py", ".claude/skills/x/SKILL.md", ".githooks/x"):
             with self.subTest(caminho):
+                self.git("switch", "-q", "--detach", self.base)
                 self.assertIn(caminho, " ".join(self.faltas({caminho: "x\n"})))
 
     def test_atalho_para_outro_lugar_reprova(self):
         self.assertIn("atalho", self.faltas({**CERTO, LINK: Path("/etc")})[0])
+        self.git("switch", "-q", "--detach", self.base)
         self.assertIn("docs/a.md", " ".join(self.faltas({"docs/a.md": Path("/etc/passwd")})))
+
+    def test_historia_cruzada_que_desfaz_a_main_reprova(self):
+        self.guardar({"scripts/trava.py": "FRACA = 1\n"})
+        self.git("switch", "-q", "-c", "ramo")
+        lado = self.guardar({"docs/lado.md": "lado\n"})
+        self.git("switch", "-q", "main")
+        forte = self.guardar({"scripts/trava.py": "FORTE = 1\n"})
+        self.git("merge", "-q", "--no-ff", "-m", "m", lado)
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("switch", "-q", "ramo")
+        self.git("merge", "-q", "-s", "ours", "-m", "m", forte)
+        self.assertEqual(len(self.git("merge-base", "--all", "origin/main", "HEAD").split()), 2)
+        self.assertIn("um commit só", " ".join(self.faltas({"docs/novo.md": "novo\n"})))
+
+    def test_dois_commits_ou_merge_no_head_reprovam(self):
+        self.guardar({"scripts/x.py": "x\n"})
+        self.assertIn("um commit só", " ".join(self.faltas(CERTO)))
+        self.git("switch", "-q", "--detach", self.base)
+        self.git("merge", "-q", "--no-ff", "-m", "m", "main")
+        self.assertIn("um commit só", " ".join(faltas_da_entrega(self.corpo(CERTO), "main", self.git("rev-parse", "HEAD"), str(self.raiz))))
+
+    def test_a_main_que_andou_depois_nao_atrapalha(self):
+        head = self.guardar(CERTO)
+        self.git("switch", "-q", "--detach", self.base)
+        self.git("update-ref", "refs/remotes/origin/main", self.guardar({"docs/velho.md": "andou\n"}))
+        self.assertEqual(faltas_da_entrega(self.corpo(CERTO), "main", head, str(self.raiz)), [])
 
     def lida(self, arquivos, registros=()):
         head = self.guardar(arquivos)
@@ -89,6 +118,7 @@ class Entrega(unittest.TestCase):
 
     def test_o_registro_dispensa_o_revisor_so_na_entrega_certa(self):
         self.assertEqual(conferir(self.lida(CERTO))[0], True)
+        self.git("switch", "-q", "--detach", self.base)
         self.assertEqual(conferir(self.lida({"scripts/x.py": "x\n"}))[0], False)
 
     def test_revisor_que_reprova_o_head_vence_a_entrega(self):

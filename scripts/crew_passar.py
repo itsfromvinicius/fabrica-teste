@@ -21,7 +21,7 @@ DESLIGADOS = ".github/workflows-desligados/"
 DOCS = "docs/"
 NOME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 CAMINHO = re.compile(r"[\w./ -]+")
-REGRAS_DE_AGENTE = ("agents.md", "claude.md")
+REGRAS_DE_AGENTE = ("agents.", "claude.")
 EVENTO = re.compile(r"^(?:on|\"on\"|'on'):", re.M)
 JOBS = re.compile(r"^jobs:", re.M)
 AJUDA = ("bring in something the owner handed over (a skill folder, a workflow or a new document): copies it, strips what the brakes refuse, "
@@ -120,7 +120,7 @@ def preparar(origem, destino, raiz):
     entrega = {}
     for relativo, conteudo in sorted(arquivos.items()):
         caminho = destino + ("/" + relativo if relativo else "")
-        if not CAMINHO.fullmatch(caminho) or os.path.basename(caminho).lower() in REGRAS_DE_AGENTE:
+        if not CAMINHO.fullmatch(caminho) or os.path.basename(caminho).lower().startswith(REGRAS_DE_AGENTE):
             raise Fail(PASSO, "%s não entra por aqui: nome com sinal estranho, ou regra de agente" % caminho)
         entrega[caminho] = (conteudo, limpar(caminho, conteudo, raiz))
     return destino, entrega

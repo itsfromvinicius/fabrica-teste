@@ -10,5 +10,5 @@ A origem é `mac:<caminho>` ou `pc:<caminho>`. O comando busca o original na má
 
 - **Limite, aceito pelo dono:** isso é rastro, não prova contra um agente decidido a burlar.
 - Só entra arquivo novo ou idêntico, em `.agents/skills/`, `docs/` ou `.github/workflows-desligados/`. O workflow entra desligado.
-- `Freios`, `Registro da PR` e `Auditoria` rodam sempre. O Registro dispensa revisor e prova só se cada arquivo é novo e bate com o sha256 escrito (`scripts/freios/entrega_do_dono.py`).
+- `Freios`, `Registro da PR` e `Auditoria` rodam sempre. O Registro dispensa revisor e prova só se a PR é um commit único em cima da main, cada arquivo é novo e bate com o sha256 escrito (`scripts/freios/entrega_do_dono.py`).
 - Sem a frase ou sem a origem na máquina dele, a PR segue com revisor. Worker não roda `passar`.
