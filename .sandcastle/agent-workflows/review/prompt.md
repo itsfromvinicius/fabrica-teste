@@ -19,7 +19,7 @@ leaves open, or a trade-off between two documented rules. Everything else you
 fix on `{{BRANCH}}`, however large: deepening a module, taking a path as a
 parameter, writing the tests a module lacks, extracting a shared component,
 splitting a function off a lint exemption list. A fix is done when
-`python3 scripts/freios/freios.py --push` passes and the hook accepts its commit. Commit each fix on
+`python3 scripts/freios/freios.py --tudo` passes and the hook accepts its commit. Commit each fix on
 its own. The workflow pushes your commits. Leave `.github/` untouched, and write no
 `Co-authored-by` line.
 
