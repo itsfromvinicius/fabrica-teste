@@ -393,7 +393,7 @@ document.addEventListener('visibilitychange', () => {
   fecharFolha();
   avisar('Não postei: você saiu da tela antes dos 5 segundos');
 });
-globalThis.addEventListener('online', atualizar);
+globalThis.addEventListener('online', async () => { await atualizar(); if (fila().length) atualizar(); });
 globalThis.addEventListener('offline', () => { S.semRede = true; if (!folhaAberta()) pintar(); });
 globalThis.addEventListener('storage', e => { if (e.key?.endsWith(':notas') && !folhaAberta()) pintar(); });
 setInterval(() => { if (!document.hidden && !S.enviando) atualizar(); }, DE_NOVO);
