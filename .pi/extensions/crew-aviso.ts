@@ -72,7 +72,7 @@ function hold(inbox: string, lines: string[]) {
 }
 
 const fromOwnerPage = (line: string) => /^\[(?:mesa|superior)\]/.test(line);
-const saidByOwner = (line: string) => /^\[superior\]|^\[mesa\] (\([^)]*\) )?(o dono|resposta do dono) /.test(line);
+const saidByOwner = (line: string) => /^\[superior\]|^\[mesa\] (D\d+ \(|(\([^)]*\) )?(o dono|resposta do dono) )/.test(line);
 const reportsError = (line: string) => /^\[mesa\] (\([^)]*\) o dono relatou ERRO|o dono escreveu na página dele \([^)]*\), com ERRO)/.test(line);
 
 function ownerLines(lines: string[]): string {
