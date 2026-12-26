@@ -100,6 +100,12 @@ class LimparExemplo(unittest.TestCase):
                     limpar(self.pasta, dias, AGORA)
                 self.conferir(velho)
 
+    def test_um_dia_e_o_menor_prazo_aceito(self):
+        no_limite = com_idade("limite", days=1)
+        self.gravar(no_limite, com_idade("passou", days=1, seconds=1))
+        self.assertEqual(limpar(self.pasta, 1, AGORA), 1)
+        self.conferir(no_limite)
+
     def test_linha_sem_data_com_fuso_fica(self):
         sem_data = ["quebrada\n", "[]\n", "{}\n", linha("nula", None), linha("ruim", "ontem"),
                     linha("sem fuso", "2020-01-01T00:00:00")]
