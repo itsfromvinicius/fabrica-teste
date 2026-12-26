@@ -31,8 +31,16 @@ class Vazamento(unittest.TestCase):
         shutil.copytree(REPO / ".githooks", cls.modelo / ".githooks")
         (cls.modelo / "scripts/aprender/nota.md").write_text("base\n", encoding="utf-8")
         identidade = ["-c", "user.name=t", "-c", f"user.email={EMAIL_DO_DONO}", "-c", SEM_GANCHO[0]]
-        for comando in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "inicio"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
-            limpo = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")} | {"GIT_CONFIG_NOSYSTEM": "1", "HOME": pasta.name}
+        for comando in (
+            ["init", "-q"],
+            ["add", "-A"],
+            ["commit", "-q", "-m", "inicio"],
+            ["update-ref", "refs/remotes/origin/main", "HEAD"],
+        ):
+            limpo = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")} | {
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "HOME": pasta.name,
+            }
             subprocess.run(["git", *identidade, *comando], cwd=cls.modelo, env=limpo, check=True)
 
     def setUp(self):
@@ -84,9 +92,13 @@ class Vazamento(unittest.TestCase):
         mensagem = self.casa / "mensagem"
         self.escrever(mensagem, "x\n")
         for extra, codigo in (([], 0), (["--tudo-que-sobe"], 1)):
-            feito = subprocess.run([sys.executable, "-m", "scripts.aprender.vazamento", *extra, str(mensagem)],
-                                   cwd=self.repo, capture_output=True, text=True,
-                                   env=os.environ | {"HOME": str(self.casa), "PYTHONDONTWRITEBYTECODE": "1"})
+            feito = subprocess.run(
+                [sys.executable, "-m", "scripts.aprender.vazamento", *extra, str(mensagem)],
+                cwd=self.repo,
+                capture_output=True,
+                text=True,
+                env=os.environ | {"HOME": str(self.casa), "PYTHONDONTWRITEBYTECODE": "1"},
+            )
             self.assertEqual(feito.returncode, codigo, feito.stderr)
 
     def test_recusa_frase_nome_e_vocabulario_das_conversas(self):
@@ -182,7 +194,9 @@ class Vazamento(unittest.TestCase):
         self.commitar("nota", INVENTADO, config=SEM_GANCHO)
         self.git("checkout", "-q", "-b", "nova", "origin/main")
         self.assertEqual(self.git("merge", "-q", "--no-commit", "--no-ff", "velha").returncode, 0)
-        self.recusado(self.commitar("junta", f"{INVENTADO}\n{REAL}"), "scripts/aprender/nota.md:2: frase de mensagem real")
+        self.recusado(
+            self.commitar("junta", f"{INVENTADO}\n{REAL}"), "scripts/aprender/nota.md:2: frase de mensagem real"
+        )
         self.aceito(self.commitar("junta", INVENTADO))
 
     def branch_antiga(self, conteudo, onde="scripts/outro.md"):
@@ -203,7 +217,10 @@ class Vazamento(unittest.TestCase):
     def test_conflito_resolvido_com_a_linha_que_chega_e_recusado(self):
         self.branch_antiga(REAL, onde="scripts/aprender/da-main.md")
         self.juntar(("-b", "nova", "origin/main"), "velha")
-        self.recusado(self.commitar("junta", REAL, onde="scripts/aprender/da-main.md"), "scripts/aprender/da-main.md:1: frase de mensagem real")
+        self.recusado(
+            self.commitar("junta", REAL, onde="scripts/aprender/da-main.md"),
+            "scripts/aprender/da-main.md:1: frase de mensagem real",
+        )
 
     def test_sem_origin_main_a_juncao_confere_os_dois_lados(self):
         self.branch_antiga(REAL)
@@ -218,7 +235,9 @@ class Vazamento(unittest.TestCase):
         self.aceito(self.commitar("segue fora da area", INVENTADO, onde="scripts/outro.md"))
 
     def test_contagem_de_um_digito_nao_e_frase_mas_numero_comprido_e(self):
-        self.escrever(self.persona / "bruto/ia.jsonl", [{"texto": "gavetas 1, 2, 3, 4"}, {"texto": "ramal 55 11 90000 1234"}])
+        self.escrever(
+            self.persona / "bruto/ia.jsonl", [{"texto": "gavetas 1, 2, 3, 4"}, {"texto": "ramal 55 11 90000 1234"}]
+        )
         self.aceito(self.commitar("c", "parte: [1, 2, 3, 4]"))
         self.recusado(self.commitar("c", "gavetas 1, 2, 3"), "nota.md:1: frase de mensagem real")
         self.recusado(self.commitar("c", "55 11 90000 1234"), "nota.md:1: frase de mensagem real")

@@ -35,7 +35,7 @@ def _palavras(texto):
 
 
 def _gramas(palavras, n):
-    return (" ".join(palavras[i:i + n]) for i in range(len(palavras) - n + 1))
+    return (" ".join(palavras[i : i + n]) for i in range(len(palavras) - n + 1))
 
 
 def _so_contagem(sequencia):
@@ -115,7 +115,9 @@ def _nas_listas(linhas, persona):
     proibidos = _proibidos(persona)
     for arquivo, numero, texto in linhas:
         dobrado = filtro.dobrar(texto)
-        yield from ((arquivo, numero, tipo) for tipo, padroes in proibidos.items() if any(p.search(dobrado) for p in padroes))
+        yield from (
+            (arquivo, numero, tipo) for tipo, padroes in proibidos.items() if any(p.search(dobrado) for p in padroes)
+        )
 
 
 def _nas_mensagens(linhas, persona, mesa):
