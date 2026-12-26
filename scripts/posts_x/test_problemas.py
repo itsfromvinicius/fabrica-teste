@@ -68,7 +68,7 @@ class Montagem(unittest.TestCase):
 class ToqueResolvido(Montagem):
     def test_cada_toque_resolvido_por_codigo_nao_manda_nada(self):
         avisos = {"agora": "x-posts: o dono mandou POSTAR AGORA a pela API. Saiu."}
-        for acao in recados.CALADAS:
+        for acao in ("agendar", "tirar", "agora", "mao", "postei", "caminho", "aprovar", "recusar", "recuperar"):
             with self.subTest(acao):
                 self.tocar(acao, **({"aviso": avisos[acao]} if acao in avisos else {}))
                 self.cala()
@@ -160,6 +160,11 @@ class PeloEstado(Montagem):
         self.robo("nao_saiu")
         self.cala()
 
+    def test_revisao_postada_sem_parte_na_fila_nao_avisa(self):
+        self.revisado("postado")
+        self.fila(self.post("parado", aviso="exemplo"))
+        self.cala()
+
     def test_o_que_ja_saiu_ou_so_e_rascunho_nao_avisa(self):
         self.fila(self.post("publicado", enviados=["1", "2"]), self.post("rascunho", nome="b"), self.post("recusado", nome="c", enviados=["1"]))
         self.robo("saiu")
@@ -177,8 +182,9 @@ class PeloEstado(Montagem):
         self.avisa(COM_CHEFE, "NÃO SEI")
 
     def test_problema_que_some_e_volta_avisa_de_novo(self):
+        parado = self.post("parado")
         for estado, total in (("parado", 2), ("publicado", 2), ("parado", 4)):
-            self.fila(self.post(estado, -600))
+            self.fila(parado | {"estado": estado})
             self.minuto()
             self.assertEqual(len(self.ditos), total)
 
