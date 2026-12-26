@@ -9,7 +9,7 @@ Na primeira mensagem de cada sessão, rode `python scripts/crew.py mesa` e resum
 Nesta ordem, antes de dizer que a mudança está pronta:
 
 1. `python -m unittest <módulos de teste do que mudou>`. A suíte inteira é do CI: `gh workflow run suite-a-pedido.yml --ref <branch>`.
-2. `python scripts/freios/freios.py --tudo` (regras em `docs/freios.md`).
+2. `python scripts/freios/freios.py --tudo --sem-testes` (regras em `docs/freios.md`). Sem a opção, roda a suíte inteira.
 
 Lint: `ruff check --config scripts/freios/ruff.toml .`
 
