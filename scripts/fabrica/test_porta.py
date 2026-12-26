@@ -19,8 +19,8 @@ BOA = bruto(("M", "scripts/video/cor.py"))
 
 
 class Porta(unittest.TestCase):
-    def decidir(self, mudou=BOA, corpo=CORPO, revisor=CONFIRMA, repo=REPO):
-        return porta.decidir(porta.Pedido(repo, mudou, corpo, revisor))
+    def decidir(self, mudou=BOA, corpo=CORPO, revisor=CONFIRMA, **resto):
+        return porta.decidir(porta.Pedido(resto.get("repo", REPO), mudou, corpo, revisor, resto.get("base", "main")))
 
     def presa(self, **args):
         saida, motivos = self.decidir(**args)
@@ -46,29 +46,58 @@ class Porta(unittest.TestCase):
             self.assertIn("o autor diz", self.presa(corpo=f"**Door:** {dita}"))
 
     def test_sem_linha_limpa_pede_ao_autor_e_nao_ao_dono(self):
-        for corpo in ("", "nada", "Door:", "Door: two-way, menos o envio", "Door: two-way: `x desligar` desfaz", "Door: duas vias", "Door: `git revert`",
+        for corpo in ("", "nada", "Door:", "Door: two-way ou one-way", "Door: one-way, não two-way", "Door: two-wayish", "Door: não é two-way", "Door: duas vias", "Door: `git revert`",
                       "Door: two-way\nDoor: two-way", "Door: two-way\nDoor: one-way", "Door: twо-way", "    Door: two-way", "\tDoor: two-way", "> Door: two-way",
                       "```\nDoor: two-way\n```", "<!-- Door: two-way -->", "Door: two-way\nPorta: sem volta", "Door: two-way\n\nO envio é one-way.",
-                      "Door: two-way\n\n| Door | one-way |", "Door: two-way\n\nIsso é irreversível."):
+                      "Door: two-way\n\n| Door | one-way |"):
             with self.subTest(corpo=corpo):
                 saida, motivos = self.decidir(corpo=corpo)
                 self.assertEqual(saida, porta.SEM_LINHA)
                 self.assertEqual(len(motivos), 1)
 
-    def test_a_linha_da_skill_vale_com_a_explicacao_embaixo(self):
-        for corpo in ("**Door:** two-way\n\nReverter basta.", "- **Door:** two-way", "Door: ida e volta", "Door: `two-way`"):
-            self.assertEqual(self.decidir(corpo=corpo)[0], porta.IDA_E_VOLTA)
+    def test_a_linha_da_skill_vale_com_a_explicacao_na_linha_ou_embaixo(self):
+        for corpo in ("**Door:** two-way\n\nReverter basta.", "- **Door:** two-way", "Door: ida e volta", "Door: `two-way`", "**Door:** two-way: git revert e recarregar a sessão do chief.",
+                      "**Door:** two-way: `crew.py troca desligar` devolve a compactação do Pi.", "**Door:** two-way. O merge não publica nada; publicar é um comando à parte.",
+                      "Door: two-way\n\nO post é irreversível."):
+            with self.subTest(corpo=corpo):
+                self.assertEqual(self.decidir(corpo=corpo), (porta.IDA_E_VOLTA, []))
 
-    def test_a_lista_curta_de_veto_vale_mesmo_com_two_way(self):
-        casos = {"travas": (".github/workflows/x.yml", "scripts/fabrica/porta.py", "scripts/freios/test_x.py", ".githooks/pre-push", ".pi/x.ts", ".claude/settings.json",
-                            ".agents/skills/x/SKILL.md", "AGENTS.md", "docs/adr/CLAUDE.md", "scripts/crew_mesclar.py", "scripts/crew_triagem_pedido.py", "scripts/pessoal_trava.py",
-                            ".gitattributes", "repos.json", ".GitHub/workflows/x.yml"),
-                 "segredo e login": ("scripts/logins.py", "scripts/test_logins_freio.py", "config/logins.json", "scripts/coletor/segredo.py", ".env", ".env.local", "x/acesso.py"),
-                 "publica ou apaga": ("scripts/video/publicar/envio.py", "scripts/posts_x/telas/a.js", "scripts/hostinger/dns.py"),
-                 "licença": ("LICENSE", "docs/COPYING", "x/LICENSE-kenney.txt", "licença.md")}
-        for nome, caminho, estado in ((n, c, e) for n, caminhos in casos.items() for c in caminhos for e in "AMD"):
+    def test_ressalva_na_explicacao_espera_o_dono(self):
+        for resto in (", menos o envio", ": reverte, mas o dado fica", ", exceto o banco", ". O post não volta", ": não dá para desfazer o envio", ", salvo a fila", ": irreversível no X", ": NÃO TEM VOLTA"):
+            with self.subTest(resto=resto):
+                self.assertIn("ressalva", self.presa(corpo=f"**Door:** two-way{resto}"))
+
+    def presos_e_livres(self, nome, presos, livres):
+        for caminho, estado in ((c, e) for c in presos for e in "AMD"):
             with self.subTest(caminho=caminho, estado=estado):
                 self.assertIn(nome, self.presa(mudou=bruto(("M", "docs/a.md"), (estado, caminho))))
+        for caminho in livres:
+            with self.subTest(livre=caminho):
+                self.assertEqual(self.decidir(bruto(("M", caminho))), (porta.IDA_E_VOLTA, []))
+
+    def test_publica_e_so_o_arquivo_que_faz_a_chamada(self):
+        self.presos_e_livres("publica ou apaga", porta.PUBLICAM, (
+            "scripts/posts_x/telas/app.css", "scripts/posts_x/fila.py", "scripts/posts_x/test_api.py", "docs/video/publicar.md", "scripts/video/publicar/pacotes.py",
+            "scripts/posts_x/api.py.md", "x/scripts/posts_x/api.py", "scripts/hostinger/notas.py"))
+
+    def test_trava_e_so_a_fabrica_os_freios_e_a_extensao_da_trava(self):
+        self.presos_e_livres("a Fábrica", (
+            ".github/workflows/x.yml", ".github/dependabot.yml", ".GitHub/workflows/x.yml", "scripts/fabrica/porta.py", "scripts/freios/test_x.py", ".githooks/pre-push",
+            ".sandcastle/agent-workflows/review/prompt.md", ".pi/extensions/crew-trava.ts", ".pi/extensions/lib/chief-trava.ts"), (
+            ".pi/extensions/crew-aviso.ts", ".pi/extensions/lib/chief-falas.ts", "scripts/crew.py", "scripts/crew_mesclar.py", ".agents/skills/x/SKILL.md", "AGENTS.md", "docs/fabrica.md"))
+
+    def test_segredo_e_so_onde_ele_e_lido_ou_gravado(self):
+        self.presos_e_livres("segredo e login", (*porta.GUARDAM_SEGREDO, ".env", "x/.env.local"), (
+            "scripts/logins.py", "scripts/coletor/segredo.py", "config/logins.json", "scripts/test_logins_freio.py", "x/acesso.py", "scripts/video/tokenizar.py"))
+
+    def test_licenca(self):
+        self.presos_e_livres("licença", ("LICENSE", "docs/COPYING", "x/LICENSE-kenney.txt", "licença.md"), ())
+
+    def test_base_fora_da_main_espera_a_base_e_nao_o_dono(self):
+        for base in ("pi/outra", "", None, "Main"):
+            for corpo in (CORPO, "Door: one-way", ""):
+                saida, motivos = self.decidir(bruto(("M", ".github/x.yml")), corpo, base=base)
+                self.assertEqual((saida, len(motivos)), (porta.OUTRA_BASE, 1))
 
     def test_repositorio_que_publica_da_main_ou_desconhecido(self):
         self.assertIn("publicam a partir da main", self.presa(repo="itsfromvinicius/PerpetualMiner"))
@@ -90,12 +119,6 @@ class Porta(unittest.TestCase):
         for ruim in [{**CONFIRMA, **troca} for troca in trocas] + faltando + [None, "ida_e_volta", [], {}]:
             with self.subTest(resposta=ruim):
                 self.assertIn("fora do formato", self.presa(revisor=ruim))
-
-    def test_a_fabrica_nova_e_as_travas_de_nome_comum(self):
-        for caminho in (".sandcastle/agent-workflows/review/prompt.md", ".husky/pre-commit", ".mcp.json", "scripts/x/.mcp.json",
-                        "CODING_STANDARDS.md", ".github/PULL_REQUEST_TEMPLATE.md", ".github/dependabot.yml", ".agents/x.json"):
-            with self.subTest(caminho=caminho):
-                self.assertIn("a Fábrica", self.presa(mudou=bruto(("M", caminho))))
 
     def test_o_revisor_nao_ve_a_porta_do_autor(self):
         visto = porta.sem_a_porta("Muda a cor.\n**Door:** two-way\nA porta é de ida e volta\nImporta o módulo.\nÉ ONE WAY")
@@ -124,7 +147,7 @@ class ComGitDeVerdade(unittest.TestCase):
 
     def decisao(self):
         self.commit()
-        return porta.decidir(porta.Pedido(REPO, self.git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", "HEAD~1", "HEAD"), CORPO, CONFIRMA))[0]
+        return porta.decidir(porta.Pedido(REPO, self.git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", "HEAD~1", "HEAD"), CORPO, CONFIRMA, "main"))[0]
 
     def test_texto_com_acento_no_nome(self):
         (self.pasta / "docs/adr/decisão nova.md").write_text("y\n", encoding="utf-8")

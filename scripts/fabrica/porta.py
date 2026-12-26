@@ -9,20 +9,30 @@ from scripts.freios.registro_texto import (
     valores_de,
 )
 
-IDA_E_VOLTA, SEM_VOLTA, SEM_LINHA = "ida e volta", "sem volta", "falta a linha Door"
-DE_IDA_E_VOLTA = ("two-way", "two way", "ida e volta")
-DE_SEM_VOLTA = ("one-way", "one way", "sem volta")
-RESSALVA = re.compile(r"one[- ]way|sem volta|irreversivel|nao (tem|ha) volta")
+IDA_E_VOLTA, SEM_VOLTA, SEM_LINHA, OUTRA_BASE = "ida e volta", "sem volta", "falta a linha Door", "espera a base"
+DE_IDA_E_VOLTA = re.compile(r"(two[- ]way|ida e volta)\b")
+DE_SEM_VOLTA = re.compile(r"(one[- ]way|sem volta)\b")
+RESSALVA = re.compile(r"\b(mas|exceto|menos|salvo|porem|so que|a nao ser|irreversivel|nao (se |da para |da pra |tem como )?(volta|voltar|desfaz|desfazer|reverte|reverter)|nao (tem|ha) volta)\b")
 RESPOSTAS = ("ida_e_volta", "sem_volta", "nao_sei")
 PERIGOS = {"muda_dado_gravado": "muda dado gravado", "efeito_para_fora": "tem efeito para fora", "publica_ou_apaga_na_conta": "publica ou apaga na conta do dono",
            "mexe_em_segredo_ou_login": "mexe em segredo ou login", "afrouxa_trava_ou_freio": "afrouxa trava ou freio"}
 SIM_OU_NAO = (*PERIGOS, "revert_basta")
+PUBLICAM = (
+    "scripts/posts_x/api.py", "scripts/posts_x/site.py", "scripts/posts_x/vps_tela.py", "scripts/posts_x/rede_buffer.py", "scripts/posts_x/rede_facebook.py", "scripts/posts_x/rede_youtube.py",
+    "scripts/video/publicar/api.py", "scripts/video/publicar/envio.py",
+    "scripts/pagina_skills/publicar.py", "scripts/pagina_skills/porta_web.py", "scripts/pagina_skills/kit.py", "scripts/pagina_skills/kit_conta.py",
+    ".agents/skills/buy-domain/scripts/go.py", ".agents/skills/buy-domain/scripts/cf_domain.py", ".agents/skills/buy-domain/scripts/hostinger.py",
+    ".agents/skills/buy-domain/scripts/vps_site.py", ".agents/skills/aapanel/aa_client.py", "scripts/pods/api.py",
+)
+GUARDAM_SEGREDO = (
+    "scripts/coletor/x_conta.py", "scripts/coletor/x_entrada.py", "scripts/posts_x/conectar.py", "scripts/posts_x/entrada_site.py", "scripts/video/publicar/acesso.py",
+    "scripts/pagina_skills/chave.py", "scripts/pagina_skills/ajustes.py", "scripts/pods/pods.py", "scripts/pods/instalar.sh",
+    ".agents/skills/buy-domain/scripts/hostinger_token.py", ".agents/skills/buy-domain/scripts/ligar_hostinger.py", ".agents/skills/aapanel/scripts/register-vps.sh",
+)
 VETOS = {
-    "a Fábrica, os workflows, os freios e as travas": re.compile(
-        r"\.github/|\.sandcastle/|scripts/(fabrica|freios)/|\.githooks/|\.husky/|\.pi/|\.claude/|\.agents/|\.git(modules|attributes)$|(.*/)?(agents|claude|coding_standards)\.md$|(.*/)?\.mcp\.json$"
-        r"|(model_routing|repos)\.json$|scripts/(crew_(mesclar|uma_revisao|autopull|autoatualiza|pronto|revisor_auto|triagem\w*)|secondmate_regras|\w+_trava)\.py$"),
-    "segredo e login": re.compile(r"(.*/)?(test_)?(segredos?|logins?|acessos?|senhas?|tokens?|credenciais|credentials)(_\w+)?(\.\w+|/.*)$|(.*/)?\.env(\..+)?$"),
-    "código que publica ou apaga na conta do dono": re.compile(r"(.*/)?(publicar|posts?_\w+|hostinger\w*)(/.+|\.\w+)$"),
+    "a Fábrica, os workflows, os freios e as travas": re.compile(r"(\.github|\.sandcastle|\.githooks|scripts/(fabrica|freios))/|\.pi/extensions/(lib/chief-trava|crew-trava)\.ts$"),
+    "segredo e login": re.compile("|".join([r"(.*/)?\.env(\..+)?$", *(f"{re.escape(nome)}$" for nome in GUARDAM_SEGREDO)])),
+    "código que publica ou apaga na conta do dono": re.compile("|".join(f"{re.escape(nome)}$" for nome in PUBLICAM)),
     "licença": re.compile(r"(.*/)?(licen[cs]e|licenca|copying|notice)([-.].*)?$"),
 }
 NAO_PUBLICAM_DA_MAIN = ("itsfromvinicius/home-repo", "itsfromvinicius/fabrica-teste")
@@ -35,6 +45,7 @@ class Pedido(NamedTuple):
     bruto: str
     corpo: str
     revisor: dict
+    base: str
 
 
 def mudancas(bruto):
@@ -80,12 +91,16 @@ def porta_do_autor(corpo):
     ditas = [sem_caixa_nem_acento(dita) for dita in valores_de(textos, "Door")]
     if len(ditas) != 1:
         return SEM_LINHA, "o corpo precisa de uma única linha «Door: two-way» ou «Door: one-way»"
-    if ditas[0].startswith(DE_SEM_VOLTA):
+    if DE_SEM_VOLTA.search(ditas[0]) and DE_IDA_E_VOLTA.search(ditas[0]):
+        return SEM_LINHA, "a linha Door diz two-way e one-way; deixe só uma"
+    if DE_SEM_VOLTA.match(ditas[0]):
         return SEM_VOLTA, "o autor diz que é sem volta"
-    if ditas[0] not in DE_IDA_E_VOLTA:
-        return SEM_LINHA, f"a linha Door leva só a palavra; a explicação vai na linha de baixo: {ditas[0][:80]}"
-    if any(RESSALVA.search(sem_caixa_nem_acento(texto)) for texto in textos):
-        return SEM_LINHA, "o corpo diz two-way na linha Door e fala de sem volta em outra linha"
+    if not DE_IDA_E_VOLTA.match(ditas[0]):
+        return SEM_LINHA, f"a linha Door precisa começar com two-way ou one-way: {ditas[0][:80]}"
+    if RESSALVA.search(ditas[0]):
+        return SEM_VOLTA, f"o two-way do autor tem ressalva: {ditas[0][:80]}"
+    if any(DE_SEM_VOLTA.search(sem_caixa_nem_acento(texto)) for texto in textos):
+        return SEM_LINHA, "o corpo diz two-way na linha Door e one-way em outra linha"
     return IDA_E_VOLTA, None
 
 
@@ -108,6 +123,8 @@ def falta_do_revisor(dita):
 
 
 def decidir(pedido):
+    if pedido.base != "main":
+        return OUTRA_BASE, [f"a base é {pedido.base or 'desconhecida'}, não a main"]
     motivos = vetos(pedido.repo, pedido.bruto)
     contra = falta_do_revisor(pedido.revisor)
     if contra:
