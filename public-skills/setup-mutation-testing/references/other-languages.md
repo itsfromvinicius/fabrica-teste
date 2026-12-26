@@ -16,6 +16,8 @@ Check the tool's current documentation before installing: that it is maintained,
 | Swift | [muter](https://github.com/muter-mutation-testing/muter) (MIT) | read its docs for a file filter |
 | C, C++ | [Mull](https://mull.readthedocs.io) (Apache-2.0) | read its docs for a diff filter |
 
+Installing the tool must not change what the project supports. If adding it to the project manifest raises the minimum language version or changes runtime dependencies, pin it apart (for Go, `go get -modfile=<tool>.mod -tool`).
+
 A diff must include uncommitted and new files. A tool that reads only commits, or ignores untracked files, needs that said in the repo skill (`git add -N` makes a new file visible to `git diff`).
 
 ## A language not in the table

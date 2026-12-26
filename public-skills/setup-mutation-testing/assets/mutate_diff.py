@@ -14,7 +14,7 @@ from cosmic_ray.work_db import WorkDB, use_db
 from cosmic_ray.work_item import WorkerOutcome, WorkResult
 
 TEST_COMMAND = "python -m pytest -x -q"
-SKIP = re.compile(r"(^|/)(tests?|docs|migrations|\.venv|venv|build|dist)/|(^|/)(test_[^/]*|[^/]*_test|conftest|setup)\.py$")
+SKIP = re.compile(r"(^|/)(\.claude|\.agents|tests?|docs|migrations|\.venv|venv|build|dist)/|(^|/)(test_[^/]*|[^/]*_test|conftest|setup)\.py$")
 REPORT = Path("reports/mutation/mutation.json")
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 
@@ -53,7 +53,12 @@ def changed_lines(base):
                 changed.setdefault(name, set()).update(range(start, start + count))
     for untracked in listed("--others", "--exclude-standard"):
         changed[untracked] = set(range(1, len(Path(untracked).read_bytes().splitlines()) + 1))
-    return {name: lines for name, lines in changed.items() if name.endswith(".py") and not SKIP.search(name) and lines}
+    own = Path(__file__).resolve()
+    return {
+        name: lines
+        for name, lines in changed.items()
+        if name.endswith(".py") and lines and not SKIP.search(name) and Path(name).resolve() != own
+    }
 
 
 def copy_project(target):

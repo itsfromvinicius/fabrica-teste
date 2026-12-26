@@ -5,7 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SOURCE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx)$/;
-const SKIP = /(^|\/)(node_modules|dist|build|coverage|tests?|__tests__|e2e)\/|\.(test|spec)\.|\.d\.[mc]?ts$|\.config\./;
+const SKIP = /(^|\/)(node_modules|\.claude|\.agents|dist|build|coverage|tests?|__tests__|e2e)\/|\.(test|spec)\.|\.d\.[mc]?ts$|\.config\./;
 const GLOB = /[*?{}[\]()!]/;
 const REPORT = "reports/mutation/mutation.json";
 const HUNK = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/;
