@@ -73,15 +73,13 @@ def executar(tentar, fixa=None):
         marcada = casa in CONTAS and volta(casa) > time.time()
         valor, erro = tentar(casa)
         ate = prazo(erro)
+        if marcada:
+            anotar_teste(casa)
         if ate is None:
-            if marcada:
-                anotar_teste(casa)
-                if erro and casa != casas[-1]:
-                    continue
+            if marcada and erro and casa != casas[-1]:
+                continue
             return valor
         registrar(casa, ate)
-        if marcada and not ate:
-            anotar_teste(casa)
         prazos.append(ate)
     hora = datetime.fromtimestamp(min(prazos)).astimezone().strftime("%d/%m %H:%M:%S %Z") if all(prazos) else "não informada"
     onde = "nas duas contas" if len(casas) == 2 else "na conta fixada"
