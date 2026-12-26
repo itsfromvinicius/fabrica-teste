@@ -5,7 +5,7 @@ import types
 import unittest
 from unittest import mock
 
-from scripts.freios import formatacao, principal
+from scripts.freios import formatacao, principal, sem_pulo
 from scripts.freios.contexto import RAIZ_PADRAO
 from scripts.freios.git import montar_contexto
 from scripts.freios.test_ganchos import SH, clone_novo
@@ -154,6 +154,14 @@ class NoCommit(unittest.TestCase):
         self.assertIn("NÃO formatei b.ts", saida)
         self.assertEqual(clone.gravado("b.ts"), TS_TORTO)
 
+    def test_modelo_html_dentro_do_ts_nao_e_reescrito(self):
+        clone = Clone(self)
+        modelo = "export const a = html`<p>x    y</p>`;\nexport const b = css`a{color:red}`;\n"
+        clone.repo.adicionar("m.ts", modelo)
+        codigo, saida = clone.commit()
+        self.assertEqual(codigo, 0, saida)
+        self.assertEqual(clone.gravado("m.ts"), modelo)
+
     def test_no_merge_com_conflito_nao_reformata_o_que_veio_dos_outros(self):
         clone = Clone(self)
         clone.base("a.py", "x = 0\n")
@@ -205,6 +213,33 @@ class NoCI(unittest.TestCase):
         codigo, saida = self.rodar()
         self.assertEqual(codigo, 0, saida)
         self.assertIn("grande.py", saida)
+
+    def base_sem_formatador(self):
+        self.clone.repo.git("checkout", "-q", "main")
+        self.clone.repo.git("rm", "-q", "--cached", "scripts/freios/formatacao.py")
+        self.clone.repo.git("-c", "core.hooksPath=/dev/null", "commit", "-qm", "base sem formatador")
+        self.clone.repo.git("checkout", "-q", "-B", "pr")
+
+    def test_pr_que_saiu_antes_do_formatador_so_e_avisada(self):
+        self.base_sem_formatador()
+        self.clone.base("novo.py", TORTO)
+        codigo, saida = self.rodar()
+        self.assertEqual(codigo, 0, saida)
+        self.assertIn("antes do formatador", saida)
+        self.assertNotIn("fora do formato", saida)
+        self.assertEqual(sem_pulo.pulos(saida), [])
+
+    def test_pr_antiga_que_trouxe_a_main_volta_a_ser_cobrada(self):
+        self.base_sem_formatador()
+        self.clone.base("novo.py", TORTO)
+        self.clone.repo.git("checkout", "-q", "main")
+        self.clone.repo.git("add", "scripts/freios/formatacao.py")
+        self.clone.repo.git("-c", "core.hooksPath=/dev/null", "commit", "-qm", "chega o formatador")
+        self.clone.repo.git("checkout", "-q", "pr")
+        self.clone.repo.git("-c", "core.hooksPath=/dev/null", "merge", "--no-edit", "-q", "main")
+        codigo, saida = self.rodar()
+        self.assertEqual(codigo, 1, saida)
+        self.assertIn("fora do formato: novo.py", saida)
 
     def test_sem_a_ferramenta_reprova_no_ci(self):
         (self.clone.repo.raiz / "scripts/freios/node_modules").unlink()

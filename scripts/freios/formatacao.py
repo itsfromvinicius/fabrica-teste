@@ -13,6 +13,7 @@ from scripts.freios.tamanho import contar_linhas
 
 ID = "formatacao"
 TITULO = "Os arquivos Python e JS/TS que a mudança toca estão formatados"
+MARCA = "scripts/freios/formatacao.py"
 CONSERTO = "Rode o comando acima na raiz do repositório e commite o resultado."
 MODOS_DE_ARQUIVO = ("100644", "100755")
 EM_ANDAMENTO = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
@@ -215,6 +216,9 @@ def _caminhos_da_pr(ctx):
     ponto = ponto_de_comparacao(ctx.raiz, ctx.base)
     if ponto is None:
         ctx.avisos.append(f"formatacao: sem a base {ctx.base}, não sei quais arquivos são da mudança")
+        return set()
+    if not git(ctx.raiz, "ls-tree", "--name-only", ponto, "--", MARCA):
+        ctx.avisos.append("formatacao: esta mudança saiu da base antes do formatador; nada é cobrado até trazer a base")
         return set()
     saida = git(ctx.raiz, "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z", ponto)
     return set(filter(None, saida.decode("utf-8", errors="replace").split("\0")))
