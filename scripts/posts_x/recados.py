@@ -15,7 +15,7 @@ from scripts.posts_x import fila, revisar
 PASTA = Path.home() / "video-dados/posts-recados"
 CREW = Path.home() / "home-repo/scripts/crew.py"
 COTAS = Path.home() / ".local/share/crew/agy-cotas"
-MARCA_VALE = 20 * 60
+RECUSA_VALE = 20 * 60
 DO_ESCRITOR = ("recusar", "recuperar", "editar", "salvar", "novos")
 DEMORA = timedelta(minutes=15)
 TENTATIVAS = 3
@@ -128,15 +128,12 @@ def _hora(texto):
     return datetime.fromisoformat(texto)
 
 
-def volta_da_cota(agora):
-    marcas = [COTAS / f"agy-{conta}.reset" for conta in (1, 2)]
+def ler_marca(marca):
     try:
-        voltas = [float(marca.read_text(encoding="utf-8")) for marca in marcas]
-        recente = all(agora - marca.stat().st_mtime < MARCA_VALE for marca in marcas)
+        numero, gravada = float(marca.read_text(encoding="utf-8")), marca.stat().st_mtime
     except (OSError, ValueError):
-        return 0
-    volta = min(voltas) if all(map(math.isfinite, voltas)) else 0
-    return volta if recente or volta <= agora else 0
+        return 0, 0
+    return (numero, gravada) if math.isfinite(numero) else (0, 0)
 
 
 class Relogio:
@@ -158,7 +155,14 @@ class Relogio:
         self._avisar(self.papeis["chefe"], chave, mensagem)
 
     def a_frente(self, chave, mensagem):
-        self._avisar(self.papeis.get("frente", self.papeis["chefe"]), chave, mensagem)
+        nome, falhas = self.papeis.get("frente", self.papeis["chefe"]), self.estado["falhas"]
+        self._avisar(nome, chave, mensagem)
+        if chave not in self.estado["avisados"]:
+            falhas[chave] = falhas.get(chave, 0) + 1
+            if falhas[chave] >= TENTATIVAS:
+                self.ao_chief(chave, f"{nome} não recebe. {mensagem}")
+        if chave in self.estado["avisados"]:
+            falhas.pop(chave, None)
 
     def _avisar(self, nome, chave, mensagem):
         if chave not in self.estado["avisados"] and self.mandar(nome, f"relógio dos posts: {mensagem}"):
@@ -201,9 +205,20 @@ class Relogio:
         if falhas >= TENTATIVAS:
             self.ao_chief(f"fechado|{nome}", f"{nome} não recebe ({'o recado falhou' if vive else 'está fechado'}). {len(novos)} toque(s) do dono guardado(s); entrego quando ele voltar.")
 
+    def _volta_da_cota(self, agora):
+        vistas, novas = self.estado.get("cotas", {}), {}
+        for conta in ("1", "2"):
+            numero, gravada = ler_marca(COTAS / f"agy-{conta}.reset")
+            antes, recusa = vistas.get(conta, (numero, 0))
+            novas[conta] = [numero, recusa if numero == antes else gravada]
+        self.estado["cotas"] = novas
+        volta = min(numero for numero, _ in novas.values())
+        recusadas = all(agora - recusa < RECUSA_VALE for _, recusa in novas.values())
+        return volta if recusadas or volta <= agora else 0
+
     def _demoradas(self, dados, todos):
         agora = self.agora.timestamp()
-        volta = volta_da_cota(agora)
+        volta = self._volta_da_cota(agora)
         mudando = [p["id"] for p in dados["posts"] if p["estado"] == "mudando"]
         for post in mudando:
             notas = [r for r in todos if r["post"] == post and r["chave"].startswith("nota|") and r["chave"] in self.estado["entregues"]]

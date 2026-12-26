@@ -28,6 +28,7 @@ class Recados(unittest.TestCase):
         self.addCleanup(troca.stop)
         post = {"id": "a", "titulo": "A", "estado": "para revisar", "comentarios": []}
         revisar.gravar(self.pasta, {"posts": [post | {"versoes": [{"n": 1, "texto": "one", "imagem": ""}]}]})
+        self.surdos = set()
         self.agora, self.ditos, self.vivos, self.aceita = INICIO, [], {"quem-escreve", "quem-posta"}, True
         self.minuto(0)
 
@@ -38,9 +39,10 @@ class Recados(unittest.TestCase):
             os.utime(marca, (gravada, gravada))
 
     def mandar(self, nome, mensagem):
-        if self.aceita:
+        aceita = self.aceita and nome not in self.surdos
+        if aceita:
             self.ditos.append((nome, mensagem))
-        return self.aceita
+        return aceita
 
     def minuto(self, quantos=1):
         self.agora += timedelta(minutes=quantos)
@@ -159,6 +161,42 @@ class Recados(unittest.TestCase):
         for n, (voltas, idades) in enumerate(casos):
             with self.subTest(voltas=voltas, idades=idades):
                 self.assertEqual(self.atrasar(f"u{n}", *voltas, idades=idades), 1)
+
+    def test_resposta_boa_renova_a_data_da_marca_e_nao_cala(self):
+        self.cota(500, 500)
+        self.minuto()
+        self.anotar("mais curto", "u1")
+        for _ in range(3):
+            self.minuto(9)
+            for marca in self.marcas:
+                os.utime(marca, (self.agora.timestamp(),) * 2)
+        self.minuto()
+        self.assertEqual(len(self.para("quem-cuida")), 1)
+
+    def test_marca_que_ja_existia_ao_ligar_nao_cala(self):
+        self.cota(500, 500)
+        estado = json.loads((self.estado / "recibos.json").read_text())
+        estado.pop("cotas", None)
+        (self.estado / "recibos.json").write_text(json.dumps(estado))
+        self.anotar("mais curto", "u1")
+        self.minuto()
+        self.minuto(15)
+        self.assertEqual(len(self.para("quem-cuida")), 1)
+
+    def test_frente_que_nao_recebe_passa_ao_chief_na_terceira_falha(self):
+        self.surdos = {"quem-cuida"}
+        self.anotar("mais curto", "u1")
+        self.minuto()
+        self.minuto(15)
+        self.minuto()
+        self.assertEqual(self.para("chief"), [])
+        for _ in range(3):
+            self.minuto()
+        [recado] = self.para("chief")
+        self.assertIn("quem-cuida não recebe", recado)
+        self.surdos = set()
+        self.minuto()
+        self.assertEqual((self.para("quem-cuida"), len(self.para("chief"))), ([], 1))
 
     def test_marca_ausente_nao_cala(self):
         self.cota(500, 500)
