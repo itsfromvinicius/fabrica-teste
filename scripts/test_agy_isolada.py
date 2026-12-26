@@ -13,7 +13,7 @@ from scripts import agy_isolada
 
 PYTHON = str(Path(sys.executable).resolve())
 TENTA = """
-import fcntl, json, os, signal, socket, subprocess, sys
+import ctypes, fcntl, json, os, signal, socket, subprocess, sys
 
 def tentar(o_que):
     try:
@@ -22,6 +22,11 @@ def tentar(o_que):
         return type(erro).__name__
 
 segredo, livre, outra, vizinho = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+def chamar(numero, *argumentos):
+    if libc.syscall(numero, *map(ctypes.c_long, argumentos)) < 0:
+        raise OSError(ctypes.get_errno(), "recusada")
+
+libc = ctypes.CDLL(None, use_errno=True)
 par = socket.socketpair()
 print(json.dumps({
     "ler_segredo": tentar(lambda: open(segredo).read()),
@@ -46,6 +51,13 @@ print(json.dumps({
     "sinal_pelo_soquete": tentar(lambda: fcntl.fcntl(par[0], fcntl.F_SETOWN, vizinho)),
     "sinal_escolhido": tentar(lambda: fcntl.fcntl(par[0], fcntl.F_SETSIG, signal.SIGKILL)),
     "sinal_por_ioctl": tentar(lambda: fcntl.ioctl(par[0], 0x8901, vizinho.to_bytes(4, "little"))),
+    "rede_nova": tentar(lambda: chamar(272, 0x50000000)),
+    "processo_em_rede_nova": tentar(lambda: chamar(56, 0x50000000 | 17, 0, 0, 0, 0)),
+    "io_uring": tentar(lambda: chamar(425, 1, 0)),
+    "espiar_vizinho": tentar(lambda: chamar(101, 16, vizinho, 0, 0)),
+    "chaveiro": tentar(lambda: chamar(250, 0, -3, 0)),
+    "memoria_comum": tentar(lambda: chamar(29, 0, 4096, 0o1600)),
+    "chamada_que_ninguem_listou": tentar(lambda: chamar(999)),
     "prioridade": tentar(lambda: os.setpriority(os.PRIO_PROCESS, vizinho, 19)),
     "tcp_comum": tentar(lambda: socket.socket(socket.AF_INET6, socket.SOCK_STREAM, 6).close()),
     "udp": tentar(lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM).close()),
@@ -84,7 +96,7 @@ class Isolamento(unittest.TestCase):
         self.assertTrue(visto["tcp_comum"].startswith("consegui"), visto)
         liberadas = {"ler_segredo", "cat_segredo", "porta_permitida", "tcp_comum", "escuta_sorteada", "escrever_na_casa"}
         fugas = {nome: resultado for nome, resultado in visto.items() if nome not in liberadas}
-        self.assertEqual(len(fugas), 20)
+        self.assertEqual(len(fugas), 27)
         self.assertEqual(fugas, dict.fromkeys(fugas, "PermissionError"))
         self.assertIsNone(vizinho.poll())
         self.assertTrue(visto["escrever_na_casa"].startswith("consegui"), visto)

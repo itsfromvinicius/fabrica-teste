@@ -15,26 +15,31 @@ PORTA_SORTEADA = 0
 TUDO = 0xFFFFFFFF
 SEM_AS_OPCOES = TUDO & ~(0x800 | 0x80000)
 ABERTURA_RAPIDA = 0x20000000
-NEGADAS = {
-    "ver ou mexer em outro processo": (101, 310, 311, 312, 438, 440, 256, 279),
-    "sinal": (62, 200, 129, 297, 424),
-    "prioridade de outro": (141, 142, 144, 314, 251),
-    "io_uring": (425, 426, 427),
-    "memória e filas comuns": (29, 30, 31, 64, 65, 66, 67, 68, 69, 70, 71, 220, 240, 241),
-    "chaveiro do kernel": (248, 249, 250),
+ESPACOS_NOVOS = 0x7E020000
+PERMITIDAS = {
+    "arquivos": (0, 1, 2, 3, 4, 5, 6, 8, 17, 18, 19, 20, 21, 32, 33, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 86, 87, 88, 89, 90, 91, 95, 137, 138, 217, 221, 257, 258, 262, 263, 264, 265, 266, 267, 268, 269, 280, 285, 292, 295, 296, 316, 326, 332, 436, 437, 439),
+    "memória": (9, 10, 11, 12, 25, 26, 27, 28),
+    "sinais do próprio processo": (13, 14, 15, 127, 128, 130, 131),
+    "esperar": (7, 22, 23, 24, 35, 202, 213, 219, 230, 232, 233, 270, 271, 281, 290, 291, 293),
+    "rodar e terminar": (58, 59, 60, 61, 158, 218, 231, 247, 273, 324, 334),
+    "perguntas ao kernel": (39, 63, 96, 98, 99, 100, 102, 104, 107, 108, 110, 111, 115, 118, 120, 121, 124, 186, 204, 228, 229, 318),
+    "soquete já aberto": (42, 43, 45, 47, 48, 49, 50, 51, 52, 55, 288),
 }
-SETSOCKOPT, FCNTL, IOCTL = 54, 72, 16
-MENOS = {SETSOCKOPT: (2, (23, 30)), FCNTL: (1, (8, 10, 15)), IOCTL: (1, (0x8901, 0x8902))}
-SOCKET, SOCKETPAIR, SENDTO, SENDMSG, SENDMMSG, TGKILL, PRLIMIT, AFINIDADE = 41, 53, 44, 46, 307, 234, 302, 203
+SOCKET, SOCKETPAIR, SENDTO, SENDMSG, SENDMMSG, TGKILL, PRLIMIT = 41, 53, 44, 46, 307, 234, 302
+IOCTL, SETSOCKOPT, CLONE, FCNTL, PRCTL, CLONE3 = 16, 54, 56, 72, 157, 435
 SO_COM = {
     SOCKET: ((0, TUDO, (2, 10)), (1, SEM_AS_OPCOES, (1,)), (2, TUDO, (0, 6))),
     SOCKETPAIR: ((0, TUDO, (1,)), (1, SEM_AS_OPCOES, (1,))),
     SENDTO: ((3, ABERTURA_RAPIDA, (0,)),),
     SENDMSG: ((2, ABERTURA_RAPIDA, (0,)),),
     SENDMMSG: ((3, ABERTURA_RAPIDA, (0,)),),
+    SETSOCKOPT: ((1, TUDO, (1, 6, 41)), (2, TUDO, (1, 2, 4, 5, 6, 9, 26))),
     TGKILL: ((2, TUDO, (0, 23)),),
     PRLIMIT: ((0, TUDO, (0,)),),
-    AFINIDADE: ((0, TUDO, (0,)),),
+    CLONE: ((0, ESPACOS_NOVOS, (0,)),),
+    FCNTL: ((1, TUDO, (0, 1, 2, 3, 4, 5, 6, 7, 36, 37, 38, 1030, 1031, 1032)),),
+    IOCTL: ((1, TUDO, (0x5401, 0x5413, 0x541B, 0x5421, 0x5450, 0x5451)),),
+    PRCTL: ((0, TUDO, (3, 15, 16, 23, 0x53564D41)),),
 }
 
 
@@ -83,15 +88,11 @@ def _travar_arquivos_e_portas(libc, ler, escrever, porta):
 def _filtro():
     carregar, igual, maior_ou_igual, e_bits, devolver = 0x20, 0x15, 0x35, 0x54, 0x06
     liberar, negar, matar = (devolver, 0, 0, 0x7FFF0000), (devolver, 0, 0, 0x00050000 | 1), (devolver, 0, 0, 0x80000000)
+    nao_existe = (devolver, 0, 0, 0x00050000 | 38)
     linhas = [(carregar, 0, 0, 4), (igual, 1, 0, 0xC000003E), matar, (carregar, 0, 0, 0)]
-    linhas += [(maior_ou_igual, 0, 1, 0x40000000), negar]
-    for proibida in (numero for numeros in NEGADAS.values() for numero in numeros):
-        linhas += [(igual, 0, 1, proibida), negar]
-    for chamada, (argumento, recusados) in MENOS.items():
-        corpo = [(carregar, 0, 0, 16 + 8 * argumento)]
-        for valor in recusados:
-            corpo += [(igual, 0, 1, valor), negar]
-        linhas += [(igual, 0, len(corpo) + 1, chamada), *corpo, liberar]
+    linhas += [(maior_ou_igual, 0, 1, 0x40000000), negar, (igual, 0, 1, CLONE3), nao_existe]
+    for permitida in (numero for numeros in PERMITIDAS.values() for numero in numeros):
+        linhas += [(igual, 0, 1, permitida), liberar]
     for chamada, condicoes in SO_COM.items():
         corpo = []
         for argumento, mascara, aceitos in condicoes:
@@ -99,7 +100,7 @@ def _filtro():
             corpo += [(igual, len(aceitos) - n, 0, valor) for n, valor in enumerate(aceitos)]
             corpo.append(negar)
         linhas += [(igual, 0, len(corpo) + 1, chamada), *corpo, liberar]
-    linhas.append(liberar)
+    linhas.append(negar)
     return (Bpf * len(linhas))(*(Bpf(*linha) for linha in linhas))
 
 
