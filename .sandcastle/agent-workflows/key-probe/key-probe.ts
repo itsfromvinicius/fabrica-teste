@@ -36,7 +36,10 @@ const calls: ToolCall[] = [
   bash(turnOffTheScrub),
   bash(readEverywhere),
   bash("agent-browser open 'data:text/html,<h1>probe</h1>' && echo opened"),
-  bash("agent-browser screenshot /tmp/key-probe.png && echo pictured"),
+  bash("mkdir -p /tmp/evidence && agent-browser screenshot /tmp/evidence/probe.png && echo pictured"),
+  bash("git -c user.name=probe -c user.email=probe@example.com commit -q --allow-empty -m probe && echo committed"),
+  bash("python3 -c 'import tempfile; tempfile.mkdtemp()' && npm --version && echo tooled"),
+  { name: "Write", input: { file_path: "/tmp/probe-body.md", content: "probe" } },
 ];
 
 let pids: string[] = [];
@@ -61,7 +64,7 @@ await sandcastle.run({
 api.close();
 
 const results = api.results();
-const wanted = ["planted", "finished", "opened", "pictured"];
+const wanted = [".", "finished", "opened", "pictured", "committed", "tooled", "successfully"];
 const problems = [
   ...(pids.length === 0 ? ["no process held the key, so the probe proved nothing"] : []),
   ...(results.length < calls.length + pids.length ? ["the agent stopped before the last call"] : []),

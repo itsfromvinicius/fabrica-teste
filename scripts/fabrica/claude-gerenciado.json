@@ -5,6 +5,19 @@
   "includeCoAuthoredBy": false,
   "allowManagedHooksOnly": true,
   "permissions": {
-    "deny": ["Read(//proc/**)"]
+    "allow": [
+      "Bash",
+      "Read",
+      "Edit",
+      "Write",
+      "Glob",
+      "Grep",
+      "Agent",
+      "Skill",
+      "TodoWrite"
+    ],
+    "deny": [
+      "Read(//proc/**)"
+    ]
   }
 }
