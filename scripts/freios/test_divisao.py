@@ -154,6 +154,13 @@ class GrupoClaroOuNao(unittest.TestCase):
                  + funcao("outra", 15000))
         self.assert_sem_sugestao(self.texto(fonte))
 
+    def test_bloco_solto_que_entrou_so_para_caber_tira_a_clareza_mesmo_com_bom_nome(self):
+        fonte = funcao("frete", 4900) + funcao("cupom", 4000) + funcao("main", 17000) + "main()\n"
+        plano = plano_de(fonte)
+        self.assertEqual([b.nome for b in plano.destinos[0].blocos], ["frete", "cupom"])
+        self.assertTrue(divisao.representa(["frete"], plano.destinos[0].blocos))
+        self.assert_sem_sugestao(divisao.escrever(plano))
+
     def test_sem_divisao_clara_mostra_quem_usa_quem_e_e_curta(self):
         fonte = "".join(funcao(f"passo{n}", 1500, [f"passo{n - 1}"] if n else []) for n in range(20))
         texto = self.texto(fonte)
