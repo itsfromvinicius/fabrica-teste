@@ -3,7 +3,7 @@ import shlex
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from scripts.freios.contexto import Achado
@@ -176,15 +176,26 @@ def _gravar_no_disco(raiz, exame):
     return False
 
 
-def _por_no_stage(raiz, pasta_do_git, exame):
-    sha = git(raiz, "hash-object", "-w", "--no-filters", "--stdin", entrada=exame.depois).decode().strip()
-    git(raiz, "update-index", "--cacheinfo", f"{exame.entrada.modo},{sha},{exame.entrada.caminho}")
+def _gravar_objeto(raiz, exame):
+    return git(raiz, "hash-object", "-w", "--no-filters", "--stdin", entrada=exame.depois).decode().strip()
+
+
+def _por_no_stage(ctx, pasta_do_git, exames):
+    with ThreadPoolExecutor() as fila:
+        gravados = list(zip(exames, fila.map(lambda exame: _gravar_objeto(ctx.raiz, exame), exames)))
+    registros = "".join(f"{e.entrada.modo} {sha}\t{e.entrada.caminho}\0" for e, sha in gravados)
+    git(ctx.raiz, "update-index", "-z", "--index-info", entrada=registros.encode("utf-8"))
     parcial = _indice_do_commit_parcial(pasta_do_git)
-    if parcial:
-        _atualizar_o_indice_que_fica(raiz, parcial, exame, sha)
-    if _gravar_no_disco(raiz, exame):
-        return f"formatei {exame.entrada.caminho}"
-    return f"formatei {exame.entrada.caminho} só no stage; o disco ficou como estava (tem mudança fora do stage)"
+    linhas = []
+    for exame, sha in gravados:
+        if parcial:
+            _atualizar_o_indice_que_fica(ctx.raiz, parcial, exame, sha)
+        ctx.trocar(replace(exame.entrada, sha=sha), exame.depois)
+        linha = f"formatei {exame.entrada.caminho}"
+        if not _gravar_no_disco(ctx.raiz, exame):
+            linha += " só no stage; o disco ficou como estava (tem mudança fora do stage)"
+        linhas.append(linha)
+    return linhas
 
 
 def formatar(ctx):
@@ -195,7 +206,8 @@ def formatar(ctx):
     if any((pasta_do_git / nome).exists() for nome in EM_ANDAMENTO):
         return ["não formatei: há merge, rebase, cherry-pick ou revert em andamento; o CI confere os arquivos da PR"]
     exames = _examinar_todos(ctx, candidatos)
-    feitos = [_por_no_stage(ctx.raiz, pasta_do_git, exame) for exame in _a_reescrever(exames)]
+    reescrever = _a_reescrever(exames)
+    feitos = _por_no_stage(ctx, pasta_do_git, reescrever) if reescrever else []
     return feitos + _nao_formatados(exames)
 
 

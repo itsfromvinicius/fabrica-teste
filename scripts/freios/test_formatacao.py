@@ -7,6 +7,7 @@ from unittest import mock
 
 from scripts.freios import formatacao, principal
 from scripts.freios.contexto import RAIZ_PADRAO
+from scripts.freios.git import montar_contexto
 from scripts.freios.test_ganchos import SH, clone_novo
 
 MODULOS = RAIZ_PADRAO / "scripts/freios/node_modules"
@@ -63,6 +64,17 @@ class NoCommit(unittest.TestCase):
         self.assertEqual((clone.gravado("a.py"), clone.disco("a.py")), (CERTO, CERTO))
         self.assertEqual((clone.gravado("b.ts"), clone.disco("b.ts")), (TS_CERTO, TS_CERTO))
         self.assertEqual(clone.estado(), "")
+
+    def test_as_conferencias_leem_o_que_foi_formatado(self):
+        clone = Clone(self)
+        clone.repo.adicionar("a.py", TORTO)
+        clone.repo.adicionar("b.py", TORTO)
+        ctx = montar_contexto(clone.repo.raiz, "commit", "main")
+        formatacao.formatar(ctx)
+        for entradas in (ctx.alvos, ctx.universo, ctx.arquivos.values()):
+            lidos = {e.caminho: (ctx.ler(e), e.sha) for e in entradas if e.caminho in ("a.py", "b.py")}
+            no_indice = clone.repo.git("rev-parse", ":a.py").strip()
+            self.assertEqual(lidos, {nome: (CERTO.encode(), no_indice) for nome in ("a.py", "b.py")})
 
     def test_parte_fora_do_stage_fica_intacta_no_disco(self):
         clone = Clone(self)

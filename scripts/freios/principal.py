@@ -170,11 +170,8 @@ def montar_e_formatar(args):
     de_fora = configuracao_de_fora(args.repo, args.base, args.modo) if args.repo else None
     ctx = montar_contexto(raiz, args.modo, args.base, de_fora)
     if args.modo == "commit" and not args.so and not args.repo:
-        feitos = formatacao.formatar(ctx)
-        for linha in feitos:
+        for linha in formatacao.formatar(ctx):
             print(linha)
-        if feitos:
-            ctx = montar_contexto(raiz, args.modo, args.base)
     return raiz, ctx
 
 
