@@ -1,5 +1,7 @@
+import io
 import os
 import subprocess
+import tarfile
 import types
 import unittest
 from unittest import mock
@@ -50,7 +52,7 @@ class Passar(unittest.TestCase):
         self.assertEqual(destino, ".github/workflows-desligados/robo.yml")
         self.assertNotIn(b"#", entrega[destino][1])
         self.assertIn(b"    runs-on: ubuntu-24.04\n    steps: []\n", entrega[destino][1])
-        self.assertIn("entra desligado", self.passar.corpo(destino, entrega))
+        self.assertIn("entra desligado", self.passar.corpo(destino, entrega, []))
 
     def test_documento_troca_so_o_fim_de_linha(self):
         self.por("guia.md", "# Guia\r\n\r\ntexto # nao e comentario\r\n")
@@ -64,6 +66,7 @@ class Passar(unittest.TestCase):
             self.recusa("recusado", "guia.md", destino)
         self.recusa("recusado", "robo.yml", ".github/workflows/robo.yml")
         self.recusa("não combina", "guia.md", ".agents/skills/guia")
+        self.recusa("regra de agente", "guia.md", "docs/video/AGENTS.md")
 
     def test_recusa_atalho_binario_python_comentado_e_tipo_desconhecido(self):
         self.por("nova/SKILL.md", SKILL)
@@ -90,42 +93,103 @@ class Passar(unittest.TestCase):
         self.assertIn("O dono decide", erro.exception.error)
         self.assertEqual(destino, "docs/guia.md")
 
-    def test_o_corpo_diz_que_a_origem_nao_esta_provada(self):
+    def test_a_frase_e_a_origem_vao_para_o_corpo_sem_a_pasta_pessoal(self):
         self.por("guia.md", "# Guia\n")
         destino, entrega = self.preparar("guia.md")
-        corpo = self.passar.corpo(destino, entrega)
-        self.assertIn("ela não está provada", corpo)
+        origem = "mac:/Users/" + "alguem/Downloads/guia.md"
+        rastro = self.passar.rastro(types.SimpleNamespace(do_dono="coloca esse <guia>", origem=origem), "2026-12-26T20:30:00+01:00")
+        corpo = self.passar.corpo(destino, entrega, rastro)
+        self.assertIn("\nFrase: «coloca esse &lt;guia&gt;»\n", corpo)
+        self.assertIn("\nOrigem: mac:~/Downloads/guia.md\n", corpo)
         self.assertIn(self.passar.soma(b"# Guia\n"), corpo)
+        self.assertNotIn("Entrega do dono", self.passar.corpo(destino, entrega, []))
 
-    def test_abre_a_pr_de_um_comando_so_e_nao_repete(self):
-        origem = self.por("guia.md", "# Guia\n")
-        git = {"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.com", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@example.com"}
+    def pedido(self, **mudancas):
+        return types.SimpleNamespace(**{"origem": "mac:~/guia.md", "destino": None, "dry_run": False, "do_dono": "pode por", **mudancas})
+
+    def test_worker_nao_passa_e_frase_sem_maquina_dele_nao_vale(self):
+        for pedido, ambiente, trecho in ((self.pedido(), {"CREW_AGENT_NAME": "w"}, "é o chief"), (self.pedido(origem="/tmp/x.md"), {}, "máquina dele"),
+                                         (self.pedido(do_dono=" "), {}, "faltou a frase")):
+            with self.subTest(trecho), mock.patch.dict(os.environ, ambiente), self.assertRaises(crew.Fail) as erro:
+                self.passar.passar(pedido)
+            self.assertIn(trecho, erro.exception.error)
+
+    def clone(self):
         clone, remoto = os.path.join(self.base, "clone"), os.path.join(self.base, "remoto.git")
         os.makedirs(os.path.join(clone, "scripts"))
-        with mock.patch.dict(os.environ, git):
-            for comando in (["init", "-q", "--bare", "-b", "main", remoto], ["init", "-q", "-b", "main", clone],
-                            ["-C", clone, "commit", "-q", "--allow-empty", "-m", "x"],
-                            ["-C", clone, "remote", "add", "origin", remoto], ["-C", clone, "push", "-q", "origin", "main"]):
-                subprocess.run(["git", *comando], check=True, capture_output=True)
-            verdadeiro, pedidos = self.passar.rodar, []
+        for comando in (["init", "-q", "--bare", "-b", "main", remoto], ["init", "-q", "-b", "main", clone], ["-C", clone, "commit", "-q", "--allow-empty", "-m", "x"],
+                        ["-C", clone, "remote", "add", "origin", remoto], ["-C", clone, "push", "-q", "origin", "main"]):
+            subprocess.run(["git", *comando], check=True, capture_output=True)
+        return clone
 
-            def rodar(argv, cwd, entrada=None):
-                if argv[0] == "gh":
-                    pedidos.append((argv, entrada))
-                    return "https://github.com/dono/repo/pull/1"
-                return verdadeiro(argv, cwd, entrada)
+    def abrir(self, pedidos, *entregas):
+        identidade = {"GIT_%s_%s" % (quem, o): v for quem in ("AUTHOR", "COMMITTER") for o, v in (("NAME", "a"), ("EMAIL", "a@example.com"))}
+        verdadeiro, fila = self.passar.rodar, []
 
-            pedido = types.SimpleNamespace(origem=origem, destino=None, dry_run=False)
+        def rodar(argv, cwd, entrada=None):
+            if argv[0] == "gh":
+                pedidos.append(entrada)
+                return "https://github.com/dono/repo/pull/1"
+            return verdadeiro(argv, cwd, entrada)
+
+        with mock.patch.dict(os.environ, identidade):
+            clone = self.clone()
             with mock.patch.object(self.passar, "rodar", rodar), \
                     mock.patch.object(self.passar, "__file__", os.path.join(clone, "scripts", "crew_passar.py")), \
-                    mock.patch.object(self.passar, "limpar", lambda _caminho, conteudo, _raiz: conteudo):
-                feito = self.passar.passar(pedido)
-                with self.assertRaises(crew.Fail) as erro:
-                    self.passar.passar(pedido)
-        self.assertEqual((feito["pr"], len(pedidos)), ("https://github.com/dono/repo/pull/1", 1))
-        self.assertIn("já foi passada", erro.exception.error)
+                    mock.patch.object(self.passar, "limpar", lambda _caminho, conteudo, _raiz: conteudo), \
+                    mock.patch.object(crew.module("crew_mesclar"), "comando", fila.append), \
+                    mock.patch.object(crew.module("crew_origem"), "pacote", lambda _maquina, _comando: pacote({"guia.md": b"# Guia\n"})):
+                return clone, fila, [self.passar.passar(pedido) for pedido in entregas]
+
+    def test_entrega_do_dono_abre_a_pr_e_entra_na_fila(self):
+        corpos = []
+        clone, fila, (feito,) = self.abrir(corpos, self.pedido())
+        self.assertEqual([(p.alvo, p.sha) for p in fila], [("1", feito["head"])])
+        self.assertIn("## Entrega do dono", corpos[0])
         arvores = subprocess.run(["git", "-C", clone, "worktree", "list"], capture_output=True, text=True, check=True).stdout
         self.assertEqual(len(arvores.splitlines()), 1)
+
+    def test_sem_a_frase_a_pr_segue_com_revisor(self):
+        corpos = []
+        _, fila, (feito,) = self.abrir(corpos, self.pedido(do_dono=None))
+        self.assertEqual(fila, [])
+        self.assertIn("revisor", feito["next"])
+        self.assertNotIn("## Entrega do dono", corpos[0])
+
+    def test_a_mesma_entrega_nao_abre_duas_prs(self):
+        with self.assertRaises(crew.Fail) as erro:
+            self.abrir([], self.pedido(), self.pedido())
+        self.assertIn("já foi passada", erro.exception.error)
+
+
+def pacote(arquivos):
+    memoria = io.BytesIO()
+    with tarfile.open(fileobj=memoria, mode="w") as tar:
+        for nome, conteudo in arquivos.items():
+            membro = tarfile.TarInfo("./" + nome)
+            membro.size = len(conteudo)
+            tar.addfile(membro, io.BytesIO(conteudo))
+    return memoria.getvalue()
+
+
+class Origem(unittest.TestCase):
+    def setUp(self):
+        self.origem = crew.module("crew_origem")
+
+    def test_o_caminho_vai_fechado_entre_aspas(self):
+        mac = self.origem.comando_do_tar("mac", "~/Baixados; rm x/a'b")
+        self.assertIn("""-C "$HOME"'/Baixados; rm x' './a'"'"'b'""", mac)
+        self.assertEqual(self.origem.comando_do_tar("pc", "~/Downloads/nova"), 'tar -cf - -C "%USERPROFILE%/Downloads" "./nova"')
+        for maquina, caminho in (("pc", 'C:/a" & del x'), ("pc", "C:/%TEMP%/x"), ("mac", "Downloads/x"), ("mac", "~/a\nb"), ("mac", "~/..")):
+            with self.subTest(caminho), self.assertRaises(crew.Fail):
+                self.origem.comando_do_tar(maquina, caminho)
+
+    def test_o_pacote_tira_lixo_do_sistema_e_recusa_atalho_e_fuga(self):
+        self.assertEqual(self.origem.abrir_pacote(pacote({"nova/a.md": b"x", "nova/.DS_Store": b"y"}), "nova"), {"a.md": b"x"})
+        with self.assertRaises(crew.Fail):
+            self.origem.abrir_pacote(pacote({"nova/../../fora.md": b"x"}), "nova")
+        with self.assertRaises(crew.Fail):
+            self.origem.abrir_pacote(pacote({"nova/%d.md" % n: b"x" for n in range(61)}), "nova")
 
 
 if __name__ == "__main__":

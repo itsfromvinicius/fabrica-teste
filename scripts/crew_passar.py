@@ -1,4 +1,5 @@
 import hashlib
+import html
 import json
 import os
 import re
@@ -7,6 +8,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+import types
+from datetime import datetime
 
 Fail = None
 crew = None
@@ -17,11 +20,13 @@ LINKS = ".claude/skills/"
 DESLIGADOS = ".github/workflows-desligados/"
 DOCS = "docs/"
 NOME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+CAMINHO = re.compile(r"[\w./ -]+")
+REGRAS_DE_AGENTE = ("agents.md", "claude.md")
 EVENTO = re.compile(r"^(?:on|\"on\"|'on'):", re.M)
 JOBS = re.compile(r"^jobs:", re.M)
-TETO_DE_ARQUIVOS = 60
 AJUDA = ("bring in something the owner handed over (a skill folder, a workflow or a new document): copies it, strips what the brakes refuse, "
-         "opens the PR with its text ready. Only new files; a workflow comes in switched off")
+         "opens the PR with its text ready. Only new files; a workflow comes in switched off. With the owner's words and the path on their "
+         "machine, the PR needs no reviewer and goes to the merge queue; without them it is an ordinary PR")
 
 
 def rodar(argv, cwd, entrada=None):
@@ -38,21 +43,6 @@ def bytes_de(caminho):
         return f.read()
 
 
-def arquivos_de(origem):
-    if os.path.islink(origem) or not os.path.exists(origem):
-        raise Fail(PASSO, "a origem %s não existe ou é um atalho" % origem)
-    if os.path.isfile(origem):
-        return {"": bytes_de(origem)}
-    achados = {}
-    for pasta, pastas, nomes in os.walk(origem):
-        for nome in [*nomes, *(p for p in pastas if os.path.islink(os.path.join(pasta, p)))]:
-            caminho = os.path.join(pasta, nome)
-            achados[os.path.relpath(caminho, origem).replace(os.sep, "/")] = bytes_de(caminho)
-            if len(achados) > TETO_DE_ARQUIVOS:
-                raise Fail(PASSO, "mais de %d arquivos: confira se a pasta é mesmo a da entrega" % TETO_DE_ARQUIVOS)
-    return achados
-
-
 def texto_de(conteudo):
     try:
         return conteudo.decode("utf-8")
@@ -60,8 +50,7 @@ def texto_de(conteudo):
         return None
 
 
-def destino_de(origem, arquivos):
-    nome = os.path.basename(os.path.abspath(origem))
+def destino_de(nome, arquivos):
     if "SKILL.md" in arquivos:
         return SKILLS + nome
     texto = texto_de(arquivos.get("", b"")) or ""
@@ -125,12 +114,14 @@ def soma(conteudo):
 
 
 def preparar(origem, destino, raiz):
-    arquivos = arquivos_de(origem)
-    destino = (destino or destino_de(origem, arquivos)).rstrip("/")
+    nome, arquivos = crew.module("crew_origem").trazer(origem)
+    destino = (destino or destino_de(nome, arquivos)).rstrip("/")
     conferir_destino(destino, arquivos)
     entrega = {}
     for relativo, conteudo in sorted(arquivos.items()):
         caminho = destino + ("/" + relativo if relativo else "")
+        if not CAMINHO.fullmatch(caminho) or os.path.basename(caminho).lower() in REGRAS_DE_AGENTE:
+            raise Fail(PASSO, "%s não entra por aqui: nome com sinal estranho, ou regra de agente" % caminho)
         entrega[caminho] = (conteudo, limpar(caminho, conteudo, raiz))
     return destino, entrega
 
@@ -146,14 +137,25 @@ def so_o_que_falta(entrega, arvore):
     return novos
 
 
-def corpo(destino, novos):
-    tabela = ["| Arquivo | sha256 do original | O que mudou |", "|---|---|---|"]
+def rastro(a, agora):
+    if a.do_dono is None:
+        return []
+    frase = html.escape(" ".join(a.do_dono.split()), quote=False)
+    if len(frase) < 3:
+        raise Fail(PASSO, "faltou a frase do dono em --do-dono; sem ela, tire a opção e a PR segue com revisor")
+    return ["## Entrega do dono", "", "Frase: «%s»" % frase, "", "Origem: %s" % crew.module("crew_origem").publica(a.origem), "", "Quando: %s" % agora, ""]
+
+
+def corpo(destino, novos, do_dono):
+    tabela = ["| Arquivo | sha256 do original | sha256 do que entra | O que mudou |", "|---|---|---|---|"]
     for caminho, (original, limpo) in novos.items():
-        tabela.append("| `%s` | `%s` | %s |" % (caminho, soma(original), "nada" if original == limpo else "sem comentário e fim de linha, que os freios recusam"))
+        mudou = "nada" if original == limpo else "sem comentário e fim de linha, que os freios recusam"
+        tabela.append("| `%s` | `%s` | `%s` | %s |" % (caminho, soma(original), soma(limpo), mudou))
     desligado = ["", "O workflow entra desligado: o GitHub não lê `%s`. Ligar é o sim do dono." % DESLIGADOS] if destino.startswith(DESLIGADOS) else []
+    origem = "Os arquivos foram buscados na máquina do dono. Isto é um rastro, não uma prova." if do_dono else "Sem a frase e a origem do dono, segue com revisor."
     return "\n".join([
-        "## Summary", "", "Traz `%s`, pronto, como declarado: entregue pelo dono. Só arquivos novos." % destino, *desligado, "",
-        "## Evidence", "", *tabela, "", "Quem abriu esta PR foi `crew.py passar`. A origem é a declarada no comando; ela não está provada.", "",
+        "## Summary", "", "Traz `%s`, só com arquivos novos, por `crew.py passar`. %s" % (destino, origem), *desligado, "",
+        *(do_dono or ["## Evidence", ""]), *tabela, "",
         "## Merge Danger", "", "**Door:** two-way", "", "**Blast Radius:** só quem usar os arquivos novos. Reverter os tira.", "",
         "Atenção: %s" % ("BAIXA" if destino.startswith(DOCS) else "ALTA"), "", "Categoria: recurso", "", "Sem issue", ""])
 
@@ -173,22 +175,42 @@ def escrever(arvore, destino, novos):
     return list(novos)
 
 
-def abrir(arvore, destino, novos, ramo):
-    caminhos = escrever(arvore, destino, novos)
-    titulo = "%s: entrega do dono" % destino
+def abrir(arvore, ramo, caminhos, titulo_e_corpo):
+    titulo, texto = titulo_e_corpo
     rodar(["git", "switch", "-q", "-c", ramo], arvore)
     rodar(["git", "add", "--", *caminhos], arvore)
     rodar(["git", "commit", "-q", "-m", titulo], arvore)
     rodar(["git", "push", "-q", "origin", "HEAD:refs/heads/" + ramo], arvore)
-    url = rodar(["gh", "pr", "create", "--base", "main", "--head", ramo, "--title", titulo, "--body-file", "-"], arvore, corpo(destino, novos))
+    url = rodar(["gh", "pr", "create", "--base", "main", "--head", ramo, "--title", titulo, "--body-file", "-"], arvore, texto)
     return url.splitlines()[-1], rodar(["git", "rev-parse", "HEAD"], arvore)
 
 
+def ramo_de(destino, entrega):
+    marca = soma(json.dumps({caminho: soma(original) for caminho, (original, _) in entrega.items()}, sort_keys=True).encode())[:10]
+    return "pi/do-dono-%s-%s" % (re.sub(r"[^a-z0-9]+", "-", os.path.basename(destino).lower()).strip("-"), marca)
+
+
+def fechar(url, head, destino, do_dono):
+    feito = dict(ok=True, pr=url, head=head, destino=destino)
+    if not do_dono:
+        return dict(feito, next="sem a frase e a origem do dono: a PR segue com revisor")
+    pedido = types.SimpleNamespace(alvo=url.rsplit("/", 1)[-1], sha=head, cancelar=False)
+    try:
+        crew.module("crew_mesclar").comando(pedido)
+    except Fail as e:
+        return dict(feito, next="a PR está aberta, mas não entrou na fila de merge: %s" % e.error)
+    return dict(feito, next="na fila de merge: entra sozinha quando os checks ficarem verdes")
+
+
 def passar(a):
+    if os.environ.get("CREW_AGENT_NAME"):
+        raise Fail(PASSO, "quem passa a entrega do dono é o chief; worker segue o caminho normal")
+    if a.do_dono is not None and not crew.module("crew_origem").da_maquina_dele(a.origem):
+        raise Fail(PASSO, "com --do-dono a origem é na máquina dele: mac:<caminho> ou pc:<caminho>. Fora disso, tire a opção e a PR segue com revisor")
+    do_dono = rastro(a, datetime.now().astimezone().isoformat(timespec="seconds"))
     raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     destino, entrega = preparar(a.origem, a.destino, raiz)
-    marca = soma(json.dumps({caminho: soma(original) for caminho, (original, _) in entrega.items()}, sort_keys=True).encode())[:10]
-    ramo = "pi/do-dono-%s-%s" % (re.sub(r"[^a-z0-9]+", "-", os.path.basename(destino).lower()).strip("-"), marca)
+    ramo = ramo_de(destino, entrega)
     rodar(["git", "fetch", "-q", "origin", "main"], raiz)
     if rodar(["git", "ls-remote", "--heads", "origin", "refs/heads/" + ramo], raiz):
         raise Fail(PASSO, "esta entrega já foi passada, no ramo %s" % ramo)
@@ -199,19 +221,22 @@ def passar(a):
         novos = so_o_que_falta(entrega, arvore)
         if not novos:
             return dict(ok=True, destino=destino, next="já está na main, igual; nada a fazer")
+        texto = corpo(destino, novos, do_dono)
         if a.dry_run:
-            return dict(ok=True, destino=destino, arquivos=sorted(novos), ramo=ramo)
-        url, head = abrir(arvore, destino, novos, ramo)
+            return dict(ok=True, destino=destino, ramo=ramo, corpo=texto)
+        titulo = "%s: %s" % (destino, "entrega do dono" if do_dono else "arquivos novos")
+        url, head = abrir(arvore, ramo, escrever(arvore, destino, novos), (titulo, texto))
     finally:
         subprocess.run(["git", "worktree", "remove", "--force", arvore], cwd=raiz, capture_output=True, check=False)
         subprocess.run(["git", "branch", "-D", ramo], cwd=raiz, capture_output=True, check=False)
         shutil.rmtree(temporaria, ignore_errors=True)
-    return dict(ok=True, pr=url, head=head, destino=destino, arquivos=sorted(novos), next="a origem não está provada: a PR segue com revisor")
+    return fechar(url, head, destino, do_dono)
 
 
 def registrar(sub):
     s = sub.add_parser(PASSO, help=AJUDA)
-    s.add_argument("--do-dono", dest="origem", required=True, metavar="ORIGEM", help="the folder or file the owner handed over")
+    s.add_argument("origem", help="the folder or file: mac:<path>, pc:<path>, or a path on this machine")
     s.add_argument("destino", nargs="?", help="where it goes; without it, the kind of file decides")
+    s.add_argument("--do-dono", metavar="FRASE", help="the owner's own words handing it over; they become public in the PR")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=passar)
