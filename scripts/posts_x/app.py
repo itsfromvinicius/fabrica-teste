@@ -257,7 +257,11 @@ class Pedido(mao.Pedido):
             corpo = revisar.com_barra(self.server.pasta, corpo)
         return self._responder(200, TIPOS[arquivo.suffix], corpo)
 
-    def _imagem_do_app(self, nome):
+    def _imagem_do_app(self, caminho):
+        if caminho.startswith("/app/responder/"):
+            achada = responder.imagem(self.server.pasta, caminho.removeprefix("/app/responder/img/"))
+            return self._responder(200, *achada) if achada else self._json(404, {"erro": "não existe"})
+        nome = caminho.removeprefix("/app/img/")
         imagem = self.server.pasta / "revisar/img" / nome
         if not revisar.NOME.fullmatch(nome) or not imagem.is_file():
             return self._json(404, {"erro": "não existe"})
@@ -336,11 +340,8 @@ class Pedido(mao.Pedido):
             return None
         if caminho in ("/app/dados.json", "/app/responder.json"):
             return self._json(200, self._lido(caminho))
-        if caminho.startswith("/app/responder/img/"):
-            achada = responder.imagem(self.server.pasta, caminho.removeprefix("/app/responder/img/"))
-            return self._responder(200, *achada) if achada else self._json(404, {"erro": "não existe"})
-        if caminho.startswith("/app/img/"):
-            return self._imagem_do_app(caminho.removeprefix("/app/img/"))
+        if caminho.startswith(("/app/img/", "/app/responder/img/")):
+            return self._imagem_do_app(caminho)
         if caminho.startswith("/app/"):
             return self._estatico(caminho.removeprefix("/app/") or "index.html")
         return self._json(404, {"erro": "não existe"})
