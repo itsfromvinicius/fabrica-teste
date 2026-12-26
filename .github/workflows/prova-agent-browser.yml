@@ -1,0 +1,32 @@
+name: Prova do Agent Browser
+on:
+  push:
+    branches: [prova/agent-browser]
+permissions:
+  contents: read
+jobs:
+  provar:
+    name: Agent Browser (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install -g agent-browser@0.27.0 && agent-browser install
+      - run: |
+          (cd pagina && (python3 -m http.server 8123 --bind 127.0.0.1 || python -m http.server 8123 --bind 127.0.0.1)) > servidor.log 2>&1 &
+          for i in $(seq 20); do curl -sf http://127.0.0.1:8123/boa.html >/dev/null && break; sleep 1; done
+          bash provar.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-${{ matrix.os }}
+          path: evidencia
