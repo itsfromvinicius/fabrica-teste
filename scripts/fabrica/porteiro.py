@@ -5,7 +5,7 @@ from scripts.fabrica.agente import PERMISSOES
 DE_ISSUE = ("agent:implement", "agent:explore")
 DE_PR = "agent:review"
 LIGADA = "ligada"
-DA_FABRICA = (".github/", ".sandcastle/", "scripts/fabrica/")
+DA_FABRICA = (".github/", ".sandcastle/", "scripts/fabrica/", ".claude/", ".mcp.json")
 LISTA_CHEIA = 3000
 TETO_POR_DIA = 20
 
