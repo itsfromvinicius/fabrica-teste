@@ -7,6 +7,9 @@ class TestDuracaoMedia(unittest.TestCase):
     def test_media_exata(self):
         self.assertEqual(duracao_media([(0, 2), (2, 6)]), 3)
 
+    def test_lista_vazia_da_zero(self):
+        self.assertEqual(duracao_media([]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
