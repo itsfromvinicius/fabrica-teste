@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Setup Deep Modules
 
-A **deep module** puts a lot of behaviour behind a small **interface**: everything a caller must know to use it. Its **entry** is what callers import; the rest is **hidden**.
+A **deep module** does much and asks little of the code that calls it. Callers import its **entry**; every other file in it is **hidden**, so it can change without breaking them.
 
 This skill makes the repo's own check enforce four rules:
 
@@ -47,13 +47,13 @@ What the compiler already guarantees needs no tool. If the repo already runs a t
 
 ## 3. Install and configure
 
-Install the tool with the repo's package manager and write the rules for the modules and entries from step 1. Name each rule after the ones above, so a failure says what broke.
+Install the tool with the repo's package manager, pinned where the repo declares its other tools, so a fresh clone and CI get it too. Then write the rules for the modules and entries from step 1. Name each rule after the ones above, so a failure says what broke.
 
 **Done when** the tool runs, reports more than zero files read, and every violation it lists is a real one in the code.
 
 ## 4. Wire it into the check
 
-Add the rules to the check from step 1, so people and CI run them without a new habit. Record today's violations in the tool's list of known violations: the check is green now and fails on every new one.
+Add the rules to the check from step 1, so people and CI run them without a new habit. Record today's violations in the tool's list of known violations, each as one file and one import: the check is green now and fails on every new one, in those same files too.
 
 If the repo has a commit hook, time the rules' command. At about 2 seconds or less, add it to the hook too, to run only when a commit changes code in that language; slower, leave it in the check and report the time. If there is no hook, only offer one in the report.
 

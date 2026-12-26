@@ -1,17 +1,17 @@
-# TypeScript
+# TypeScript and JavaScript
 
 The tool is [dependency-cruiser](https://github.com/sverweij/dependency-cruiser). It reads every import, `import type` included.
 
 ## Install
 
 1. Add `dependency-cruiser` as a dev dependency with the repo's package manager.
-2. Copy [dependency-cruiser.config.cjs](dependency-cruiser.config.cjs) to the repo root as `.dependency-cruiser.cjs`. If the repo already has a config, merge the rules and options into it and tell the user what you added.
+2. [dependency-cruiser.config.cjs](dependency-cruiser.config.cjs) becomes `.dependency-cruiser.cjs`, next to `package.json`. Where that file exists, keep it and bring in only the rules and options it lacks; name them in your report.
 3. Set the four constants at the top. They are regular expressions on paths from the repo root:
 
 | Constant | Meaning | Examples |
 |---|---|---|
 | `MODULE` | A file inside a module. Its **one** capture group is the module's folder. | `^(src/[^/]+)/`, `^(src/features/[^/]+)/` |
-| `ENTRY` | What callers may import. | one file: `^src/[^/]+/index[.]tsx?$`; every root file: `^src/[^/]+/[^/]+$` |
+| `ENTRY` | What callers may import. | one file: `^src/[^/]+/index[.][cm]?[jt]sx?$`; every root file: `^src/[^/]+/[^/]+$` |
 | `TEST` | Tests and their fixtures. | the default covers `*.test.ts`, `*.spec.ts`, `tests/` and `__tests__/` |
 | `SOURCE` | Everything that should be cycle-free. | `^src/` |
 

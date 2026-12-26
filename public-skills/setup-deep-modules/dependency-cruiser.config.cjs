@@ -1,5 +1,7 @@
+const { existsSync } = require("node:fs");
+
 const MODULE = "^(src/[^/]+)/";
-const ENTRY = "^src/[^/]+/index[.]tsx?$";
+const ENTRY = "^src/[^/]+/index[.][cm]?[jt]sx?$";
 const TEST = "[.](test|spec)[.][cm]?[jt]sx?$|/(tests|__tests__)/";
 const SOURCE = "^src/";
 
@@ -37,6 +39,6 @@ module.exports = {
   options: {
     doNotFollow: { path: "node_modules" },
     tsPreCompilationDeps: true,
-    tsConfig: { fileName: "tsconfig.json" },
+    ...(existsSync("tsconfig.json") && { tsConfig: { fileName: "tsconfig.json" } }),
   },
 };

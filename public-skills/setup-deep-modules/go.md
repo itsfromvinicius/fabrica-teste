@@ -39,15 +39,20 @@ linters:
 ## Wire
 
 1. The command is `golangci-lint run`. It hides repeated messages, so list today's violations with `--max-same-issues=0 --max-issues-per-linter=0`. If CI already runs it, there is nothing to add; pin the same version locally.
-2. For violations that exist today, add one entry per file, so the code stays untouched:
+2. For violations that exist today, add one entry per file and import, so the code stays untouched:
 
    ```yaml
    linters:
      exclusions:
        rules:
-         - path: orders/orders_test.go
+         - path: orders/orders\.go
+           linters: [depguard]
+           text: "'example.com/shop/billing/tax'"
+         - path: orders/orders_test\.go
            linters: [testpackage]
    ```
+
+   `text` is what keeps a **new** bad import in that file failing. Keep the inner quotes: without them, `billing/taxes` would pass as well.
 3. For a new module, the line you leave says: hidden packages go in `<module>/internal/`, and add the module to `tests-through-the-entry`.
 
 Prove cases 1 and 4 with the enforcer each module has: the compiler for `internal/`, `depguard` for the rest.
