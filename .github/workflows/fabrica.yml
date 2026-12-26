@@ -13,4 +13,4 @@ permissions:
 jobs:
   fabrica:
     name: Fábrica
-    uses: itsfromvinicius/home-repo/.github/workflows/fabrica.yml@v0
+    uses: itsfromvinicius/home-repo/.github/workflows/fabrica.yml@9900d5453fe5faae439bc58fadb876df357ec6c9
