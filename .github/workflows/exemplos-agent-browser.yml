@@ -17,7 +17,7 @@ jobs:
         run: |
           (cd pagina && python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &)
           sleep 2
-          r() { echo "\$ agent-browser $*"; agent-browser "$@" 2>&1; echo "[saida $?]"; }
+          r() { echo "\$ agent-browser $*"; c=0; agent-browser "$@" 2>&1 || c=$?; echo "[saida $c]"; }
           s=$(date +%s.%N)
           agent-browser open http://127.0.0.1:8123/form.html >/dev/null
           echo "open: $(echo "$(date +%s.%N) - $s" | bc) s"
