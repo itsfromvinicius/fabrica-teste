@@ -8,7 +8,12 @@ from scripts.freios.test_registro_da_pr import HEAD, REPO, revisao
 RAIZ = Path(__file__).resolve().parents[2]
 WORKFLOWS = RAIZ / ".github" / "workflows"
 MODELO = RAIZ / ".github" / "PULL_REQUEST_TEMPLATE.md"
-USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)\s*$", re.M)
+USES = re.compile(r"^\s*-?\s*uses:\s*([^\s#]+)[^\n]*$", re.M)
+SHA_INTEIRO = r"^(?:[\w.-]+/[\w./-]+@[0-9a-f]{40}|\./\.github/workflows/fabrica\.yml)$"
+
+
+def linhas_iguais(texto, linha):
+    return len(re.findall(rf"(?m)^ *{re.escape(linha)}$", texto))
 
 
 def ler(nome):
@@ -23,14 +28,31 @@ class AsActionsEstaoFixadasPorSha(unittest.TestCase):
             usadas = USES.findall(arquivo.read_text(encoding="utf-8"))
             for usada in usadas:
                 with self.subTest(arquivo=arquivo.name, action=usada):
-                    self.assertRegex(usada, r"^(?:[\w.-]+/[\w./-]+@[0-9a-f]{40}|\./\.github/workflows/fabrica\.yml)$")
+                    self.assertRegex(usada, SHA_INTEIRO)
+
+    def test_comentario_na_linha_nao_esconde_a_action_solta(self):
+        for linha in (
+            "      - uses: alguem/qualquer@main # solto",
+            "        uses: actions/checkout@v4 # v4",
+            "      - uses: alguem/qualquer@main",
+        ):
+            with self.subTest(linha=linha):
+                self.assertNotRegex(USES.findall(linha)[0], SHA_INTEIRO)
+        self.assertRegex(USES.findall(f"        uses: actions/checkout@{'a' * 40} # v4")[0], SHA_INTEIRO)
+
+    def test_comentario_nao_conta_como_opcao_do_checkout(self):
+        for opcao in ("persist-credentials: false", "fetch-depth: 0"):
+            with self.subTest(opcao=opcao):
+                self.assertEqual(
+                    linhas_iguais(f"          # {opcao}\n          {opcao}\n          x: 1 # {opcao}\n", opcao), 1
+                )
 
     def test_todo_checkout_busca_o_historico_e_nao_deixa_o_token_no_git(self):
         for arquivo in sorted(WORKFLOWS.glob("*.yml")):
             texto = arquivo.read_text(encoding="utf-8")
             with self.subTest(arquivo=arquivo.name):
-                self.assertEqual(texto.count("persist-credentials: false"), texto.count("actions/checkout@"))
-                self.assertEqual(texto.count("fetch-depth: 0"), texto.count("actions/checkout@"))
+                self.assertEqual(linhas_iguais(texto, "persist-credentials: false"), texto.count("actions/checkout@"))
+                self.assertEqual(linhas_iguais(texto, "fetch-depth: 0"), texto.count("actions/checkout@"))
                 self.assertNotIn("git fetch", texto)
 
     def test_workflows_nao_tem_comentario(self):
@@ -50,7 +72,9 @@ class WorkflowFreios(unittest.TestCase):
 
     def test_roda_o_comando_unico_dos_freios_e_os_testes(self):
         self.assertIn("python scripts/freios/freios.py --tudo --sem-testes 2>&1 | tee", self.texto)
-        self.assertIn("PARTE: ${{ matrix.parte }}/4\n        run: python -m unittest scripts.freios.partes\n", self.texto)
+        self.assertIn(
+            "PARTE: ${{ matrix.parte }}/4\n        run: python -m unittest scripts.freios.partes\n", self.texto
+        )
         self.assertIn("parte: [1, 2, 3, 4]\n", self.texto)
         self.assertIn("fail-fast: false", self.texto)
 
@@ -74,7 +98,7 @@ class WorkflowFreios(unittest.TestCase):
         self.assertEqual(self.texto.count("set -o pipefail"), 2)
 
     def test_a_pr_tambem_roda_os_freios_nos_arquivos_dela_com_as_dependencias_dela(self):
-        trecho = self.texto[self.texto.index("Voltar aos freios da PR"): self.texto.index("Nenhuma ferramenta pulada")]
+        trecho = self.texto[self.texto.index("Voltar aos freios da PR") : self.texto.index("Nenhuma ferramenta pulada")]
         self.assertIn("npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios", trecho)
         self.assertIn("python scripts/freios/freios.py --tudo --sem-testes", trecho)
         self.assertEqual(trecho.count("env.FREIOS_DA_BASE == '1'"), 3)
@@ -106,7 +130,9 @@ class WorkflowFreios(unittest.TestCase):
 
     def test_job_da_auditoria_roda_a_auditoria_da_base_contra_a_base_da_mudanca(self):
         self.assertIn("name: Auditoria de dependências", self.texto)
-        self.assertIn('python -m scripts.freios.auditoria_npm --raiz "$GITHUB_WORKSPACE" --base "$BASE_SHA"', self.texto)
+        self.assertIn(
+            'python -m scripts.freios.auditoria_npm --raiz "$GITHUB_WORKSPACE" --base "$BASE_SHA"', self.texto
+        )
         self.assertIn('cd "$FREIOS_RAIZ"', self.texto)
         self.assertIn("github.event.pull_request.base.sha || github.event.before", self.texto)
 
@@ -147,7 +173,7 @@ class WorkflowReexecutarRegistro(unittest.TestCase):
         self.assertIn("github.event.issue.pull_request", self.texto)
 
     def test_so_olha_comentario_de_quem_pode_registrar_e_que_traz_veredito(self):
-        quem = "contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event.comment.author_association)"
+        quem = 'contains(fromJSON(\'["OWNER","MEMBER","COLLABORATOR"]\'), github.event.comment.author_association)'
         self.assertIn(quem, self.texto)
         self.assertIn("contains(github.event.comment.body, 'Veredito:')", self.texto)
 
@@ -177,7 +203,14 @@ class ModeloDaPr(unittest.TestCase):
     def conferir(self, corpo):
         achado = FECHAMENTO_DO_MODELO.search(MODELO.read_text(encoding="utf-8"))
         repositorio = achado.group(1) if achado else REPO
-        pr = Pr(corpo=corpo, head=HEAD, registros=[revisao(HEAD)], arquivos=["wiki/index.md"], autor="dono", repositorio=repositorio)
+        pr = Pr(
+            corpo=corpo,
+            head=HEAD,
+            registros=[revisao(HEAD)],
+            arquivos=["wiki/index.md"],
+            autor="dono",
+            repositorio=repositorio,
+        )
         return conferir(pr)
 
     def test_o_modelo_cru_nao_passa_e_o_que_esta_em_comentario_nao_conta(self):

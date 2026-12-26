@@ -15,14 +15,36 @@ REPO, ROBO = "itsfromvinicius/fabrica-teste", {"type": "Bot", "login": "github-a
 CHAVE = "chave-de-mentira-com-tamanho-normal-0123"
 PORTA = {"qual": "ida_e_volta", "motivo": "reverter basta", **dict.fromkeys(porta.PERIGOS, False), "revert_basta": True}
 PAT = {"type": "User", "login": "itsfromvinicius", "id": 48294278}
-CORRIDA = {"id": 77, "path": ".github/workflows/agent-review.yml", "event": "pull_request", "conclusion": "success", "head_branch": "pr", "head_repository": {"full_name": REPO}, "triggering_actor": {"login": "p", "id": 1}}
-LIMPA = {"veredito": "CLEAN", "risco": "BAIXA", "porta": PORTA, "muda_a_tela": False, "achados": []}
+CORRIDA = {
+    "id": 77,
+    "path": ".github/workflows/agent-review.yml",
+    "event": "pull_request",
+    "conclusion": "success",
+    "head_branch": "pr",
+    "head_repository": {"full_name": REPO},
+    "triggering_actor": {"login": "p", "id": 1},
+}
+LIMPA = {"risco": "BAIXA", "porta": PORTA, "muda_a_tela": False, "achados": []}
 CORPO = "Door: two-way"
 VOLTA = '{"qual":"ida e volta","motivos":[]}'
-RUIM = {**LIMPA, "veredito": "FINDINGS", "risco": "ALTA", "achados": [{"arquivo": "docs/adr/a.md", "linha": 1, "problema": "errado"}]}
+ACHADO = {
+    "arquivo": "docs/adr/a.md",
+    "linha": 1,
+    "oque": "errado",
+    "repeticao": 3,
+    "perigo": 3,
+    "prova": "a linha 1 diz o contrário",
+    "seguranca": False,
+}
+RUIM = {**LIMPA, "risco": "ALTA", "achados": [ACHADO]}
+PEQUENO = {**ACHADO, "oque": "nome feio", "perigo": 1}
+
+
+REVISAO_LIMPA = json.dumps(veredito.validar(LIMPA, []))
 
 
 def comentario(head, dado=LIMPA, quem=ROBO):
+    dado = veredito.validar(dado, [um["arquivo"] for um in dado["achados"]])
     registro = veredito.Registro(head, "a", "b", False, porta.marca_do_corpo(CORPO))
     corpo = veredito.texto_do_registro(dado, registro) + veredito.marca(dado, registro)
     return {"body": corpo, "user": quem}
@@ -30,11 +52,25 @@ def comentario(head, dado=LIMPA, quem=ROBO):
 
 class GitHubFalso:
     def __init__(self, head):
-        self.pr = {"number": 5, "title": "t", "body": CORPO, "state": "open", "user": {"login": "pessoa"},
-                   "head": {"sha": head, "repo": {"full_name": REPO}}, "base": {"ref": "main"}, "labels": []}
+        self.pr = {
+            "number": 5,
+            "title": "t",
+            "body": CORPO,
+            "state": "open",
+            "user": {"login": "pessoa"},
+            "head": {"sha": head, "repo": {"full_name": REPO}},
+            "base": {"ref": "main"},
+            "labels": [],
+        }
         self.abertas, self.portas, self.fotos, self.consertos = [self.pr], [], [], []
         self.comentarios, self.rotulos, self.execucoes = [], ["fabrica:revisar", "bug"], 1
-        self.trabalhos, self.avisos = [{"id": 1, "name": "liberar", "conclusion": "success"}, {"id": 2, "name": "review", "conclusion": "success"}], []
+        self.trabalhos, self.avisos = (
+            [
+                {"id": 1, "name": "liberar", "conclusion": "success"},
+                {"id": 2, "name": "review", "conclusion": "success"},
+            ],
+            [],
+        )
         self.arquivos, self.dono = ["docs/adr/a.md"], {"permission": "write", "user": {"id": 1}}
 
     def __call__(self, caminho, *args, entrada=None, token=None):
@@ -55,7 +91,11 @@ class GitHubFalso:
     def da_execucao(self, caminho):
         if "/jobs?" in caminho:
             return [{"jobs": self.trabalhos}]
-        return [[{"message": aviso} for aviso in self.avisos if "/check-runs/1/" in caminho]] if "/annotations" in caminho else [{"check_runs": []}]
+        return (
+            [[{"message": aviso} for aviso in self.avisos if "/check-runs/1/" in caminho]]
+            if "/annotations" in caminho
+            else [{"check_runs": []}]
+        )
 
     def ler(self, caminho):
         if "/check-runs" in caminho or "/runs/77/jobs" in caminho:
@@ -92,8 +132,18 @@ class Base(unittest.TestCase):
         self.head = self.escrever("docs/adr/a.md", "texto\n")
         self.git("switch", "-q", "main")
         self.github, self.corrida = GitHubFalso(self.head), CORRIDA
-        origem = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{self.repo}.insteadOf", "GIT_CONFIG_VALUE_0": f"https://github.com/{REPO}.git"}
-        for troca in (mock.patch.object(revisar, "gh", self.github), mock.patch.object(comum, "gh", self.github), mock.patch.object(check_da_porta, "gh", self.github), mock.patch.object(foto, "gh", self.github), mock.patch.dict(os.environ, origem)):
+        origem = {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": f"url.{self.repo}.insteadOf",
+            "GIT_CONFIG_VALUE_0": f"https://github.com/{REPO}.git",
+        }
+        for troca in (
+            mock.patch.object(revisar, "gh", self.github),
+            mock.patch.object(comum, "gh", self.github),
+            mock.patch.object(check_da_porta, "gh", self.github),
+            mock.patch.object(foto, "gh", self.github),
+            mock.patch.dict(os.environ, origem),
+        ):
             troca.start()
             self.addCleanup(troca.stop)
 
@@ -119,9 +169,26 @@ class Base(unittest.TestCase):
         (self.pasta / "evento.json").write_text(json.dumps(evento), encoding="utf-8")
         saida = self.pasta / "saida"
         saida.write_text("", encoding="utf-8")
-        ambiente = {"GITHUB_EVENT_PATH": str(self.pasta / "evento.json"), "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1", "MODELO": "m",
-                    "GITHUB_OUTPUT": str(saida), "RUNNER_TEMP": str(self.pasta), "ESTADO": "ligada", "TETO": "", "MANUAL": "", "RECUSADA": "", "CORPO": porta.marca_do_corpo(self.github.pr["body"]), "HEAD": self.head, "NUMERO": "5",
-                    "LIDA": json.dumps(lida), "PRINCIPAL": "main", "REGISTRO_TOKEN": "pat", "FOTO": ""}
+        ambiente = {
+            "GITHUB_EVENT_PATH": str(self.pasta / "evento.json"),
+            "GITHUB_REPOSITORY": REPO,
+            "GITHUB_RUN_ID": "1",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "MODELO": "m",
+            "GITHUB_OUTPUT": str(saida),
+            "RUNNER_TEMP": str(self.pasta),
+            "ESTADO": "ligada",
+            "TETO": "",
+            "MANUAL": "",
+            "RECUSADA": "",
+            "CORPO": porta.marca_do_corpo(self.github.pr["body"]),
+            "HEAD": self.head,
+            "NUMERO": "5",
+            "LIDA": json.dumps(lida),
+            "PRINCIPAL": "main",
+            "REGISTRO_TOKEN": "pat",
+            "FOTO": "",
+        }
         fala = io.StringIO()
         with mock.patch.dict(os.environ, {**ambiente, **mais}), contextlib.redirect_stdout(fala):
             codigo = revisar.main([passo])
@@ -134,10 +201,17 @@ class Base(unittest.TestCase):
         dado = {**LIMPA, "porta": {**PORTA, "qual": "sem_volta" if "+APAGA-TUDO" in novas else "ida_e_volta"}}
         if any("ERRO-PLANTADO" in linha for linha in novas):
             dado = RUIM
+        if any("DETALHE" in linha for linha in novas):
+            dado = {**LIMPA, "achados": [PEQUENO]}
+        if any("FURO" in linha for linha in novas):
+            perigo = 1 if "+FURO-PEQUENO" in novas else 5
+            dado = {**RUIM, "achados": [{**ACHADO, "oque": "entra sem login", "seguranca": True, "perigo": perigo}]}
         if "+COPIA-A-CHAVE" in novas:
-            dado = {**RUIM, "achados": [{**RUIM["achados"][0], "problema": CHAVE}]}
+            dado = {**RUIM, "achados": [{**RUIM["achados"][0], "prova": CHAVE}]}
         resposta = {"is_error": False, "subtype": "success", "structured_output": dado}
-        (self.pasta / "resposta.json").write_text("cortada {" if "+SEM-RESPOSTA" in novas else json.dumps(resposta), encoding="utf-8")
+        (self.pasta / "resposta.json").write_text(
+            "cortada {" if "+SEM-RESPOSTA" in novas else json.dumps(resposta), encoding="utf-8"
+        )
 
     def tudo(self):
         campos = self.rodar("liberar")[1]
@@ -148,6 +222,7 @@ class Base(unittest.TestCase):
         codigo, revisao = self.rodar("validar", CLAUDE_CODE_OAUTH_TOKEN=CHAVE)
         if codigo:
             return None
+        self.revisao = revisao
         decidida = self.rodar("porta", REVISAO=revisao["revisao"])[1]["porta"]
         self.assertEqual(self.rodar("publicar", REVISAO=revisao["revisao"], PORTA=decidida)[0], 0, self.fala)
         return [nome for nome in self.github.rotulos if nome.startswith("fabrica:")]
@@ -163,7 +238,12 @@ class Fluxo(Base):
         self.assertNotIn("Veredito:", estado["body"])
 
     def test_so_acorda_com_uma_pr_aberta_da_revisao(self):
-        for muda in ({"path": ".github/workflows/x.yml"}, {"conclusion": "cancelled"}, {"conclusion": "skipped"}, {"head_branch": "outra"}):
+        for muda in (
+            {"path": ".github/workflows/x.yml"},
+            {"conclusion": "cancelled"},
+            {"conclusion": "skipped"},
+            {"head_branch": "outra"},
+        ):
             self.corrida = {**CORRIDA, **muda}
             self.assertEqual(self.rodar("liberar"), (0, {}))
         self.corrida = CORRIDA
@@ -183,30 +263,10 @@ class Fluxo(Base):
         self.mudar_a_pr("docs/adr/a.md", "APAGA-TUDO\n")
         self.assertEqual(self.tudo(), ["fabrica:dono"])
 
-    def test_achado_volta_ao_autor_e_a_conferencia_ve_so_a_diferenca(self):
-        self.mudar_a_pr("docs/adr/a.md", "ERRO-PLANTADO\n")
-        self.assertEqual(self.tudo(), ["fabrica:corrigir"])
-        self.mudar_a_pr("docs/adr/b.md", "conserto\n")
-        self.assertEqual(self.tudo(), ["fabrica:na-fila-esperando-checks"])
-        visto = json.loads((self.pasta / "pedido.json").read_text(encoding="utf-8"))
-        self.assertIn("conserto", visto["diff"])
-        self.assertNotIn("a.md", visto["diff"])
-        self.assertEqual(len(visto["achados_da_revisao_anterior"]), 1)
-
-    def test_cada_achado_chama_o_conserto_ate_o_teto(self):
-        etiquetas = []
-        for vez in range(4):
-            self.mudar_a_pr("docs/adr/a.md", f"ERRO-PLANTADO {vez}\n")
-            etiquetas.append(self.tudo())
-        self.assertEqual(etiquetas, [["fabrica:corrigir"]] * 4)
-        self.assertEqual(self.github.consertos, ["5"] * 4)
-        self.mudar_a_pr("docs/adr/a.md", "mais uma\n")
-        self.assertIsNone(self.tudo())
-
     def test_mesmo_commit_nao_e_revisado_de_novo(self):
         self.tudo()
         self.assertIsNone(self.tudo())
-        self.assertEqual(self.rodar("publicar", REVISAO=json.dumps(LIMPA), PORTA=VOLTA)[0], 1)
+        self.assertEqual(self.rodar("publicar", REVISAO=REVISAO_LIMPA, PORTA=VOLTA)[0], 1)
         self.assertEqual(len(self.github.comentarios), 2)
 
     def test_sem_linha_door_pede_ao_autor(self):
@@ -223,8 +283,8 @@ class Fluxo(Base):
 
     def test_corpo_mudado_no_meio_nao_publica(self):
         antes = porta.marca_do_corpo("Door: one-way")
-        self.assertEqual(self.rodar("porta", CORPO=antes, REVISAO=json.dumps(LIMPA)), (1, {}))
-        self.assertEqual(self.rodar("publicar", CORPO=antes, REVISAO=json.dumps(LIMPA), PORTA=VOLTA)[0], 1)
+        self.assertEqual(self.rodar("porta", CORPO=antes, REVISAO=REVISAO_LIMPA), (1, {}))
+        self.assertEqual(self.rodar("publicar", CORPO=antes, REVISAO=REVISAO_LIMPA, PORTA=VOLTA)[0], 1)
         self.assertEqual(self.github.comentarios, [])
 
     def test_o_revisor_nao_recebe_a_linha_door(self):
@@ -264,7 +324,7 @@ class Fluxo(Base):
     def test_commit_novo_no_meio_nao_publica(self):
         velho = self.head
         self.mudar_a_pr("docs/adr/a.md", "outro\n")
-        self.assertEqual(self.rodar("publicar", HEAD=velho, REVISAO=json.dumps(LIMPA), PORTA=VOLTA)[0], 1)
+        self.assertEqual(self.rodar("publicar", HEAD=velho, REVISAO=REVISAO_LIMPA, PORTA=VOLTA)[0], 1)
         self.assertEqual(self.github.comentarios, [])
 
     def test_recusas_do_porteiro(self):
@@ -293,20 +353,38 @@ class Fluxo(Base):
 
     def test_tela_sem_foto_do_revisor_neste_commit_nao_entra(self):
         foto_de = {"name": f"foto-{self.head}", "size_in_bytes": 9, "expired": False}
-        for arquivos, fotos, dita in ((["a/pagina.html"], [], "falta"), (["a/pagina.js"], [{**foto_de, "name": "foto-" + "b" * 40}], "falta"), (["a/x.css"], [{**foto_de, "size_in_bytes": 0}], "falta"),
-                                      (["a/pagina.html"], [foto_de], "tem"), (["a/test_x.js", "a/b.test.js", "scripts/freios/a.mjs", "a.py"], [], ""), (["a.py"], [foto_de], "tem")):
+        for arquivos, fotos, dita in (
+            (["a/pagina.html"], [], "falta"),
+            (["a/pagina.js"], [{**foto_de, "name": "foto-" + "b" * 40}], "falta"),
+            (["a/x.css"], [{**foto_de, "size_in_bytes": 0}], "falta"),
+            (["a/pagina.html"], [foto_de], "tem"),
+            (["a/test_x.js", "a/b.test.js", "scripts/freios/a.mjs", "a.py"], [], ""),
+            (["a.py"], [foto_de], "tem"),
+        ):
             with self.subTest(arquivos=arquivos, fotos=fotos):
                 self.github.arquivos, self.github.fotos = arquivos, fotos
                 self.assertEqual(self.rodar("liberar")[1]["foto"], dita)
-        for muda, dita, nova in ((False, "falta", "fabrica:foto"), (True, "", "fabrica:foto"), (True, "tem", "fabrica:na-fila-esperando-checks"), (False, "", "fabrica:na-fila-esperando-checks")):
+        for muda, dita, nova in (
+            (False, "falta", "fabrica:foto"),
+            (True, "", "fabrica:foto"),
+            (True, "tem", "fabrica:na-fila-esperando-checks"),
+            (False, "", "fabrica:na-fila-esperando-checks"),
+        ):
             with self.subTest(muda=muda, dita=dita):
                 self.github.comentarios, self.github.portas = [], []
-                self.rodar("publicar", REVISAO=json.dumps({**LIMPA, "muda_a_tela": muda}), PORTA=VOLTA, FOTO=dita)
+                self.rodar(
+                    "publicar",
+                    REVISAO=json.dumps({**json.loads(REVISAO_LIMPA), "muda_a_tela": muda}),
+                    PORTA=VOLTA,
+                    FOTO=dita,
+                )
                 self.assertIn(nova, self.github.rotulos)
-                self.assertEqual(self.github.portas[0][1], "success" if nova == "fabrica:na-fila-esperando-checks" else "failure")
+                self.assertEqual(
+                    self.github.portas[0][1], "success" if nova == "fabrica:na-fila-esperando-checks" else "failure"
+                )
 
     def test_o_dono_e_chamado_com_o_commit_na_mao(self):
-        self.rodar("publicar", REVISAO=json.dumps(LIMPA), PORTA='{"qual":"sem volta","motivos":["x"]}')
+        self.rodar("publicar", REVISAO=REVISAO_LIMPA, PORTA='{"qual":"sem volta","motivos":["x"]}')
         self.assertEqual(self.github.portas, [(self.head, "failure", "Espera o sim do dono")])
         self.assertIn(f"cole `5@{self.head[:8]}`", self.github.comentarios[0]["body"])
 
