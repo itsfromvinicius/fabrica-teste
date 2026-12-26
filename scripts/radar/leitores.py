@@ -24,16 +24,20 @@ def data_de(texto):
     return quando.replace(tzinfo=quando.tzinfo or UTC).astimezone(UTC)
 
 
-def item(ident, titulo, link, data, so_dia=False):
+def item(ident, titulo, link, data):
     quando = data_de(data)
     titulo = " ".join((titulo or "").split())[:300]
     if not (quando and titulo and str(link).startswith("https://")):
         return None
-    return {"id": ident, "texto": titulo, "link": link, "data": quando.isoformat(), "so_dia": so_dia}
+    return {"id": ident, "texto": titulo, "link": link, "data": quando.isoformat(), "so_dia": False}
 
 
 def _filhos(no):
     return {filho.tag.rsplit("}", 1)[-1]: filho for filho in reversed(list(no))}
+
+
+def _so_dia(achado):
+    return achado and {**achado, "so_dia": True}
 
 
 def feed(corpo, fonte):
@@ -65,8 +69,8 @@ def hf(corpo, fonte):
 
 def spacex(corpo, fonte):
     achados = [
-        item(f"spacex:{u['updateId']}", u.get("title"), f"https://www.spacex.com/updates#{u['updateId']}",
-             u.get("date"), so_dia=True)
+        _so_dia(item(f"spacex:{u['updateId']}", u.get("title"), f"https://www.spacex.com/updates#{u['updateId']}",
+                     u.get("date")))
         for u in json.loads(corpo)
     ]
     return [achado for achado in achados if achado]
@@ -87,7 +91,7 @@ def pagina(corpo, link):
     data = re.search(r'(?:datePublished|article:published_time)[^0-9<]{0,40}(\d{4}-\d\d-\d\d)', corpo)
     if not (titulo and data and SO_DIA.fullmatch(data[1])):
         return None
-    return item(link, html.unescape(titulo[1]), link, data[1], so_dia=True)
+    return _so_dia(item(link, html.unescape(titulo[1]), link, data[1]))
 
 
 def _mudanca(mercado):

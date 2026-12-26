@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 from scripts.coletor import guarda
 from scripts.radar import mostrar, radar, rede
@@ -42,12 +43,22 @@ class Visita(unittest.TestCase):
         temporaria = tempfile.TemporaryDirectory()
         self.addCleanup(temporaria.cleanup)
         self.pasta = Path(temporaria.name) / "radar"
+        remendo = mock.patch.object(radar, "POSTS_DO_X", self.pasta / "x.jsonl")
+        remendo.start()
+        self.addCleanup(remendo.stop)
 
     def visitar(self, falsa, fontes=(FEED,), depois=0):
-        return radar.visitar(self.pasta, fontes, AGORA + timedelta(minutes=depois), falsa, self.pasta / "x.jsonl")
+        return radar.visitar(self.pasta, fontes, AGORA + timedelta(minutes=depois), falsa)
 
     def ideias(self):
         return guarda.ler(self.pasta / "ideias.jsonl")
+
+    def test_post_do_x_entra_pelo_arquivo_do_coletor(self):
+        post = {"secao": "marcados", "autor": "OpenAI", "texto": "Agent novo", "data": "2030-05-10T11:00:00Z",
+                "link": "https://x.com/OpenAI/status/7"}
+        self.pasta.mkdir()
+        (self.pasta / "x.jsonl").write_text(json.dumps(post) + "\n", encoding="utf-8")
+        self.assertEqual(self.visitar(Rede({}), ()), {"novidades": 1, "ideias": 1, "erros": {}})
 
     def test_guarda_uma_vez_e_visita_condicional(self):
         falsa = Rede({FEED.url: rss("Modelo A 1")})

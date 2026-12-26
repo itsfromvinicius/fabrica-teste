@@ -18,13 +18,15 @@ def _abrir(url, estado, baixar, guardado=None):
     return baixar(url, guardado)
 
 
-def _paginas(fonte, corpo, estado, agora, baixar):
-    vistas = estado.setdefault("paginas", {})
-    faltam = [
+def _faltam(fonte, corpo, vistas, agora):
+    return [
         (link, mudou.isoformat())
         for link, mudou in leitores.sitemap(corpo, fonte.filtro)
         if agora - mudou < GUARDA and vistas.get(link) != mudou.isoformat()
     ]
+
+
+def _paginas(faltam, estado, baixar):
     achados, falhou = [], False
     for link, mudou in faltam[:PAGINAS_POR_VISITA]:
         try:
@@ -32,7 +34,7 @@ def _paginas(fonte, corpo, estado, agora, baixar):
         except rede.Falhou:
             falhou = True
             continue
-        vistas[link] = mudou
+        estado["paginas"][link] = mudou
         if achado:
             achados.append(achado)
     return achados, len(faltam) > PAGINAS_POR_VISITA, falhou
@@ -44,7 +46,8 @@ def _ler(fonte, estado, agora, baixar):
     if corpo is None:
         return [], False
     if fonte.leitor == "sitemap":
-        achados, sobrou, falhou = _paginas(fonte, corpo, estado, agora, baixar)
+        faltam = _faltam(fonte, corpo, estado.setdefault("paginas", {}), agora)
+        achados, sobrou, falhou = _paginas(faltam, estado, baixar)
     else:
         achados, sobrou, falhou = getattr(leitores, fonte.leitor)(corpo, fonte), False, False
     ficha["condicao"] = {} if sobrou or falhou else condicao
@@ -73,13 +76,13 @@ def _do_x(arquivo):
     return leitores.posts_x(arquivo.read_text(encoding="utf-8", errors="replace"), CONTAS_X)
 
 
-def visitar(pasta=PASTA, fontes=FONTES, agora=None, baixar=rede.baixar, do_x=POSTS_DO_X):
+def visitar(pasta=PASTA, fontes=FONTES, agora=None, baixar=rede.baixar):
     agora = agora or datetime.now(UTC)
     with guarda.tranca(pasta):
         arquivo = pasta / "estado.json"
         estado = json.loads(arquivo.read_text(encoding="utf-8")) if arquivo.exists() else {}
         achados = [a for fonte in fontes for a in _visitar_fonte(fonte, estado, agora, baixar)]
-        achados += _do_x(do_x)
+        achados += _do_x(POSTS_DO_X)
         recentes = [
             {**a, "visto_em": agora.isoformat()} for a in achados if agora - guarda.momento(a["data"]) < GUARDA
         ]
