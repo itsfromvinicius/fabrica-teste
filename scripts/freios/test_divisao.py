@@ -167,6 +167,7 @@ class GrupoClaroOuNao(unittest.TestCase):
         self.assert_sem_sugestao(texto)
         self.assertIn("passo19 (", texto)
         self.assertIn("usa passo18", texto)
+        self.assertIn("o que cada um usa", texto)
         self.assertIn("e mais 12 blocos", texto)
         self.assertLessEqual(len(texto.splitlines()), 11)
 
@@ -176,6 +177,7 @@ class GrupoClaroOuNao(unittest.TestCase):
         texto = self.texto(fonte, "docs/guia.md")
         self.assertIn("Não achei divisão clara", texto)
         self.assertNotIn("Índice para", texto)
+        self.assertIn("nenhum se liga a outro", texto)
 
     def test_palavra_sem_assunto_nao_vira_nome(self):
         fonte = "# Retro\n\n" + "".join(f"## {t}\n\n{'a' * 12000}\n\n" for t in ("O que foi medido", "Board"))
