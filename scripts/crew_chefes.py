@@ -11,7 +11,8 @@ FABRICA = "chief-fabrica"
 FRENTES = {FABRICA: ("home-repo",), "chief-x": (), "chief-youtube": (), "chief-gravacao": (), "chief-atencao": (), "chief-coletor": (),
            "chief-pm": ("PerpetualMiner", "perpetualminer-site")}
 TROCAS_MINIMAS = 3
-DA_FABRICA = {"pr_ready_review", "revisao_auto", "pr_ready_merge", "rascunhos_prontos", "merged", "pr_conflito", "pr_orfa"}
+PRONTA = "pr_ready_merge"
+DA_FABRICA = {PRONTA, "pr_ready_review", "revisao_auto", "rascunhos_prontos", "merged", "pr_conflito", "pr_orfa"}
 SERVICOS = {
     "chief-x": ("x-posts:", "[x-posts]", "x-celular:", "relógio dos posts:"),
     "chief-coletor": ("[whatsapp", "[coletor", "[voz diária", "[voz-diaria", "coletor-audio:"),
@@ -102,10 +103,18 @@ def caixa_do_aviso(item):
     return caixa_de(item.get("worker"), item.get("repo"))
 
 
+def caixas_do_aviso(item):
+    caixas = {caixa_do_aviso(item)}
+    if isinstance(item, dict) and item.get("kind") == PRONTA:
+        caixas.add(caixa_de(item.get("worker"), item.get("repo")))
+    return sorted(caixas)
+
+
 def separar(itens):
     grupos = {}
     for item in itens:
-        grupos.setdefault(caixa_do_aviso(item), []).append(item)
+        for caixa in caixas_do_aviso(item):
+            grupos.setdefault(caixa, []).append(item)
     return grupos
 
 

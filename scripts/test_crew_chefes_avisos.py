@@ -29,10 +29,18 @@ class TabelaDeAvisos(ChefesCase):
         self.so_em("chief-pm", "qual preço?")
 
     def test_pr_pronta_e_pr_mesclada_vao_a_fabrica_mesmo_de_worker_de_outra_frente(self):
-        for tipo in ("pr_ready_review", "pr_ready_merge", "merged", "pr_orfa", "revisao_auto"):
+        for tipo in ("pr_ready_review", "merged", "pr_orfa", "revisao_auto"):
             with self.subTest(tipo):
                 self.avisar(kind=tipo, worker="pm-a", repo="PerpetualMiner", number=7, texto=tipo + " aqui")
                 self.so_em("chief-fabrica", tipo + " aqui")
+
+    def test_pr_pronta_para_merge_chega_tambem_a_frente_dona_que_a_poe_na_fila(self):
+        self.avisar(kind="pr_ready_merge", worker="pm-a", repo="PerpetualMiner", number=7, texto="loja#7 pronta")
+        self.assertEqual({nome: lida.count("loja#7 pronta") for nome, lida in self.caixas().items() if lida}, {"chief-pm": 1, "chief-fabrica": 1})
+
+    def test_pr_pronta_para_merge_da_propria_fabrica_chega_uma_vez(self):
+        self.avisar(kind="pr_ready_merge", worker="home-f", repo="home-repo", number=8, texto="home#8 pronta")
+        self.so_em("chief-fabrica", "home#8 pronta")
 
     def test_fim_do_merge_vai_a_frente_que_pediu_e_sem_frente_vai_a_fabrica(self):
         for pediu, caixa in (("chief-pm", "chief-pm"), ("chief", "chief-fabrica"), (None, "chief-fabrica")):
@@ -73,6 +81,6 @@ class TabelaDeAvisos(ChefesCase):
     def test_com_o_piloto_desligado_tudo_continua_no_geral(self):
         self.rodar("chefes", self.chefes.desligar)
         self.rodar("tell", name="chief", message="x-posts: saiu")
-        self.avisar(kind="merged", worker="pm-a", texto="branch na main")
+        self.avisar(kind="pr_ready_merge", worker="pm-a", texto="branch na main")
         self.so_em("chief", "x-posts: saiu")
         self.so_em("chief", "branch na main")
