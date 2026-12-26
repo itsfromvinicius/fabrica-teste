@@ -1,0 +1,37 @@
+name: prova-voto-unico
+on:
+  workflow_dispatch:
+  push:
+    branches: [prova/agent-browser-limpo]
+    paths: [.github/workflows/prova-voto-unico.yml]
+jobs:
+  prova:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instala agent-browser
+        run: npm install -g agent-browser@0.27.0 && agent-browser install --with-deps
+      - name: Sobe a página local
+        run: |
+          nohup python3 -m http.server 8123 --bind 127.0.0.1 --directory pagina > /tmp/servidor.log 2>&1 &
+          sleep 2
+      - name: Prova
+        run: |
+          agent-browser open http://127.0.0.1:8123/unico.html
+          echo "== 1. antes de escolher"
+          agent-browser snapshot -i || true
+          agent-browser is enabled '[data-voto-avancar]' || true
+          echo "== 2. escolhendo B"
+          agent-browser click '[data-voto-opcao=b]' || true
+          agent-browser is checked '[data-voto-opcao=b]' || true
+          agent-browser snapshot -i || true
+          agent-browser is enabled '[data-voto-avancar]' || true
+          echo "== 3. clicando Votar"
+          agent-browser click '[data-voto-avancar]' || true
+          sleep 2
+          agent-browser get text '#estado' || true
+          agent-browser console || true
+          agent-browser errors || true
+          echo "== log do servidor local"
+          cat /tmp/servidor.log
+          agent-browser close || true
