@@ -154,6 +154,8 @@ def dos_avisos(caixa, itens):
             item_texto, tipo, quem, acao = item, None, "vigia", True
         else:
             item_texto, tipo, quem, acao = item["texto"], DOS_AVISOS.get(item["kind"]), item.get("worker") or "vigia", item["kind"] not in calados
+            if quem == crew.module("crew_chefes").SUPERIOR and item["kind"] == "decision_needed":
+                tipo, acao = None, False
             if item["kind"] == "question_for_chief" and quem in config().get("frentes", {}):
                 tipo = "decisao"
         if not filtrar(quem, item_texto, tipo, repassar=acao):
@@ -165,8 +167,11 @@ def cobrar():
     if not ligado():
         return
     antes, agora = historia(), crew.time.time()
-    cobradas = {h.get("cobra") for h in antes}
-    for h in antes:
-        if h["motivo"] == "teto da hora" and h["tipo"] in COBRAR and h["t"] not in cobradas and agora - h["t"] >= COBRAR_MINUTOS * 60:
-            crew.module("crew_chefes").escrever(crew.module("crew_chefes").SUPERIOR, "[time] %s espera há %d min: %s" % (h["quem"], (agora - h["t"]) // 60, h["texto"]))
-            anotar(dict(t=agora, quem=h["quem"], frente=h["frente"], tipo=h["tipo"], chave=h["chave"], passou=True, motivo=None, cobra=h["t"], texto=""))
+    cobradas = {t for h in antes for t in h.get("cobra") or []}
+    presas = [h for h in antes if h["motivo"] == "teto da hora" and h["tipo"] in COBRAR and h["t"] not in cobradas]
+    if not presas or agora - min(h["t"] for h in presas) < COBRAR_MINUTOS * 60:
+        return
+    chefes = crew.module("crew_chefes")
+    chefes.escrever(chefes.SUPERIOR, "[time] %d urgente(s) seguro(s) pelo teto da hora: %s" % (
+        len(presas), " || ".join("%s: %s" % (h["quem"], " ".join(h["texto"].split())[:300]) for h in presas)))
+    anotar(dict(t=agora, quem="filtro", frente=None, tipo="cobranca", chave="", passou=False, motivo="cobranca", cobra=[h["t"] for h in presas], texto=""))

@@ -83,6 +83,16 @@ class TentandoFurar(FiltroCase):
         self.assertEqual(len(ditos), 1)
         self.assertIn("três", ditos[0])
 
+    def test_os_segurados_sobem_juntos_em_uma_mensagem(self):
+        for texto in ("um", "dois", "três", "quatro"):
+            self.diz(texto, tipo="decisao")
+        ditos = []
+        self.patch(self.crew.module("crew_chefes"), "escrever", lambda chefe, texto: ditos.append(texto))
+        self.relogio += 16 * 60
+        self.filtro.cobrar()
+        self.assertEqual(len(ditos), 1)
+        self.assertIn("quatro", ditos[0])
+
     def test_gravacao_que_falha_deixa_a_mensagem_subir(self):
         self.patch(self.filtro, "registrar", mock.Mock(side_effect=OSError("disco cheio")))
         self.assertIsNone(self.diz("sem tipo e sem disco"))
@@ -127,6 +137,10 @@ class Avisos(FiltroCase):
                  dict(kind="main_vermelha", worker="vigia", texto="main vermelha")]
         self.assertEqual([i["texto"] for i in self.filtro.dos_avisos("chief", itens)], ["D1 qual?", "P1 posso?", "main vermelha"])
         self.assertEqual([para for para, _ in self.entregues], ["chief-x", "chief-x"])
+
+    def test_o_eco_da_decisao_que_o_proprio_chief_criou_nao_o_acorda(self):
+        self.assertEqual(self.filtro.dos_avisos("chief", [dict(kind="decision_needed", worker="chief", texto="D1 qual?")]), [])
+        self.assertEqual(self.entregues, [])
 
 
 class TellChief(FiltroCase):
