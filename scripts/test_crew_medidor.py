@@ -56,6 +56,15 @@ class Medidor(MedidorCase):
         self.assertEqual(self.medidor.rodada()["alertado"], "2026-12-26")
 
 
+    def test_desligado_mede_e_nao_alerta(self):
+        os.remove(os.path.join(self.state, "_chief", "filtro.json"))
+        config = dict(quota_semanal_usd=1000, meta_pct=3, padrao="chief-atencao", sessoes=self.sessoes)
+        self.conversa(aviso("2026-12-26T12:00:00Z"), turno("2026-12-26T12:00:01Z", 400000))
+        with mock.patch.object(self.crew, "load", return_value=config):
+            self.assertGreater(self.medidor.rodada()["ritmo_pct"], 3)
+        self.assertEqual(self.entregues, [])
+
+
 class LigarEVoltar(MedidorCase):
     def setUp(self):
         super().setUp()

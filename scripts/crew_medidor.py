@@ -87,15 +87,14 @@ def alertar(config, medida):
 
 
 def rodada(forcar=False):
-    config = filtro().config()
-    if not config:
-        return None
+    ligado = filtro().config()
+    config = ligado or crew.load("avisos.json")
     caminho, agora = filtro().arquivo("medidor.json"), crew.time.time()
     antes = crew.file_state(caminho)
     if not forcar and agora - antes.get("t", 0) < INTERVALO_MINUTOS * 60:
         return None
     medida = dict(calcular(config, agora), t=agora, alertado=antes.get("alertado"))
-    if medida["ritmo_pct"] > medida["meta_pct"] and medida["alertado"] != medida["em"][:10] and alertar(config, medida):
+    if ligado and medida["ritmo_pct"] > medida["meta_pct"] and medida["alertado"] != medida["em"][:10] and alertar(config, medida):
         medida["alertado"] = medida["em"][:10]
     crew.write_text(caminho, json.dumps(medida))
     return medida
