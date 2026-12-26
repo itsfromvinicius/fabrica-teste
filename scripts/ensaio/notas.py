@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import sys
 import tempfile
 
@@ -24,6 +25,7 @@ def converter(caminho):
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(novas, f, ensure_ascii=False, indent=2)
             f.write("\n")
+        shutil.copymode(caminho, temporario)
         os.replace(temporario, caminho)
     except BaseException:
         os.unlink(temporario)

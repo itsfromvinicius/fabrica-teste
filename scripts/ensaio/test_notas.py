@@ -1,5 +1,6 @@
 import json
 import os
+import stat
 import tempfile
 import unittest
 
@@ -30,6 +31,12 @@ class TestConverter(unittest.TestCase):
         self.gravar(["comprar pão"])
         notas.converter(self.caminho)
         self.assertEqual(os.listdir(self.pasta), ["notas.json"])
+
+    def test_mantem_as_permissoes_do_arquivo(self):
+        self.gravar(["comprar pão"])
+        os.chmod(self.caminho, 0o644)
+        notas.converter(self.caminho)
+        self.assertEqual(stat.S_IMODE(os.stat(self.caminho).st_mode), 0o644)
 
     def test_rodar_duas_vezes_nao_estraga(self):
         self.gravar(["comprar pão", "ligar para o banco"])
