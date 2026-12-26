@@ -12,6 +12,7 @@ FRENTES = {FABRICA: ("home-repo",), "chief-x": (), "chief-youtube": (), "chief-g
            "chief-pm": ("PerpetualMiner", "perpetualminer-site")}
 TROCAS_MINIMAS = 3
 PRONTA = "pr_ready_merge"
+PRONTA_PARA_REVISAO = "PRONTA PARA REVISÃO:"
 DA_FABRICA = {PRONTA, "pr_ready_review", "revisao_auto", "rascunhos_prontos", "merged", "pr_conflito", "pr_orfa"}
 SERVICOS = {
     "chief-x": ("x-posts:", "[x-posts]", "x-celular:", "relógio dos posts:"),
@@ -91,6 +92,12 @@ def caixa_de(worker, repo=None):
 
 def caixa_do_servico(texto):
     return caixa_viva(next((chefe for chefe, inicios in SERVICOS.items() if texto.lower().startswith(inicios)), FABRICA))
+
+
+def caixa_do_recado(quem, texto):
+    if quem == SUPERIOR:
+        return caixa_do_servico(texto)
+    return caixa_viva(FABRICA) if texto.startswith(PRONTA_PARA_REVISAO) else caixa_de(quem)
 
 
 def caixa_de_quem_pediu(chefe):

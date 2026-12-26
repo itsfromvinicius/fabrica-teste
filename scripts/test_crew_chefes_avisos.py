@@ -69,6 +69,17 @@ class TabelaDeAvisos(ChefesCase):
         self.rodar("tell", worker="pm-a", name="chief", message="x-posts: oi")
         self.so_em("chief-pm", "x-posts: oi")
 
+    def test_pronta_para_revisao_vai_a_fabrica_mesmo_dita_por_worker_de_outra_frente(self):
+        self.crew.module("crew_conversa").notice("pm-a", self.chefes.PRONTA_PARA_REVISAO + " loja#7")
+        self.so_em("chief-fabrica", "loja#7")
+
+    def test_aviso_que_vem_de_outra_maquina_segue_a_mesma_tabela(self):
+        for quem, texto, caixa in (("chief", "x-posts: saiu", "chief-x"), ("chief", "[whatsapp diario] falhou", "chief-coletor"), ("chief", "backup terminou", "chief-fabrica"),
+                                   ("pm-a", "travei", "chief-pm"), ("pm-a", self.chefes.PRONTA_PARA_REVISAO + " loja#8", "chief-fabrica")):
+            with self.subTest(texto):
+                self.crew.module("crew_frota").receber_avisos("pc", [dict(kind="told_chief", worker=quem, message=texto)])
+                self.so_em(caixa, texto)
+
     def test_com_a_frente_caida_vai_uma_vez_ao_geral(self):
         self.crew.module("crew_chefes_sono").tirar_a_marca("chief-coletor")
         self.chief("chief-coletor", pid=999999999)

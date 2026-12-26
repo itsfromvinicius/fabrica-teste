@@ -49,13 +49,13 @@ Os chiefs de frente usam Sonnet. Ordens: [superior](superior.md) e [guia comum d
 |---|---|
 | Worker parado, pergunta de worker, pergunta ao dono sem resposta há 24 h | o chief da frente do worker |
 | PR pronta para merge | a frente dona, que a põe na fila, e `chief-fabrica` |
-| PR pronta para revisão, PR mesclada, PR órfã ou em conflito, rotina, resumo | `chief-fabrica` |
+| PR pronta para revisão (também a dita por `crew.py pronto`), PR mesclada, PR órfã ou em conflito, rotina, resumo | `chief-fabrica` |
 | Fim de um `crew.py mesclar` | a frente que pediu; sem frente, `chief-fabrica` |
 | Serviço dos posts (`x-posts:`, `relógio dos posts:`) | `chief-x` |
 | WhatsApp, coletores e voz diária | `chief-coletor` |
 | O chief que devia receber caiu | superior, uma vez |
 
-As listas são `DA_FABRICA` e `SERVICOS`, em `scripts/crew_chefes.py`. Serviço que não está nelas cai na Fábrica.
+As listas são `DA_FABRICA` e `SERVICOS`, em `scripts/crew_chefes.py`, e valem também para aviso vindo de outra máquina. Serviço que não está nelas cai na Fábrica.
 
 ## Merge que a frente faz sozinha
 

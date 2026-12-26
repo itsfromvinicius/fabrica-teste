@@ -226,7 +226,7 @@ def receber_avisos(maquina, eventos):
     conversa, chief, chefes = crew.module("crew_conversa"), crew.module("crew_chief"), crew.module("crew_chefes")
     for evento in eventos:
         if evento.get("kind") == "told_chief":
-            chief.avisar(conversa.chief_pane(), "[time] %s (%s) avisa o chief: %s" % (evento.get("worker"), maquina, evento.get("message", "")), chefes.caixa_de(evento.get("worker")))
+            chief.avisar(conversa.chief_pane(), "[time] %s (%s) avisa o chief: %s" % (evento.get("worker"), maquina, evento.get("message", "")), chefes.caixa_do_recado(evento.get("worker"), evento.get("message", "")))
         if evento.get("kind") == "told_peer":
             chefes.recado_de_longe(evento)
 
