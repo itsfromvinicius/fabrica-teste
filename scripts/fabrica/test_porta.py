@@ -57,10 +57,30 @@ class Porta(unittest.TestCase):
 
     def test_a_linha_da_skill_vale_com_a_explicacao_na_linha_ou_embaixo(self):
         for corpo in ("**Door:** two-way\n\nReverter basta.", "- **Door:** two-way", "Door: ida e volta", "Door: `two-way`", "**Door:** two-way: git revert e recarregar a sessão do chief.",
-                      "**Door:** two-way: `crew.py troca desligar` devolve a compactação do Pi.", "**Door:** two-way. O merge não publica nada; publicar é um comando à parte.",
+                      "**Door:** two-way: `crew.py troca desligar` devolve a compactação do Pi.", "**Door:** two-way.", "**Door:** two-way: reverter o commit desfaz tudo; não há dado migrado nem efeito fora do repo.", "**Door:** two-way. `git revert` basta; as marcas antigas não são apagadas.",
                       "Door: two-way\n\nO post é irreversível."):
             with self.subTest(corpo=corpo):
                 self.assertEqual(self.decidir(corpo=corpo), (porta.IDA_E_VOLTA, []))
+
+    def test_explicacao_fora_da_forma_conhecida_pede_a_linha_ao_autor(self):
+        for resto in ("? pode ser", " (git revert)", ", git revert", ": qualquer coisa", ". O merge só mostra; publicar é à parte.", " git revert"):
+            with self.subTest(resto=resto):
+                saida, motivos = self.decidir(corpo=f"**Door:** two-way{resto}")
+                self.assertEqual(saida, porta.SEM_LINHA)
+                self.assertIn("só vale o fim da linha", motivos[0])
+
+    def test_traco_parecido_conta_como_hifen(self):
+        for traco in "\u2010\u2011\u2012\u2013\u2014\u2015\u2212":
+            with self.subTest(traco=traco):
+                self.assertIn("o autor diz", self.presa(corpo=f"**Door:** one{traco}way"))
+                self.assertEqual(self.decidir(corpo=f"Door: two-way\n\nO envio é one{traco}way.")[0], porta.SEM_LINHA)
+
+    def test_ressalva_com_a_forma_conhecida_espera_o_dono(self):
+        for resto in ("git revert, but posts go out", "git revert, posts stay", "revert, o post não é desfeito", "revert, except the data", "revert unless it was sent", "a post can't be reverted", "do not revert", "revert is partial",
+                      "reverter, embora o envio fique", "revert basta, apesar do dado gravado", "revert, com exceção do envio", "reverter, no entanto o token muda", "não é possível reverter o post",
+                      "não há como desfazer; reverter", "não pode ser desfeito com revert", "impossível reverter o envio", "revert; irreversíveis os posts", "revert, sem retorno para o post", "reverter apaga os dados antigos"):
+            with self.subTest(resto=resto):
+                self.assertIn("ressalva", self.presa(corpo=f"**Door:** two-way: {resto}"))
 
     def test_ressalva_na_explicacao_espera_o_dono(self):
         for resto in (", menos o envio", ": reverte, mas o dado fica", ", exceto o banco", ". O post não volta", ": não dá para desfazer o envio", ", salvo a fila", ": irreversível no X", ": NÃO TEM VOLTA"):
@@ -83,11 +103,11 @@ class Porta(unittest.TestCase):
     def test_trava_e_so_a_fabrica_os_freios_e_a_extensao_da_trava(self):
         self.presos_e_livres("a Fábrica", (
             ".github/workflows/x.yml", ".github/dependabot.yml", ".GitHub/workflows/x.yml", "scripts/fabrica/porta.py", "scripts/freios/test_x.py", ".githooks/pre-push",
-            ".sandcastle/agent-workflows/review/prompt.md", ".pi/extensions/crew-trava.ts", ".pi/extensions/lib/chief-trava.ts"), (
-            ".pi/extensions/crew-aviso.ts", ".pi/extensions/lib/chief-falas.ts", "scripts/crew.py", "scripts/crew_mesclar.py", ".agents/skills/x/SKILL.md", "AGENTS.md", "docs/fabrica.md"))
+            ".sandcastle/agent-workflows/review/prompt.md", ".pi/extensions/crew-trava.ts", ".pi/extensions/lib/chief-trava.ts", ".pi/extensions/crew-aprovacao.ts", "scripts/crew_mesclar.py"), (
+            ".pi/extensions/crew-aviso.ts", ".pi/extensions/lib/chief-falas.ts", "scripts/crew.py", "scripts/crew_mesclar_outra.py", ".agents/skills/x/SKILL.md", "AGENTS.md", "docs/fabrica.md"))
 
     def test_segredo_e_so_onde_ele_e_lido_ou_gravado(self):
-        self.presos_e_livres("segredo e login", (*porta.GUARDAM_SEGREDO, ".env", "x/.env.local"), (
+        self.presos_e_livres("segredo e login", (*porta.GUARDAM_SEGREDO, "scripts/agy_preso.py", "scripts/pods/servidor.sh", ".env", "x/.env.local"), (
             "scripts/logins.py", "scripts/coletor/segredo.py", "config/logins.json", "scripts/test_logins_freio.py", "x/acesso.py", "scripts/video/tokenizar.py"))
 
     def test_licenca(self):

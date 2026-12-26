@@ -33,19 +33,19 @@ O agente por etiqueta está desligado. Para ligar faltam o workflow no repositó
 
 | Quem | O que diz | Se faltar ou discordar |
 |---|---|---|
-| Autor | uma única linha `Door: two-way` no corpo; a explicação pode vir na mesma linha (`two-way: git revert desfaz`) ou embaixo | sem a linha, ou com two-way e one-way juntos: a Fábrica pede ao autor, não ao dono |
+| Autor | uma única linha `Door: two-way` no corpo; na mesma linha só vale mais a volta, depois de `:` ou `.`, com reverter, desligar ou desfaz (`two-way: git revert basta`); o resto vai embaixo | sem a linha, com explicação fora dessa forma, ou com two-way e one-way juntos: a Fábrica pede ao autor, não ao dono |
 | Revisor | se a mudança é barata de voltar atrás, lendo o diff sem ver a linha do autor | `sem_volta`, `nao_sei` ou resposta que se contradiz: espera o dono |
 | Código | a lista curta de veto (`VETOS`) | qualquer arquivo nela espera o dono, mesmo com two-way |
 
-- `Door: one-way` espera o dono. Ressalva na linha do two-way (mas, exceto, menos, salvo, não volta, irreversível) também. "one-way" ou "sem volta" em outra linha do corpo contradiz o two-way: a Fábrica pede a correção ao autor.
+- `Door: one-way` espera o dono. Ressalva na linha do two-way (mas, exceto, embora, não desfaz, irreversível, but, except, unless, stay e outras de `RESSALVA`) também. "one-way" ou "sem volta" em outra linha do corpo contradiz o two-way: a Fábrica pede a correção ao autor.
 - Contam só as linhas que aparecem como texto: comentário HTML, citação, cerca e bloco de código com 4 espaços não contam.
 - Vetos, por nome de arquivo e não por palavra:
-  - trava: `.github/`, `.sandcastle/`, `.githooks/`, `scripts/fabrica/`, `scripts/freios/` e a extensão `crew-trava` (com `lib/chief-trava.ts`, onde está a regra dela);
+  - trava: `.github/`, `.sandcastle/`, `.githooks/`, `scripts/fabrica/`, `scripts/freios/`, as extensões `crew-trava` (com `lib/chief-trava.ts`, onde está a regra dela) e `crew-aprovacao`, e `scripts/crew_mesclar.py`;
   - publica ou apaga na conta do dono: só os arquivos de `PUBLICAM`, que fazem a chamada;
   - segredo e login: só os de `GUARDAM_SEGREDO`, que leem ou gravam o segredo, e `.env`;
   - licença; link simbólico e submódulo; lista de mudanças cortada; repositório fora de `NAO_PUBLICAM_DA_MAIN`.
 - PR com base fora da main espera a base, não o dono.
-- Arquivo novo que publica, apaga ou guarda segredo não está na lista até alguém pôr o nome dele: quem o prende é a resposta do revisor. O resto de `.pi/` (inclusive `crew-aprovacao.ts`), `crew.py`, `crew_mesclar.py`, `.agents/skills/`, `AGENTS.md` e os docs também dependem dela, na pergunta fechada `afrouxa_trava_ou_freio`.
+- Arquivo novo que publica, apaga ou guarda segredo não está na lista até alguém pôr o nome dele: quem o prende é a resposta do revisor. O resto de `.pi/`, `crew.py`, `.agents/skills/`, `AGENTS.md` e os docs também dependem dela, na pergunta fechada `afrouxa_trava_ou_freio`.
 - A resposta do revisor só conta com os campos exatos, sim ou não de verdade e motivo preenchido. Fora disso, é sem volta.
 - Arquivo que um serviço ligado usa não prende mais. Vira aviso ao revisor, que confere se reverter o commit basta.
 
