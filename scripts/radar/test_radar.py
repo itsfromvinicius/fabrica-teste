@@ -26,7 +26,7 @@ class Rede:
     def __init__(self, paginas):
         self.paginas, self.pedidos = paginas, []
 
-    def __call__(self, url, guardado=None):
+    def __call__(self, url, guardado=None, hosts=()):
         self.pedidos.append((url, guardado))
         resposta = self.paginas.get(url)
         if resposta is None:
@@ -118,6 +118,47 @@ class Visita(unittest.TestCase):
         self.assertEqual(self.visitar(falsa, (MAPA,))["novidades"], 1)
         self.visitar(falsa, (MAPA,), depois=12)
         self.assertEqual([url for url, _ in falsa.pedidos].count("https://b.test/news/ruim"), 2)
+
+    def test_mapa_e_feed_so_no_host_da_fonte_e_em_https(self):
+        fora = ("http://b.test/news/a", "https://mau.test/news/a", "https://127.0.0.1/news/a")
+        urls = "".join(f"<url><loc>{u}</loc><lastmod>2030-05-10</lastmod></url>" for u in fora)
+        pagina = '<meta property="og:title" content="Model falso"/>"datePublished":"2030-05-10"'
+        feed = rss("Model de fora").replace("https://a.test/0", "https://mau.test/0")
+        falsa = Rede({MAPA.url: f"<urlset>{urls}</urlset>", FEED.url: feed, **dict.fromkeys(fora, pagina)})
+        self.assertEqual(self.visitar(falsa, (MAPA, FEED))["novidades"], 0)
+        self.assertFalse(set(fora) & {url for url, _ in falsa.pedidos})
+
+    def test_resposta_torta_vira_erro_so_da_fonte(self):
+        def torta(nome, leitor):
+            return Fonte(nome, "Empresa", "noticia", leitor, f"https://{nome}.test/x")
+
+        ano_um = rss("Agent").replace("2030-05-10T11:00:00Z", "0001-01-01T00:00:00+14:00")
+        casos = {
+            "erro-mercado": ("polymarket", '{"error":"x"}'),
+            "erro-hf": ("hf", '{"error":"x"}'),
+            "fundo": ("hf", "[" * 100000),
+            "ano": ("feed", ano_um),
+            "surrogate": ("hf", '[{"id":"a/\\ud800","createdAt":"2030-05-10T11:00:00Z"}]'),
+        }
+        fontes = [torta(nome, leitor) for nome, (leitor, _) in casos.items()]
+        paginas = {f.url: casos[f.nome][1] for f in fontes}
+        resultado = self.visitar(Rede({**paginas, FEED.url: rss("Model bom")}), (*fontes, FEED))
+        self.assertEqual((resultado["novidades"], set(resultado["erros"])), (1, set(casos)))
+        estado = json.loads((self.pasta / "estado.json").read_text(encoding="utf-8"))
+        self.assertEqual(estado["fontes"]["feed"]["condicao"], {"If-None-Match": "v1"})
+
+    def test_429_numa_pagina_faz_a_fonte_esperar(self):
+        nomes = ("boa", "limite", "depois")
+        urls = "".join(f"<url><loc>https://b.test/news/{n}</loc><lastmod>2030-05-10</lastmod></url>" for n in nomes)
+        boa = '<meta property="og:title" content="Model bom"/>"datePublished":"2030-05-10"'
+        falsa = Rede({MAPA.url: f"<urlset>{urls}</urlset>", "https://b.test/news/boa": boa,
+                      "https://b.test/news/limite": rede.Falhou("HTTP 429", 3600), "https://b.test/news/depois": boa})
+        resultado = self.visitar(falsa, (MAPA,))
+        self.assertEqual((resultado["novidades"], resultado["erros"]), (1, {"mapa": "HTTP 429"}))
+        antes = len(falsa.pedidos)
+        self.visitar(falsa, (MAPA,), depois=12)
+        self.assertEqual(len(falsa.pedidos), antes)
+        self.assertNotIn("https://b.test/news/depois", [url for url, _ in falsa.pedidos])
 
     def test_tabela_nao_deixa_o_titulo_quebrar_o_link(self):
         self.visitar(Rede({FEED.url: rss("Agent ](https://mau.test) | x")}))

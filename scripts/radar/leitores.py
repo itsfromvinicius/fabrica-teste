@@ -29,6 +29,7 @@ def item(ident, titulo, link, data):
     titulo = " ".join((titulo or "").split())[:300]
     if not (quando and titulo and str(link).startswith("https://")):
         return None
+    f"{ident}{titulo}{link}".encode()
     return {"id": ident, "texto": titulo, "link": link, "data": quando.isoformat(), "so_dia": False}
 
 

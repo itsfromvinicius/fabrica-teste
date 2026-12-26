@@ -1,4 +1,5 @@
 from typing import NamedTuple
+from urllib.parse import urlsplit
 
 
 class Fonte(NamedTuple):
@@ -8,6 +9,10 @@ class Fonte(NamedTuple):
     leitor: str
     url: str
     filtro: tuple = ()
+    outros_hosts: tuple = ()
+
+    def hosts(self):
+        return (urlsplit(self.url).hostname, *self.outros_hosts)
 
 
 def _github(nome, empresa, repo):
@@ -51,7 +56,8 @@ FONTES = (
     _github("claude-code", "Anthropic", "anthropics/claude-code"),
     _status("status-claude", "Anthropic", "https://status.claude.com/history.atom"),
     Fonte("openai-news", "OpenAI", "noticia", "feed", "https://openai.com/news/rss.xml"),
-    Fonte("codex-changelog", "OpenAI", "changelog", "feed", "https://developers.openai.com/codex/changelog/rss.xml"),
+    Fonte("codex-changelog", "OpenAI", "changelog", "feed", "https://learn.chatgpt.com/docs/changelog/rss.xml",
+          outros_hosts=("developers.openai.com",)),
     _github("codex", "OpenAI", "openai/codex"),
     _hf("OpenAI", "openai"),
     _status("status-openai", "OpenAI", "https://status.openai.com/history.atom"),
@@ -62,7 +68,8 @@ FONTES = (
     Fonte("xai-news", "xAI", "noticia", "sitemap", "https://x.ai/sitemap.xml", ("/news/",)),
     _hf("xAI", "xai-org"),
     _status("status-xai", "xAI", "https://status.x.ai/feed.xml"),
-    Fonte("spacex-updates", "SpaceX", "noticia", "spacex", "https://content.spacex.com/api/spacex-website/updates"),
+    Fonte("spacex-updates", "SpaceX", "noticia", "spacex", "https://content.spacex.com/api/spacex-website/updates",
+          outros_hosts=("www.spacex.com",)),
     Fonte("deepmind", "Google", "noticia", "feed", "https://deepmind.google/blog/rss.xml"),
     Fonte("gemini-blog", "Google", "noticia", "feed", "https://blog.google/products/gemini/rss/"),
     _github("gemini-cli", "Google", "google-gemini/gemini-cli"),

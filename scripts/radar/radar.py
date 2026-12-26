@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 from scripts.coletor import guarda
@@ -22,36 +23,43 @@ def _faltam(fonte, corpo, vistas, agora):
     return [
         (link, mudou.isoformat())
         for link, mudou in leitores.sitemap(corpo, fonte.filtro)
-        if agora - mudou < GUARDA and vistas.get(link) != mudou.isoformat()
+        if rede.aceito(link, fonte.hosts()) and agora - mudou < GUARDA and vistas.get(link) != mudou.isoformat()
     ]
 
 
 def _paginas(faltam, estado, baixar):
-    achados, falhou = [], False
+    achados, falha = [], None
     for link, mudou in faltam[:PAGINAS_POR_VISITA]:
         try:
             achado = leitores.pagina(_abrir(link, estado, baixar)[0] or "", link)
-        except rede.Falhou:
-            falhou = True
+        except rede.Falhou as erro:
+            falha = erro
+            if erro.espera:
+                return achados, True, falha
             continue
         estado["paginas"][link] = mudou
         if achado:
             achados.append(achado)
-    return achados, len(faltam) > PAGINAS_POR_VISITA, falhou
+    return achados, len(faltam) > PAGINAS_POR_VISITA, falha
 
 
 def _ler(fonte, estado, agora, baixar):
     ficha = estado.setdefault("fontes", {}).setdefault(fonte.nome, {})
     corpo, condicao = _abrir(fonte.url, estado, baixar, ficha.get("condicao"))
     if corpo is None:
-        return [], False
+        return [], False, None
     if fonte.leitor == "sitemap":
         faltam = _faltam(fonte, corpo, estado.setdefault("paginas", {}), agora)
-        achados, sobrou, falhou = _paginas(faltam, estado, baixar)
+        achados, sobrou, falha = _paginas(faltam, estado, baixar)
     else:
-        achados, sobrou, falhou = getattr(leitores, fonte.leitor)(corpo, fonte), False, False
-    ficha["condicao"] = {} if sobrou or falhou else condicao
-    return achados, sobrou
+        achados, sobrou, falha = getattr(leitores, fonte.leitor)(corpo, fonte), False, None
+    ficha["condicao"] = {} if sobrou or falha else condicao
+    return achados, sobrou, falha
+
+
+def _anotar(ficha, erro, agora):
+    ficha["erro"] = str(erro) if isinstance(erro, rede.Falhou) else f"formato inesperado ({type(erro).__name__})"
+    ficha["espera_ate"] = (agora + timedelta(seconds=getattr(erro, "espera", 0))).isoformat()
 
 
 def _visitar_fonte(fonte, estado, agora, baixar):
@@ -59,13 +67,15 @@ def _visitar_fonte(fonte, estado, agora, baixar):
     if ficha.get("espera_ate", "") > agora.isoformat():
         return []
     try:
-        achados, sobrou = _ler(fonte, estado, agora, baixar)
-    except (rede.Falhou, ValueError, KeyError, TypeError, SyntaxError) as erro:
-        ficha["erro"] = str(erro) if isinstance(erro, rede.Falhou) else f"formato inesperado ({type(erro).__name__})"
-        ficha["espera_ate"] = (agora + timedelta(seconds=getattr(erro, "espera", 0))).isoformat()
+        achados, sobrou, falha = _ler(fonte, estado, agora, partial(baixar, hosts=fonte.hosts()))
+        achados = [achado for achado in achados if rede.aceito(achado["link"], fonte.hosts())]
+    except Exception as erro:
+        _anotar(ficha, erro, agora)
         return []
     inicio = not ficha.get("iniciada")
     ficha.update(erro="", espera_ate="", ok_em=agora.isoformat(), iniciada=not (inicio and sobrou))
+    if falha and falha.espera:
+        _anotar(ficha, falha, agora)
     extra = {"fonte": fonte.nome, "empresa": fonte.empresa, "tipo": fonte.tipo, "inicio": inicio}
     return [{**achado, **extra} for achado in achados]
 
