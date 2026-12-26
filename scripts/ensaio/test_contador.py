@@ -47,7 +47,7 @@ def clicar(cliques):
 
 
 
-class Textos(HTMLParser):
+class LeitorDeTextos(HTMLParser):
     def __init__(self):
         super().__init__()
         self.pilha, self.achados = [], []
@@ -66,7 +66,7 @@ class Textos(HTMLParser):
 
 
 def textos():
-    leitor = Textos()
+    leitor = LeitorDeTextos()
     leitor.feed(ler_pagina())
     return leitor.achados
 
