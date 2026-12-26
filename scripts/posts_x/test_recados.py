@@ -5,11 +5,12 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from scripts.posts_x import marcar, recados, revisar, toque
 from scripts.posts_x.test_toque import ComToque
 
-PAPEIS = {"escritor": "quem-escreve", "saida": "quem-posta", "chefe": "chief"}
+PAPEIS = {"escritor": "quem-escreve", "saida": "quem-posta", "frente": "quem-cuida", "chefe": "chief"}
 INICIO = datetime.fromisoformat("2026-01-05T10:00:00+01:00")
 
 
@@ -21,10 +22,20 @@ class Recados(unittest.TestCase):
         (self.pasta / "revisar").mkdir(parents=True)
         self.estado.mkdir()
         (self.estado / "papeis.json").write_text(json.dumps(PAPEIS))
+        self.marcas = [self.estado / f"agy-{n}.reset" for n in (1, 2)]
+        troca = mock.patch.object(recados, "COTAS", self.estado)
+        troca.start()
+        self.addCleanup(troca.stop)
         post = {"id": "a", "titulo": "A", "estado": "para revisar", "comentarios": []}
         revisar.gravar(self.pasta, {"posts": [post | {"versoes": [{"n": 1, "texto": "one", "imagem": ""}]}]})
         self.agora, self.ditos, self.vivos, self.aceita = INICIO, [], {"quem-escreve", "quem-posta"}, True
         self.minuto(0)
+
+    def cota(self, *voltas, idades=(0, 0)):
+        for marca, volta, idade in zip(self.marcas, voltas, idades, strict=True):
+            marca.write_text(volta if isinstance(volta, str) else str((INICIO + timedelta(minutes=volta)).timestamp()))
+            gravada = (self.agora - timedelta(minutes=idade)).timestamp()
+            os.utime(marca, (gravada, gravada))
 
     def mandar(self, nome, mensagem):
         if self.aceita:
@@ -103,14 +114,66 @@ class Recados(unittest.TestCase):
         self.minuto()
         self.assertEqual([len(self.ditos), self.para("chief")], [1, []])
 
-    def test_quinze_minutos_sem_versao_nova_avisa_o_chief_uma_vez(self):
+    def test_quinze_minutos_sem_versao_nova_avisa_a_frente_uma_vez(self):
         self.anotar("mais curto", "u1")
         self.minuto()
         self.minuto(14)
-        self.assertEqual(self.para("chief"), [])
+        self.assertEqual(self.para("quem-cuida"), [])
         for _ in range(4):
             self.minuto()
-        self.assertEqual(len(self.para("chief")), 1)
+        self.assertEqual((len(self.para("quem-cuida")), self.para("chief")), (1, []))
+
+    def test_sem_frente_nos_papeis_o_atraso_vai_ao_chief(self):
+        (self.estado / "papeis.json").write_text(json.dumps({k: v for k, v in PAPEIS.items() if k != "frente"}))
+        self.anotar("mais curto", "u1")
+        self.minuto()
+        self.minuto(15)
+        self.tocar("agora", aviso="NÃO SEI se saiu")
+        self.minuto()
+        self.minuto()
+        self.assertEqual(len(self.para("chief")), 2)
+
+    def atrasar(self, uid, *voltas, idades=(0, 0)):
+        self.ditos.clear()
+        self.anotar("mais curto", uid)
+        self.minuto()
+        self.agora += timedelta(minutes=15)
+        self.cota(*voltas, idades=idades)
+        self.minuto(0)
+        return len(self.para("quem-cuida"))
+
+    def test_as_duas_contas_recusadas_ha_pouco_calam(self):
+        self.assertEqual(self.atrasar("u1", 500, 400), 0)
+        self.assertEqual(self.atrasar("u2", 500, 400, idades=(19, 1)), 0)
+
+    def test_quando_a_primeira_conta_volta_recomecam_os_quinze_minutos(self):
+        self.assertEqual(self.atrasar("u1", 100, 20), 0)
+        self.minuto(18)
+        self.assertEqual(self.para("quem-cuida"), [])
+        self.minuto()
+        self.minuto(5)
+        self.assertEqual(len(self.para("quem-cuida")), 1)
+
+    def test_marca_velha_vencida_ou_ilegivel_numa_conta_nao_cala(self):
+        casos = (((500, -5), (0, 0)), ((500, 500), (0, 21)), ((500, 500), (21, 0)), (("", 9000), (0, 0)), (("logo", 9000), (0, 0)), (("inf", "inf"), (0, 0)), (("nan", 9000), (0, 0)))
+        for n, (voltas, idades) in enumerate(casos):
+            with self.subTest(voltas=voltas, idades=idades):
+                self.assertEqual(self.atrasar(f"u{n}", *voltas, idades=idades), 1)
+
+    def test_marca_ausente_nao_cala(self):
+        self.cota(500, 500)
+        self.marcas[1].unlink()
+        self.anotar("mais curto", "u1")
+        self.minuto()
+        self.minuto(15)
+        self.assertEqual(len(self.para("quem-cuida")), 1)
+
+    def test_cota_zerada_nao_cala_resultado_incerto(self):
+        self.cota(500, 500)
+        self.tocar("agora", aviso="NÃO SEI se saiu")
+        self.minuto()
+        self.minuto()
+        self.assertEqual([len(self.para(nome)) for nome in ("quem-cuida", "quem-posta", "chief")], [1, 1, 1])
 
     def test_os_quinze_minutos_contam_da_entrega(self):
         self.vivos.discard("quem-escreve")
@@ -118,7 +181,7 @@ class Recados(unittest.TestCase):
         self.minuto(20)
         self.vivos.add("quem-escreve")
         self.minuto()
-        self.assertEqual((len(self.para("quem-escreve")), self.para("chief")), (1, []))
+        self.assertEqual((len(self.para("quem-escreve")), self.para("quem-cuida")), (1, []))
 
     def test_resultado_incerto_vai_a_quem_posta_e_ao_chief_uma_vez(self):
         for frase in ("NÃO SEI se saiu. Confira no X", "Saiu PELA METADE: 1 de 2 no ar", "post a parado (caiu): 1 de 2 no ar. Não repito sozinho."):
@@ -149,7 +212,7 @@ class Recados(unittest.TestCase):
         revisar.nova_versao(dados["posts"][0], "two", "", "mais curto")
         revisar.gravar(self.pasta, dados)
         self.minuto(30)
-        self.assertEqual(self.para("chief"), [])
+        self.assertEqual(self.para("quem-cuida") + self.para("chief"), [])
 
     def test_o_aviso_do_app_vai_inteiro_e_o_vazio_nao_conta(self):
         self.tocar("agora", aviso="x-posts: SAIU pela API: https://x.com/exemplo/1")
