@@ -8,6 +8,7 @@ from ipaddress import ip_address
 DESTINOS = {"oauth2.googleapis.com", "daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "aicode.googleapis.com"}
 SO_NA_ABERTURA = "www.googleapis.com"
 ESPERA_S = 600
+TETO_DE_CONEXOES = 32
 TETO_DA_ABERTURA_TLS = 1 << 16
 NOME_DO_SERVIDOR, NOME_CIFRADO = 0, 0xFE0D
 ENFEITE_OU_ABERTURA_DE_FORA = b"\0"
@@ -124,11 +125,25 @@ def atender(cliente, recusados, abertura):
 
 
 def servir(escuta, recusados):
-    abertura = threading.Lock()
+    abertura, vagas = threading.Lock(), threading.BoundedSemaphore(TETO_DE_CONEXOES)
+
+    def ocupar_vaga(cliente):
+        try:
+            atender(cliente, recusados, abertura)
+        finally:
+            vagas.release()
+
     with suppress(OSError):
         while True:
             cliente = escuta.accept()[0]
-            threading.Thread(target=atender, args=(cliente, recusados, abertura), daemon=True).start()
+            if not vagas.acquire(blocking=False):
+                cliente.close()
+                continue
+            try:
+                threading.Thread(target=ocupar_vaga, args=(cliente,), daemon=True).start()
+            except RuntimeError:
+                vagas.release()
+                cliente.close()
 
 
 @contextmanager
