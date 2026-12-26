@@ -30,7 +30,7 @@ class LimparExemplo(unittest.TestCase):
         self.arquivo = self.pasta / "novidades-exemplo.jsonl"
 
     def gravar(self, *linhas):
-        self.pasta.mkdir()
+        self.pasta.mkdir(exist_ok=True)
         self.arquivo.write_bytes("".join(linhas).encode())
 
     def conferir(self, *linhas):
@@ -46,8 +46,7 @@ class LimparExemplo(unittest.TestCase):
         for fuso in (UTC, FORTALEZA):
             with self.subTest(fuso=fuso):
                 no_limite = com_idade("limite", fuso, days=7)
-                self.pasta.mkdir(exist_ok=True)
-                self.arquivo.write_text(no_limite + com_idade("passou", fuso, days=7, seconds=1), encoding="utf-8")
+                self.gravar(no_limite, com_idade("passou", fuso, days=7, seconds=1))
                 self.assertEqual(limpar(self.pasta, 7, AGORA), 1)
                 self.conferir(no_limite)
 
@@ -56,8 +55,7 @@ class LimparExemplo(unittest.TestCase):
             with self.subTest(agora=agora):
                 no_limite = linha("limite", (agora - timedelta(days=7)).isoformat())
                 passou = linha("passou", (agora - timedelta(days=7, seconds=1)).isoformat())
-                self.pasta.mkdir(exist_ok=True)
-                self.arquivo.write_text(no_limite + passou, encoding="utf-8")
+                self.gravar(no_limite, passou)
                 self.assertEqual(limpar(self.pasta, 7, agora.astimezone(ZoneInfo("America/New_York"))), 1)
                 self.conferir(no_limite)
 
