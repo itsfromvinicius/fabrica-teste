@@ -1,0 +1,110 @@
+import json
+import threading
+import urllib.error
+import urllib.request
+from datetime import timedelta
+from pathlib import Path
+
+from scripts.posts_x import app, mao, marcar, responder, revisar
+from scripts.posts_x.test_app import Base
+
+COISA = '<img src=x onerror="window.furo = 1"> & "aspas"'
+
+
+class ComRascunhos(Base):
+    def item(self, numero, horas, **mais):
+        momento = marcar.agora_no_fuso(self.pasta) - timedelta(hours=horas)
+        link = f"https://x.com/exemplo_ana/status/{numero}"
+        cru = {"id": numero, "link": link, "autor": "exemplo_ana", "texto": "Dois agentes travaram.", "publicado_em": momento.isoformat()}
+        return cru | {"reply": "No mesmo passo?", "quote": "Saber onde parou é o difícil."} | mais
+
+    def escrever(self, *itens, dias=0):
+        dia = marcar.agora_no_fuso(self.pasta) - timedelta(days=dias)
+        arquivo = self.pasta.parent / responder.PASTA / "rascunhos" / f"{dia:%Y-%m-%d}.json"
+        arquivo.parent.mkdir(parents=True, exist_ok=True)
+        arquivo.write_text(json.dumps({"sininho": list(itens), "tentados": []}), encoding="utf-8")
+
+    def ids(self):
+        return [item["id"] for item in responder.dados(self.pasta)["itens"]]
+
+    def anotado(self):
+        arquivo = self.pasta.parent / responder.PASTA / "retorno.jsonl"
+        return [json.loads(linha) for linha in arquivo.read_text(encoding="utf-8").splitlines()]
+
+
+class Lista(ComRascunhos):
+    def test_le_hoje_e_ontem_o_mais_novo_primeiro_e_so_de_24_horas(self):
+        self.escrever(self.item("1", 23), self.item("3", 25), dias=1)
+        self.escrever(self.item("2", 1))
+        self.assertEqual(self.ids(), ["2", "1"])
+
+    def test_sem_arquivo_fica_vazia_e_arquivo_estragado_avisa(self):
+        self.assertEqual(responder.dados(self.pasta), {"itens": [], "falha": False, "aviso": None})
+        self.escrever(self.item("1", 1))
+        arquivo = next((self.pasta.parent / responder.PASTA / "rascunhos").iterdir())
+        arquivo.write_text("{", encoding="utf-8")
+        self.assertEqual(responder.dados(self.pasta), {"itens": [], "falha": True, "aviso": None})
+
+    def test_item_torto_ou_com_link_de_fora_nao_aparece(self):
+        tortos = [self.item("1", 1, link="javascript:alert(1)"), self.item("2", 1, link="https://x.com/a/status/9")]
+        tortos += [self.item("3", 1, publicado_em="ontem"), self.item("4", 1, reply="", quote=""), "solto"]
+        self.escrever(*tortos, self.item("5", 1, quote=""))
+        [item] = responder.dados(self.pasta)["itens"]
+        self.assertEqual((item["id"], list(item["rascunhos"])), ("5", ["reply"]))
+
+    def test_usei_tira_so_o_botao_usado_e_nao_serve_tira_o_item(self):
+        self.escrever(self.item("1", 1), self.item("2", 2))
+        responder.registrar(self.pasta, {"id": "1", "o_que": "usei", "tipo": "reply", "texto": "Mudei o texto."})
+        self.assertEqual(list(responder.dados(self.pasta)["itens"][0]["rascunhos"]), ["quote"])
+        responder.registrar(self.pasta, {"id": "2", "o_que": "nao_serve"})
+        self.assertEqual(self.ids(), ["1"])
+        um, dois = self.anotado()
+        self.assertEqual((um["autor"], um["o_que"], um["tipo"], um["texto"]), ("exemplo_ana", "usei", "reply", "Mudei o texto."))
+        self.assertEqual(set(dois), {"id", "autor", "o_que", "quando"})
+
+    def test_o_aviso_junta_so_os_novos_que_ainda_estao_na_lista(self):
+        self.escrever(self.item("1", 1), self.item("2", 2), self.item("3", 30))
+        arquivo = self.pasta.parent / responder.PASTA / "aviso.json"
+        arquivo.write_text(json.dumps({"quando": "q1", "ids": ["1", "2", "3"], "avisados": []}), encoding="utf-8")
+        self.assertEqual(responder.resumo(self.pasta), {"responder": 2, "aviso_responder": {"quando": "q1", "novos": 2}})
+        for numero in ("1", "2"):
+            responder.registrar(self.pasta, {"id": numero, "o_que": "nao_serve"})
+        self.assertEqual(responder.resumo(self.pasta), {"responder": 0, "aviso_responder": None})
+
+    def test_pedido_que_nao_serve_nao_anota_nada(self):
+        self.escrever(self.item("1", 1))
+        for pedido in ({"id": "9", "o_que": "nao_serve"}, {"id": "1", "o_que": "postei"}, {"id": "1", "o_que": "usei", "tipo": "reply", "texto": " "}):
+            with self.assertRaises(revisar.Recusa):
+                responder.registrar(self.pasta, pedido)
+        self.assertFalse((self.pasta.parent / responder.PASTA / "retorno.jsonl").exists())
+
+
+class PeloApp(ComRascunhos):
+    def setUp(self):
+        super().setUp()
+        self.servidor = app.servidor(self.pasta, 0, Path(app.__file__).with_name("telas"), None)
+        self.servidor.avisar = lambda *_: None
+        threading.Thread(target=self.servidor.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(self.servidor.server_close)
+        self.addCleanup(self.servidor.shutdown)
+
+    def pedir(self, caminho, corpo=None, cabecalho=True):
+        url = f"http://127.0.0.1:{self.servidor.server_port}/app/{caminho}"
+        cabecalhos = {mao.CABECALHO: "1"} if cabecalho else {}
+        pedido = urllib.request.Request(url, data=corpo and json.dumps(corpo).encode(), headers=cabecalhos)
+        with urllib.request.urlopen(pedido, timeout=5) as resposta:
+            return json.loads(resposta.read())
+
+    def test_a_lista_conta_no_app_e_o_toque_fica_gravado(self):
+        self.escrever(self.item("1", 1, texto=COISA))
+        self.assertEqual(self.pedir("dados.json")["responder"], 1)
+        self.assertEqual(self.pedir("responder.json")["itens"][0]["texto"], COISA)
+        self.pedir("responder", {"id": "1", "o_que": "nao_serve"})
+        self.assertEqual(self.pedir("responder.json")["itens"], [])
+
+    def test_sem_o_cabecalho_nao_anota(self):
+        self.escrever(self.item("1", 1))
+        with self.assertRaises(urllib.error.HTTPError) as erro:
+            self.pedir("responder", {"id": "1", "o_que": "nao_serve"}, cabecalho=False)
+        self.assertEqual(erro.exception.code, 403)
+        self.assertEqual(self.ids(), ["1"])

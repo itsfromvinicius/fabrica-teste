@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from scripts.coletor import x_entrada
-from scripts.posts_x import checks, conectar, conferir, dono, escolha, fila, gasto, mao, marcar, na_mao, publicar, recados, revisar, robo_pc, toque, trecho
+from scripts.posts_x import checks, conectar, conferir, dono, escolha, fila, gasto, mao, marcar, na_mao, publicar, recados, responder, revisar, robo_pc, toque, trecho
 
 PORTA = 4490
 MAO_NA_REDE = 8490
@@ -106,7 +106,7 @@ def dados(pasta, a_mao=""):
     recusados = [{"id": p["id"], "titulo": p["titulo"]} for p in posts if p["estado"] == "recusado"]
     posts = [p for p in posts if p["estado"] != "recusado"]
     da_tela = {"caminhos": escolha.lista(pasta), "caminho_padrao": escolha.padrao(estado)}
-    da_tela |= {"agora": vista.agora.isoformat(), "fuso": str(fila.fuso(pasta) or "")}
+    da_tela |= {"agora": vista.agora.isoformat(), "fuso": str(fila.fuso(pasta) or "")} | responder.resumo(pasta)
     return da_tela | {"automatico": automatico, "sugestao_hora": marcar.SUGESTAO, "posts": posts, "recusados": recusados}
 
 
@@ -196,6 +196,8 @@ def _por_fora(pasta, acao, pedido, caminhos):
 def agir(pasta, acao, pedido, caminhos=None):
     if acao in ("agora", "agendar"):
         return _publicar(pasta, acao, pedido, caminhos)
+    if acao == "responder":
+        return responder.registrar(pasta, pedido), None
     _robo_com_o_post(pasta, acao, pedido)
     if acao in ("comentar", "editar", "recusar"):
         return _mudar(acao, pasta, pedido)
@@ -312,6 +314,11 @@ class Pedido(mao.Pedido):
         revisar.registrar(self.server.pasta, acao="conectar: o X voltou", post="", ok=codigo == 200, codigo=codigo)
         return self._html(codigo, corpo)
 
+    def _lido(self, caminho):
+        if caminho == "/app/responder.json":
+            return responder.dados(self.server.pasta)
+        return recados.com_recebidos(dados(self.server.pasta, self.server.a_mao), self.server.recados)
+
     def do_GET(self):
         partes = urlsplit(self.path)
         caminho = partes.path
@@ -327,8 +334,8 @@ class Pedido(mao.Pedido):
             self.send_header("Location", "app/")
             self.end_headers()
             return None
-        if caminho == "/app/dados.json":
-            return self._json(200, recados.com_recebidos(dados(self.server.pasta, self.server.a_mao), self.server.recados))
+        if caminho in ("/app/dados.json", "/app/responder.json"):
+            return self._json(200, self._lido(caminho))
         if caminho.startswith("/app/img/"):
             return self._imagem_do_app(caminho.removeprefix("/app/img/"))
         if caminho.startswith("/app/"):

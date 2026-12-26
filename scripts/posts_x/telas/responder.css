@@ -1,0 +1,14 @@
+#app { overflow-y: auto; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); width: 100%; max-width: 620px; margin: 0 auto; }
+.nada { padding: 24px 0; font-size: 18px; font-weight: 600; }
+.ruim { color: var(--ruim); }
+article { display: grid; gap: 10px; padding: 16px 0; border-bottom: 2px solid var(--tinta); }
+.quem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--apoio); }
+.quem b { color: var(--tinta); }
+.quem a { margin-left: auto; display: inline-flex; align-items: center; min-height: 44px; color: var(--tinta); font-weight: 700; }
+.dele { white-space: pre-line; overflow-wrap: anywhere; font-size: 17px; line-height: 1.35; }
+.rascunho { display: grid; gap: 6px; }
+.rascunho label { display: grid; gap: 4px; }
+.selo { justify-self: start; padding: 3px 10px; background: var(--tinta); color: #fff; font-size: 14px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.rascunho textarea { width: 100%; padding: 8px 10px; border: 2px solid var(--tinta); font-weight: 500; resize: vertical; }
+.abrir { display: flex; align-items: center; justify-content: center; min-height: 50px; background: var(--marca); color: var(--sobre); font-weight: 750; text-decoration: none; }
+.nao { justify-self: start; min-height: 44px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }

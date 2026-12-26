@@ -1,6 +1,6 @@
 import {
   $, S, icone, limpo, hoje, numero, semana, curto, nomeDia, dinheiro, situacao, posts, post, parado, decidir, titulo,
-  caminhoDe, quando, doDia, marcados, semanaToda, vazios, alvo, falhas, barrado, ligadosHoje, mini, botaoLeve,
+  caminhoDe, quando, doDia, marcados, semanaToda, vazios, alvo, falhas, barrado, ligadosHoje, mini, botaoLeve, lembrado,
 } from './nucleo.mjs';
 import {
   acoesDe, botaoAgora, comEscritor, estadoDe, noRobo, recado, travaDoDia,
@@ -81,7 +81,14 @@ function faixas(p) {
     const texto = guardadas ? `${guardadas} ${guardadas > 1 ? 'mudanças guardadas' : 'mudança guardada'} aqui. Só vale quando a internet voltar.` : 'O que já está marcado sai na hora.';
     partes.push(`<p class="faixa">${icone('sem')}<span><b>Sem internet.</b> ${texto}</span></p>`);
   }
-  return partes.join('') + esquecidas(p) + refazendo(p);
+  return partes.join('') + novosParaResponder() + esquecidas(p) + refazendo(p);
+}
+
+function novosParaResponder() {
+  const a = S.dados.aviso_responder;
+  if (!a || lembrado('aviso-responder') === a.quando) return '';
+  const frase = a.novos > 1 ? `${a.novos} posts novos para responder.` : '1 post novo para responder.';
+  return `<p class="faixa novos"><span><b>${frase}</b></span><a href="responder.html">Ver</a></p>`;
 }
 
 const conectar = f => (f.id === 'conta' ? ' <a href="../conectar">Conectar</a>' : '');
@@ -173,6 +180,7 @@ export function pintar() {
   const antes = papel && { id: papel.dataset.rola, y: papel.scrollTop, aberto: Boolean($('details.recado')?.open) };
   const devolver = guardarVideos();
   $('#app').innerHTML = desenhar();
+  $('.abas b').textContent = S.dados.responder || '';
   devolver();
   ajustarImagens();
   rolarFila();
