@@ -27,7 +27,7 @@ class Recados(unittest.TestCase):
         troca.start()
         self.addCleanup(troca.stop)
         post = {"id": "a", "titulo": "A", "estado": "para revisar", "comentarios": []}
-        revisar.gravar(self.pasta, {"posts": [post | {"versoes": [{"n": 1, "texto": "one", "imagem": ""}]}]})
+        revisar.gravar(self.pasta, {"posts": [post | {"versoes": [{"n": 1, "texto": "one", "imagem": "", "checado": True}]}]})
         self.surdos = set()
         self.agora, self.ditos, self.vivos, self.aceita = INICIO, [], {"quem-escreve", "quem-posta"}, True
         self.minuto(0)

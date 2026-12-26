@@ -16,6 +16,7 @@ MAIOR_PEDIDO = 8 * 1024 * 1024
 MAIS_NOTAS = 100
 PNG = b"\x89PNG"
 NOME = re.compile(r"[0-9a-f]{12}\.(?:png|mp4)")
+SEM_REVISAO = "Texto ainda sem revisão: não dá para postar"
 SO_PARA_VER = "Vídeo ainda é só para ver aqui. Nada foi enviado"
 
 
@@ -150,7 +151,15 @@ def ainda_aprovado(pasta, numero, versao):
 
 
 def aviso_texto(versao):
-    return "" if versao.get("checado") else "texto antigo, ainda sem revisão"
+    return "" if versao.get("checado") is True else SEM_REVISAO
+
+
+def textos_de(versao):
+    return [parte["texto"] for parte in (versao, versao.get("resposta")) if parte]
+
+
+def _ja_revisado(post, versao):
+    return any(not aviso_texto(antiga) and textos_de(antiga) == textos_de(versao) for antiga in post["versoes"])
 
 
 def nova_versao(post, frase, imagem, mudou):
@@ -278,6 +287,8 @@ def _salvar(pasta, post, pedido):
     _segurar(pasta, post)
     n = nova_versao(post, frase, imagem, "você trocou: " + " e ".join(trocas))
     post["versoes"][-1] |= resposta | {"uid": pedido.get("uid")}
+    if _ja_revisado(post, post["versoes"][-1]):
+        post["versoes"][-1]["checado"] = True
     return {"n": n}, f"x-posts: o dono SALVOU {' e '.join(trocas)} na versão {n} de {post['id']} (página de revisar)"
 
 
@@ -303,6 +314,8 @@ def _aprovar(pasta, post, pedido):
     versao = _conferir_base(post, pedido)
     if tem_video(versao):
         raise Recusa(SO_PARA_VER)
+    if aviso_texto(versao):
+        raise Recusa(SEM_REVISAO)
     for parte in (versao, versao.get("resposta")):
         if parte and texto.tamanho(parte["texto"]) > texto.LIMITE:
             raise Recusa(f"tem {texto.tamanho(parte['texto'])} caracteres e o X só aceita {texto.LIMITE}")

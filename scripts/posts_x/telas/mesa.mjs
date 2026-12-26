@@ -94,7 +94,6 @@ function novosParaResponder() {
 const conectar = f => (f.id === 'conta' ? ' <a href="../conectar">Conectar</a>' : '');
 function avisosDe(p, c) {
   const itens = falhas(p).map(f => `<li class="${f.bloqueia ? 'barra' : ''}">${limpo(f.frase)}${conectar(f)}</li>`);
-  if (p.aviso_texto) itens.push(`<li>${limpo(p.aviso_texto[0].toUpperCase() + p.aviso_texto.slice(1))}</li>`);
   if (c && !c.pronto) itens.unshift(`<li class="barra">${limpo(c.nome)}: ${limpo(c.motivo)}. Escolha outro</li>`);
   return itens;
 }

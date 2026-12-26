@@ -49,6 +49,8 @@ def partes_de(versao):
 def _conferir_o_que_ele_viu(versao):
     if revisar.tem_video(versao):
         raise revisar.Recusa(revisar.SO_PARA_VER)
+    if revisar.aviso_texto(versao):
+        raise revisar.Recusa(revisar.SEM_REVISAO)
     escondida = any(parte.get("imagens") not in (None, [], [parte["imagem"]]) for parte in partes_de(versao))
     if versao.get("mais") or escondida:
         raise revisar.Recusa("o post tem partes ou imagens que o app ainda não mostra. Nada foi enviado")
