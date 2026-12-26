@@ -60,6 +60,12 @@ class Guardar(unittest.TestCase):
             guarda.trocar(caminho, "novo")
         self.assertEqual(caminho.read_text(encoding="utf-8"), "antigo")
 
+    def test_troca_aceita_texto_e_bytes(self):
+        for conteudo, gravado in (("amanhã\n", "amanhã\n".encode()), (b"\xc3\n", b"\xc3\n")):
+            with self.subTest(conteudo=conteudo):
+                guarda.trocar(self.caminho, conteudo)
+                self.assertEqual(self.caminho.read_bytes(), gravado)
+
     def test_pasta_ja_nasce_fechada(self):
         modos = []
         with mock.patch.object(Path, "chmod", lambda pasta, _: modos.append(pasta.stat().st_mode & 0o077)):

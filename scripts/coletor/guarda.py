@@ -79,11 +79,12 @@ def _so_do_dono(caminho, modos):
     return os.open(caminho, modos, 0o600)
 
 
-def trocar(caminho, texto):
+def trocar(caminho, conteudo):
+    dados = conteudo if isinstance(conteudo, bytes) else conteudo.encode("utf-8")
     pasta_privada(caminho.parent)
     novo = caminho.with_name(caminho.name + ".novo")
-    with open(novo, "w", encoding="utf-8", opener=_so_do_dono) as arquivo:
-        arquivo.write(texto)
+    with open(novo, "wb", opener=_so_do_dono) as arquivo:
+        arquivo.write(dados)
     os.replace(novo, caminho)
 
 
