@@ -8,7 +8,7 @@ ARQUIVO = "novidades-exemplo.jsonl"
 
 def _momento(linha):
     try:
-        quando = datetime.fromisoformat(json.loads(linha)["data"])
+        quando = datetime.fromisoformat(json.loads(linha.decode("utf-8"))["data"])
     except (ValueError, KeyError, TypeError):
         return None
     return quando if quando.tzinfo else None
@@ -22,10 +22,10 @@ def limpar(pasta, dias, agora):
         return 0
     limite = agora - timedelta(days=dias)
     with guarda.tranca(pasta):
-        with open(arquivo, encoding="utf-8", newline="\n") as aberto:
+        with open(arquivo, "rb") as aberto:
             linhas = list(aberto)
         ficam = [linha for linha in linhas if (quando := _momento(linha)) is None or quando >= limite]
         apagados = len(linhas) - len(ficam)
         if apagados:
-            guarda.trocar(arquivo, "".join(ficam))
+            guarda.trocar(arquivo, b"".join(ficam))
     return apagados

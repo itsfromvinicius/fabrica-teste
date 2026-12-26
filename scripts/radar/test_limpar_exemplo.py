@@ -96,6 +96,13 @@ class LimparExemplo(unittest.TestCase):
         self.assertEqual(limpar(self.pasta, 7, AGORA), 1)
         self.conferir(*sem_data)
 
+    def test_linha_cortada_no_meio_da_letra_fica_e_nao_trava(self):
+        cortada = '{"texto": "amanhã'.encode()[:-1] + b"\n"
+        self.pasta.mkdir()
+        self.arquivo.write_bytes(cortada + com_idade("velho", days=8).encode())
+        self.assertEqual(limpar(self.pasta, 7, AGORA), 1)
+        self.assertEqual(self.arquivo.read_bytes(), cortada)
+
     def test_separador_unicode_no_texto_nao_parte_o_item(self):
         novo = com_idade("um\u2028dois", days=1)
         self.gravar(com_idade("tres\u2028quatro", days=8), novo)
