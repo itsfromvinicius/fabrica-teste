@@ -64,6 +64,17 @@ class EconomiaDoNeon(ComNeonDeMentira):
         self.pedidos()
         self.assertEqual(self.pedidos(texto=TERCEIRO)[2], ["copy"])
 
+    def test_mutante_lado_mal_respondido_volta_quando_o_texto_muda(self):
+        pulada = [r for r in respostas() if r["pergunta"] != "p-voz"]
+        inventada = respostas(p_voz={**NAO, "frase": "The oven sang."})
+        for ditas in (pulada, inventada):
+            with self.subTest(perguntas=len(ditas)):
+                self.responder(ditas, [])
+                self.pedidos(texto=TERCEIRO)
+                self.trocar_resposta(respostas())
+                _codigo, saida, lados = self.pedidos(texto=OUTRO)
+                self.assertEqual((lados, "AVISO" in saida), (["copy"], False))
+
     def test_mutante_so_a_devolucao_do_dono_abre_outra_revisao(self):
         self.pedidos()
         self.assertEqual(self.pedidos(texto=OUTRO)[2], [])

@@ -40,7 +40,7 @@ Ordem do dono em 26/12: gastar menos Neon na revisão, sem afrouxar pergunta nem
 |---|---|
 | Rascunho: `--so-codigo`, ou post sem `--post` | Só o código |
 | Texto escolhido para o dono: `--post ID` | A revisão inteira, uma vez |
-| O texto mudou depois da revisão | Só os lados que reprovaram (um "não" ou um achado) ou que ficaram sem resposta, uma vez |
+| O texto mudou depois da revisão | Só os lados que reprovaram (um "não" ou um achado) ou que têm pergunta sem resposta ou sem prova no texto, uma vez |
 | Mudou de novo | Nada: o comando avisa, e o texto vai ao dono com o aviso |
 | O dono devolveu ou recusou o post, pelo caderno | A conta recomeça |
 

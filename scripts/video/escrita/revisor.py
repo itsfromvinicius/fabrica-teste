@@ -296,7 +296,7 @@ def volta_para_quem_escreveu(respostas):
 
 
 def passou(revisao):
-    return not revisao.achados and not volta_para_quem_escreveu(revisao.respostas)
+    return not revisao.achados and not revisao.sem_prova and not volta_para_quem_escreveu(revisao.respostas)
 
 
 def _material(args):
