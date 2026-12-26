@@ -8,6 +8,8 @@ from pathlib import Path
 from scripts.crew_pasta import pasta_temporaria, sem_o_time
 
 ROOT = Path(__file__).resolve().parent.parent
+EXTENSAO_DO_WORKER = ".pi/extensions/crew-state.ts"
+REGRA = ".pi/extensions/lib/chief-trava.ts"
 HARNESS = """
 const [raiz, conversa, chamadas] = process.argv.slice(1);
 const handlers = {};
@@ -200,7 +202,7 @@ LIVRES_DO_AGENTE = {
     "laço com limite curto": "timeout 10 bash -c 'until test -f /tmp/x; do sleep 1; done'",
 }
 HARNESS_DO_AGENTE = (
-    HARNESS.replace("crew-trava.ts", "crew-state.ts")
+    HARNESS.replace(".pi/extensions/crew-trava.ts", EXTENSAO_DO_WORKER)
     .replace(
         "const ctx =",
         'await handlers.session_start({}, { mode: "tui", cwd: "/", sessionManager: { getSessionId: () => conversa } });\nconst ctx =',
@@ -238,6 +240,9 @@ class TravaDoWorker(unittest.TestCase):
                     "`crew.py avise` é só do chief",
                 ):
                     self.assertIn(saida, feito["reason"])
+
+    def test_a_extensao_do_worker_usa_a_regra_da_trava(self):
+        self.assertIn('from "./lib/%s"' % Path(REGRA).name, (ROOT / EXTENSAO_DO_WORKER).read_text(encoding="utf-8"))
 
     def test_deixa_passar_sleep_curto_e_o_que_e_do_repo(self):
         for nome, feito in zip(LIVRES_DO_AGENTE, self.bash(LIVRES_DO_AGENTE.values()), strict=True):
