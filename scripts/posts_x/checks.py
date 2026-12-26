@@ -2,7 +2,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cached_property, lru_cache
-from hashlib import sha256
+from hashlib import file_digest
 from pathlib import Path
 
 from scripts.coletor import guarda
@@ -114,10 +114,19 @@ def _imagem(pasta, partes):
         arquivo = pasta / "revisar/img" / parte["imagem"]
         if not arquivo.is_file():
             return _check("imagem", f"Falta a imagem da parte {indice}")
-        dados = arquivo.read_bytes()
-        if sha256(dados).hexdigest()[:12] != arquivo.stem or len(dados) > revisar.MAIOR_IMAGEM:
-            return _check("imagem", f"A imagem da parte {indice} não é a que foi guardada")
-    return _check("imagem")
+        if not _como_guardado(arquivo):
+            coisa, igual = ("O vídeo", "o que foi guardado") if revisar.eh_video(arquivo.name) else ("A imagem", "a que foi guardada")
+            return _check("imagem", f"{coisa} da parte {indice} não é {igual}")
+    so_para_ver = any(revisar.eh_video(p["imagem"]) for p in partes)
+    return _check("imagem", "Vídeo: só para ver por enquanto" if so_para_ver else "")
+
+
+def _como_guardado(arquivo):
+    maior = revisar.MAIOR_VIDEO if revisar.eh_video(arquivo.name) else revisar.MAIOR_IMAGEM
+    if arquivo.stat().st_size > maior:
+        return False
+    with open(arquivo, "rb") as aberto:
+        return file_digest(aberto, "sha256").hexdigest()[:12] == arquivo.stem
 
 
 def _conta():

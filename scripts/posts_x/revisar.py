@@ -11,10 +11,12 @@ from scripts.posts_x import fila, saiu, texto
 
 PAGINA = Path(__file__).with_name("revisar.html")
 MAIOR_IMAGEM = 5 * 1024 * 1024
+MAIOR_VIDEO = 512 * 1024 * 1024
 MAIOR_PEDIDO = 8 * 1024 * 1024
 MAIS_NOTAS = 100
 PNG = b"\x89PNG"
-NOME = re.compile(r"[0-9a-f]{12}\.png")
+NOME = re.compile(r"[0-9a-f]{12}\.(?:png|mp4)")
+SO_PARA_VER = "Vídeo ainda é só para ver aqui. Nada foi enviado"
 
 
 class Recusa(Exception):
@@ -37,7 +39,25 @@ def gravar(pasta, dados):
 def guardar_imagem(pasta, conteudo):
     if not conteudo.startswith(PNG) or len(conteudo) > MAIOR_IMAGEM:
         raise Recusa("a imagem precisa ser PNG de até 5 MB")
-    nome = hashlib.sha256(conteudo).hexdigest()[:12] + ".png"
+    return _guardar(pasta, conteudo, ".png")
+
+
+def guardar_video(pasta, conteudo):
+    if conteudo[4:8] != b"ftyp" or len(conteudo) > MAIOR_VIDEO:
+        raise Recusa("o vídeo precisa ser MP4 de até 512 MB")
+    return _guardar(pasta, conteudo, ".mp4")
+
+
+def eh_video(nome):
+    return str(nome).endswith(".mp4")
+
+
+def tem_video(versao):
+    return any(parte and eh_video(parte["imagem"]) for parte in (versao, versao.get("resposta")))
+
+
+def _guardar(pasta, conteudo, extensao):
+    nome = hashlib.sha256(conteudo).hexdigest()[:12] + extensao
     destino = guarda.pasta_privada(pasta / "revisar/img") / nome
     destino.write_bytes(conteudo)
     destino.chmod(0o600)
@@ -281,6 +301,8 @@ def _aprovar(pasta, post, pedido):
     _conferir_vivo(post)
     pela_metade = conferir_que_nao_saiu(pasta, post)
     versao = _conferir_base(post, pedido)
+    if tem_video(versao):
+        raise Recusa(SO_PARA_VER)
     for parte in (versao, versao.get("resposta")):
         if parte and texto.tamanho(parte["texto"]) > texto.LIMITE:
             raise Recusa(f"tem {texto.tamanho(parte['texto'])} caracteres e o X só aceita {texto.LIMITE}")

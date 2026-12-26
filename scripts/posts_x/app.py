@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from scripts.coletor import x_entrada
-from scripts.posts_x import checks, conectar, conferir, dono, escolha, fila, gasto, mao, marcar, na_mao, publicar, recados, revisar, robo_pc, toque
+from scripts.posts_x import checks, conectar, conferir, dono, escolha, fila, gasto, mao, marcar, na_mao, publicar, recados, revisar, robo_pc, toque, trecho
 
 PORTA = 4490
 MAO_NA_REDE = 8490
@@ -213,11 +213,11 @@ def agir(pasta, acao, pedido, caminhos=None):
 
 def _politica(regras, script):
     if not script:
-        return f"{regras}; img-src 'self'"
+        return f"{regras}; img-src 'self'; media-src 'self'"
     casa = "{0.scheme}://{0.netloc}".format(urlsplit(script))
     fontes = "".join(f"; {tipo}-src {casa}" for tipo in ("script", "connect", "frame"))
     regras = regras.replace("style-src", f"style-src {casa}")
-    return f"{regras}{fontes}; img-src 'self' {casa} data: blob:; media-src {casa} blob:"
+    return f"{regras}{fontes}; img-src 'self' {casa} data: blob:; media-src 'self' {casa} blob:"
 
 
 def _com_copiar(regras):
@@ -259,6 +259,8 @@ class Pedido(mao.Pedido):
         imagem = self.server.pasta / "revisar/img" / nome
         if not revisar.NOME.fullmatch(nome) or not imagem.is_file():
             return self._json(404, {"erro": "não existe"})
+        if revisar.eh_video(nome):
+            return trecho.entregar(self, imagem, "video/mp4")
         return self._responder(200, "image/png", imagem.read_bytes())
 
     def _tela_de_postar(self):
