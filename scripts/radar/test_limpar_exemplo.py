@@ -1,9 +1,12 @@
+import fcntl
 import json
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
+from scripts.coletor import guarda
 from scripts.radar.limpar_exemplo import limpar
 
 AGORA = datetime(2030, 5, 10, 12, 0, tzinfo=UTC)
@@ -51,7 +54,21 @@ class LimparExemplo(unittest.TestCase):
         self.gravar(com_idade("velho", days=8))
         self.assertEqual(limpar(self.pasta, 7, AGORA), 1)
         self.conferir()
-        self.assertEqual(list(self.pasta.iterdir()), [self.arquivo])
+        self.assertEqual({item.name for item in self.pasta.iterdir()}, {self.arquivo.name, ".tranca"})
+        self.assertEqual((self.pasta / ".tranca").read_bytes(), b"")
+
+    def test_troca_com_a_tranca_da_pasta(self):
+        self.gravar(com_idade("velho", days=8))
+        trocar = guarda.trocar
+
+        def conferir_tranca(*partes):
+            with open(self.pasta / ".tranca") as outra, self.assertRaises(BlockingIOError):
+                fcntl.flock(outra, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            trocar(*partes)
+
+        with mock.patch.object(guarda, "trocar", side_effect=conferir_tranca) as troca:
+            self.assertEqual(limpar(self.pasta, 7, AGORA), 1)
+        troca.assert_called_once()
 
     def test_sem_item_velho_nada_muda(self):
         novo = com_idade("novo", days=1)

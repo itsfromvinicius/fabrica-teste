@@ -21,10 +21,11 @@ def limpar(pasta, dias, agora):
     if not arquivo.exists():
         return 0
     limite = agora - timedelta(days=dias)
-    with open(arquivo, encoding="utf-8", newline="\n") as aberto:
-        linhas = list(aberto)
-    ficam = [linha for linha in linhas if (quando := _momento(linha)) is None or quando >= limite]
-    apagados = len(linhas) - len(ficam)
-    if apagados:
-        guarda.trocar(arquivo, "".join(ficam))
+    with guarda.tranca(pasta):
+        with open(arquivo, encoding="utf-8", newline="\n") as aberto:
+            linhas = list(aberto)
+        ficam = [linha for linha in linhas if (quando := _momento(linha)) is None or quando >= limite]
+        apagados = len(linhas) - len(ficam)
+        if apagados:
+            guarda.trocar(arquivo, "".join(ficam))
     return apagados
