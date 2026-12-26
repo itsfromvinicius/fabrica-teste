@@ -179,6 +179,22 @@ class DoBotao(ComVps):
         with mock.patch.object(robo_pc, "_agora", lambda: quando + timedelta(seconds=7)):
             self.saiu_pela_vps()
 
+    def test_sessao_caida_avisa_na_reserva_e_perto_da_hora_com_o_link(self):
+        self.post(("one", 0))
+        self.marcar_robo()
+        (self.pasta / destino.SIMULADO / "sonda.txt").write_text(destino.SESSAO_CAIU, encoding="utf-8")
+        quando = datetime.fromisoformat(marcas_do_robo.ler(self.pasta)["a"]["quando"])
+        casa, avisos = self.pasta / "casa-vps", []
+        casa.mkdir(exist_ok=True)
+        (casa / "entrada.txt").write_text("https://entrar.exemplo/", encoding="utf-8")
+        with mock.patch.object(destino, "CASA", casa), mock.patch.object(robo_pc, "_avisar", lambda _, frase: avisos.append(frase)):
+            for minutos in (300, 299, 10, 9):
+                with mock.patch.object(robo_pc, "_agora", lambda ate=quando - timedelta(minutes=minutos): ate):
+                    robo_pc.vigiar(self.pasta)
+        self.assertEqual(len(avisos), 2)
+        self.assertTrue(all("AVISE O DONO" in a and "https://entrar.exemplo/" in a for a in avisos), avisos)
+        self.assertEqual(self.lancados, [])
+
     def test_reserva_feita_para_o_pc_nao_muda_para_a_vps_sozinha(self):
         (self.pasta / destino.NOME).unlink()
         with mock.patch.object(robo_pc, "_selo_do_robo", return_value="s"):

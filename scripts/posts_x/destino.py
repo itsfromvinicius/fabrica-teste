@@ -50,6 +50,14 @@ def frase(ficha, nome):
     return FRASES[ficha.get("onde", PC)][nome]
 
 
+def entrada(motivo):
+    if SESSAO_CAIU not in motivo:
+        return ""
+    arquivo = CASA / "entrada.txt"
+    link = arquivo.read_text(encoding="utf-8").strip() if arquivo.exists() else "o link da página de entrada"
+    return f". Ligue a página com {CASA / 'login.sh'} ligar e mande a ele: {link}"
+
+
 def robo(pasta):
     return CODIGO if pasta.resolve() == fila.PASTA.resolve() else pasta / SIMULADO
 

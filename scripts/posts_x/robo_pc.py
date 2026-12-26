@@ -296,7 +296,7 @@ def _avisar(pasta, mensagem):
 def _contar_o_fim(pasta, numero):
     ficha = marcas_do_robo.ler(pasta)[numero]
     alerta = "" if ficha["fase"] == "saiu" else "AVISE O DONO: "
-    _avisar(pasta, f"x-posts: {alerta}{destino.frase(ficha, 'robo')}, {numero}: {frase(ficha)} {' '.join(ficha.get('links', []))}")
+    _avisar(pasta, f"x-posts: {alerta}{destino.frase(ficha, 'robo')}, {numero}: {frase(ficha)} {' '.join(ficha.get('links', []))}{destino.entrada(ficha.get('motivo') or '')}")
 
 
 def rodar(pasta, numero, prazo=PRAZO, intervalo=INTERVALO):
@@ -335,8 +335,8 @@ def _conferir_o_pc(pasta, numero, ficha, falta):
     if ficha.get("sondado") in (etapa, "perto"):
         return
     motivo = sondar(pasta)
-    if _anotar_se(pasta, numero, ("marcado",), sondado=etapa, falta=motivo) and motivo and etapa == "perto":
-        _avisar(pasta, f"x-posts: AVISE O DONO: o post {numero} está reservado para {ficha['hora']} (hora dele) no robô e {destino.frase(ficha, 'nao_pronto')}: {motivo}")
+    if _anotar_se(pasta, numero, ("marcado",), sondado=etapa, falta=motivo) and motivo and (etapa == "perto" or motivo == destino.SESSAO_CAIU):
+        _avisar(pasta, f"x-posts: AVISE O DONO: o post {numero} está reservado para {ficha['hora']} (hora dele) no robô e {destino.frase(ficha, 'nao_pronto')}: {motivo}{destino.entrada(motivo)}")
 
 
 def _vigiar_um(pasta, numero):
