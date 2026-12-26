@@ -319,8 +319,9 @@ class NoCelular(Tela):
         self.abrir()
         self.tocar("focar", '[data-id="a"]')
         self.tocar("mudar")
-        self.tocar("pedir", ':text-is("Mais curto")')
-        self.aviso("Pedido mandado ao agente")
+        self.tocar("notaPronta", ':text-is("Mais curto")')
+        self.tocar("mandarNotas")
+        self.aviso("1 nota com o agente")
         self.assertEqual((self.estado_na_fila(), self.dados()["estado"]), (None, "mudando"))
 
     def test_texto_com_html_aparece_como_texto(self):

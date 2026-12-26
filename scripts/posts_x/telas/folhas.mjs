@@ -1,15 +1,22 @@
 import {
   $, S, alvo, barrado, botaoLeve, caminhoDe, dinheiro, doDia, falhas, hoje, icone, ligadosHoje, limpo, lembrado, mais,
-  nomeDaImagem, nomeDia, numero, oQueMudou, ocupada, parado, post, posts, quando, semana, situacao, titulo, xPost,
+  nomeDaImagem, nomeDia, numero, oQueMudou, ocupada, parado, post, posts, quando, semana, situacao, titulo,
 } from './nucleo.mjs';
+import { acharNota } from './notas.mjs';
+import { xPost } from './post.mjs';
 
 const { document } = globalThis;
 const PERFIL = 'https://x.com/fromvinicius';
 const HORAS = ['09:00', '12:00', '18:30'];
-const PRONTOS = ['Mais curto', 'Começo mais forte', 'Mais informal'];
+const PRONTAS = {
+  geral: p => ['Mais curto', 'Começo mais forte', 'Mais informal', p.partes[0].imagem ? 'Outra imagem' : 'Pôr uma imagem'],
+  texto: () => ['Muito cara de IA', 'Gancho fraco', 'Não entendi', 'Está errado'],
+  imagem: () => ['Outra imagem', 'Muito cara de IA', 'Não entendi', 'Está errado'],
+};
+const TITULOS = { geral: 'Anotar no post todo', texto: 'Anotar neste trecho', imagem: 'Anotar neste ponto' };
 const LIMITE = 280;
 const pilha = [];
-export const F = { escolha: null, sempre: false, edicao: null, sobre: 'geral' };
+export const F = { escolha: null, sempre: false, edicao: null, ponto: null };
 
 function escrever(html, classe = '') {
   if ($('#folha').contains($('#aviso'))) document.body.append($('#aviso'));
@@ -31,7 +38,7 @@ export function voltarFolha() {
 }
 export function fecharFolha() {
   pilha.length = 0;
-  Object.assign(F, { escolha: null, edicao: null, sobre: 'geral' });
+  Object.assign(F, { escolha: null, edicao: null, ponto: null });
   if ($('#folha').open) $('#folha').close();
 }
 export const folhaAberta = () => $('#folha').open;
@@ -78,12 +85,18 @@ const ESTADOS = {
 export const estadoDe = p => ESTADOS[situacao(p)](p);
 
 const nota = (texto, classe = '') => `<p class="recado ${classe}">${texto}</p>`;
+function pedidos({ comentarios }) {
+  const ultimo = comentarios.at(-1);
+  const juntas = comentarios.filter(c => c.quando === ultimo.quando);
+  if (juntas.length < 2) return limpo(ultimo?.comentario);
+  return juntas.map(c => `${limpo(c.comentario)}${c.alvo === 'texto' ? ` (em “${limpo(c.trecho)}”)` : ''}${c.alvo === 'imagem' ? ' (na imagem)' : ''}`).join('; ');
+}
 const RECADOS = {
   mao: p => nota(`Até você responder, nenhum outro caminho envia este post.${p.saida?.falhas?.length ? ` <b>${limpo(p.saida.falhas.join(', '))}.</b>` : ''}`),
   duvida: p => nota(p.robo?.estado === 'duvida' ? limpo(p.robo.frase) : `<b>Pode já ter saído.</b> A fila inteira espera. ${limpo((p.saida?.falhas ?? []).join(', '))}`, 'ruim'),
   robo: p => nota(limpo(p.robo.frase)),
   falhou: p => nota(limpo((p.saida?.falhas ?? []).join(', ') || p.agenda.aviso), 'ruim'),
-  mudando: p => nota(`<b>Você pediu:</b> ${limpo(p.comentarios.at(-1)?.comentario)}. Ele só sai depois do seu novo sim.`),
+  mudando: p => nota(`<b>Você pediu:</b> ${pedidos(p)}. Ele só sai depois do seu novo sim.`),
   decidir: p => (p.mudou ? `<details class="recado"><summary><b>Mudou:</b> ${limpo(oQueMudou(p))}</summary>${p.anterior ? `<button data-a="antes" data-id="${limpo(p.id)}">Ver como era</button>` : ''}</details>` : ''),
   marcado: p => (noRobo(p) && !parado() ? reserva(p) : semSaida(p)),
 };
@@ -149,22 +162,17 @@ export function acharHora(p, dia, hora) {
   return [hora, ...HORAS, '21:30', '23:30'].find(h => !ocupada(p, dia, h)) ?? hora;
 }
 
-function opcoesDeAlvo(p) {
-  const linhas = p.partes.flatMap(t => t.texto.split('\n').filter(Boolean)).map(l => ['texto', l, l]);
-  const imagens = p.partes.map((t, i) => t.imagem && ['imagem', nomeDaImagem(t.imagem), p.partes.length > 1 ? `A imagem da parte ${i + 1}` : 'A imagem']).filter(Boolean);
-  return [['geral', '', 'O post todo'], ...imagens, ...linhas];
-}
-export const alvoEscolhido = p => opcoesDeAlvo(p).find(([alvoDele, trecho]) => `${alvoDele}:${trecho}` === F.sobre) ?? ['geral', ''];
-export function folhaMudar(id) {
+export function folhaAnotar() {
+  const { id, uid, alvo: onde, trecho } = F.ponto;
   const p = post(id);
-  const curtoDe = t => (t.length > 60 ? `${t.slice(0, 57)}…` : t);
-  const alvos = opcoesDeAlvo(p).map(([a, trecho, nome]) => `<option value="${limpo(`${a}:${trecho}`)}" ${F.sobre === `${a}:${trecho}` ? 'selected' : ''}>${limpo(curtoDe(nome))}</option>`).join('');
-  const prontos = [...PRONTOS, p.partes[0].imagem ? 'Outra imagem' : 'Pôr uma imagem'];
-  return `${topo('O que mudar?')}<div class="miolo">${situacao(p) === 'marcado' ? nota(`Ia sair ${quando(p)}. Com o pedido, ele sai da agenda e espera o seu novo sim.`) : ''}
-    <label class="sobre">Sobre<select id="sobre">${alvos}</select></label>
-    <p class="nota">Um toque, e já vai:</p><div class="prontos">${prontos.map(t => `<button data-a="pedir" data-id="${limpo(id)}" data-pedido="${t}">${t}</button>`).join('')}</div>
-    <form id="escrever" data-id="${limpo(id)}"><textarea aria-label="Escrever o pedido" placeholder="Ou escreva" rows="2"></textarea><button class="leve">Mandar</button></form>
-    ${botaoLeve('editar', 'Mudar eu mesmo', p, semRede())}</div>`;
+  const texto = acharNota(id, uid)?.comentario ?? '';
+  const pronta = t => `<button type="button" data-a="notaPronta" data-texto="${t}">${t}</button>`;
+  const geral = onde === 'geral';
+  return `${topo(TITULOS[onde])}<div class="miolo">${onde === 'texto' ? `<p class="citado">${limpo(trecho)}</p>` : ''}
+    <div class="prontos">${PRONTAS[onde](p).map(pronta).join('')}</div>
+    <form id="escrever"><textarea aria-label="Sua nota" placeholder="Ou escreva do seu jeito" rows="3" maxlength="2000">${limpo(texto)}</textarea><button class="marcar" ${texto.trim() ? '' : 'disabled'}>Guardar a nota</button></form>
+    ${geral ? '<p class="nota">Para falar de uma parte, feche e toque na frase ou no ponto da imagem.</p>' : ''}
+    ${botaoLeve('apagarNota', 'Apagar a nota', p)}${geral ? botaoLeve('editar', 'Mudar eu mesmo', p, semRede()) : ''}</div>`;
 }
 
 export function folhaEditar(id) {

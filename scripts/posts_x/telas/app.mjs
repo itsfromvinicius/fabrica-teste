@@ -3,17 +3,20 @@ import {
   pedeCiencia,
 } from './nucleo.mjs';
 import {
-  F, abrir, acharHora, alvoEscolhido, contagem, enviando, fecharFolha, folhaAberta, folhaAntes, folhaCaminhos, folhaCiente,
-  folhaEditar, folhaHistoria, folhaMudar, folhaPassos, folhaPost, folhaQuando, noAr, pintarConta, refolha, voltarFolha,
+  F, abrir, acharHora, contagem, enviando, fecharFolha, folhaAberta, folhaAnotar, folhaAntes, folhaCaminhos, folhaCiente,
+  folhaEditar, folhaHistoria, folhaPassos, folhaPost, folhaQuando, noAr, pintarConta, refolha, voltarFolha,
 } from './folhas.mjs';
 import { atual, pintar } from './mesa.mjs';
 import { desistir, fila, montar, pedir, sincronizar } from './envio.mjs';
+import { acharNota, devolverNotas, escreverNota, notasDe, tirarNotas } from './notas.mjs';
+import { notaDaLinha, pontoDe } from './post.mjs';
+import { esquecerMarcado, pontoDoToque, trechoMarcado } from './selecao.mjs';
 
 const { document, navigator } = globalThis;
 const SEGUNDOS = 5;
 const DE_NOVO = 20e3;
 const baixadas = new Set();
-let conta, relogioAviso, desfazer, depois, esperando;
+let conta, relogioAviso, desfazer, depois, esperando, anotou;
 
 function encaixarAviso() {
   const lugar = $('.cabeca, .acabou')?.getBoundingClientRect();
@@ -32,7 +35,7 @@ function avisar(texto, desfaz) {
   relogioAviso = setTimeout(() => { a.hidden = true; }, desfaz ? 7e3 : 9e3);
 }
 
-const textos = p => p.partes.flatMap(t => t.texto.split('\n\n'));
+const textos = p => p.partes.flatMap(t => t.texto.split('\n'));
 function receber(dados) {
   const lia = S.dados && atual();
   S.dados = dados;
@@ -160,6 +163,18 @@ async function postarJa(p, ciente) {
   avisar(r.erro ?? r.dados.aviso);
 }
 
+function escreverAqui(texto) {
+  const { id, ...ponto } = F.ponto;
+  anotou = true;
+  if (texto.trim()) F.ponto.uid = escreverNota(id, ponto, texto.trim());
+  else tirarNotas(id, [ponto]);
+}
+function apagarNotas(id, notas) {
+  tirarNotas(id, notas);
+  pintar();
+  avisar(notas.length > 1 ? 'Notas apagadas' : 'Nota apagada', () => { devolverNotas(id, notas); S.foco = id; pintar(); });
+}
+
 const ACOES = {
   focar({ id }) { S.foco = id; S.trocou = null; pintar(); },
   andar({ passo }) {
@@ -238,12 +253,37 @@ const ACOES = {
   quando({ id }) { if (lido(id)) abrir(() => folhaQuando(id)); },
   escolherDia({ dia }) { Object.assign(F.escolha, { dia, hora: acharHora(post(F.escolha.id), dia, F.escolha.hora) }); refolha(); },
   escolherHora({ hora }) { F.escolha.hora = hora; refolha(); },
-  mudar({ id }) { abrir(() => folhaMudar(id)); },
-  pedir({ id, pedido }) {
+  anotar({ id, uid, ...toque }) {
     const p = post(id);
-    const [onde, trecho] = alvoEscolhido(p);
-    fazer('comentar', { id, versao: p.versao, alvo: onde, trecho: trecho || null, comentario: pedido, uid: crypto.randomUUID() },
-      r => avisar(r.guardado ? 'Pedido guardado aqui, vai quando a internet voltar' : 'Pedido mandado ao agente', r.guardado && voltarAtras(r, 'comentar', () => avisar(JA_FOI))));
+    const ponto = pontoDe(p, toque);
+    S.foco = id;
+    esquecerMarcado();
+    F.ponto = { id, ...(acharNota(id, uid) ?? notaDaLinha(p, ponto) ?? ponto) };
+    abrir(folhaAnotar);
+  },
+  mudar({ id }) { ACOES.anotar({ id }); },
+  notaPronta({ texto }) {
+    const escrita = $('#escrever textarea').value.trim();
+    escreverAqui([...new Set([escrita, texto])].filter(Boolean).join('. '));
+    fecharFolha();
+  },
+  apagarNota({ id }) {
+    const nota = acharNota(id, F.ponto.uid);
+    fecharFolha();
+    if (nota) apagarNotas(id, [nota]);
+  },
+  limparNotas({ id }) { apagarNotas(id, notasDe(id)); },
+  async mandarNotas({ id }) {
+    const notas = notasDe(id);
+    if (!notas.length) { pintar(); return; }
+    const quantas = notas.length > 1 ? `${notas.length} notas` : '1 nota';
+    const { erro } = await fazer('comentar', { id, notas }, r => {
+      tirarNotas(id, notas);
+      pintar();
+      avisar(r.guardado ? `${quantas} na fila deste aparelho, vai quando a internet voltar` : `${quantas} com o agente. Ele volta para o seu sim`,
+        r.guardado && voltarAtras(r, 'comentar', () => avisar(JA_FOI)));
+    });
+    if (erro) ACOES.focar({ id });
   },
   editar({ id }) { F.edicao = null; abrir(() => folhaEditar(id)); },
   usarTexto({ id, n }) { const o = post(id).opcoes.textos[n]; F.edicao.textos = F.edicao.textos.map((t, i) => [o.texto, o.texto2][i] ?? t); refolha(); },
@@ -286,21 +326,25 @@ async function guardarImagem(endereco) {
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');
-  if (b && !b.disabled) ACOES[b.dataset.a](b.dataset);
+  if (!b || b.disabled || (b.matches('.linha, .anotavel') && trechoMarcado())) return;
+  ACOES[b.dataset.a]({ ...b.dataset, ...pontoDoToque(e, b) });
 });
 document.addEventListener('submit', e => {
   if (e.target.id !== 'escrever') return;
   e.preventDefault();
-  const pedido = $('textarea', e.target).value.trim();
-  if (pedido) ACOES.pedir({ id: e.target.dataset.id, pedido });
+  fecharFolha();
 });
 const MUDANCAS = {
   sempre(campo) { F.sempre = campo.checked; },
-  sobre(campo) { F.sobre = campo.value; },
   'outra-hora'(campo) { if (campo.value) { F.escolha.hora = campo.value; refolha(); } },
 };
 document.addEventListener('change', e => MUDANCAS[e.target.id]?.(e.target));
 document.addEventListener('input', e => {
+  if (e.target.closest('#escrever')) {
+    escreverAqui(e.target.value);
+    $('#escrever button').disabled = !e.target.value.trim();
+    return;
+  }
   const { parte } = e.target.dataset;
   if (parte === undefined || !F.edicao) return;
   F.edicao.textos[parte] = e.target.value;
@@ -314,9 +358,11 @@ $('#folha').addEventListener('close', () => {
   document.body.append($('#aviso'));
   pararConta();
   fecharFolha();
-  if (!esperando) return;
-  receber(montar(lembrado('copia').dados));
+  if (!esperando && !anotou) return;
+  if (esperando) receber(montar(lembrado('copia').dados));
+  if (S.notas) avisar('Sem espaço neste aparelho: mande as notas antes de sair');
   esperando = null;
+  anotou = false;
   pintar();
 });
 $('#folha').addEventListener('cancel', e => { if (S.enviando) e.preventDefault(); });
@@ -325,7 +371,7 @@ $('#folha').addEventListener('click', e => { if (e.target.id === 'folha' && !$('
 let toque;
 document.addEventListener('touchstart', e => { toque = e.target.closest('.papel') && { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
 document.addEventListener('touchend', e => {
-  if (!toque || decidir().length < 2) return;
+  if (!toque || trechoMarcado() || decidir().length < 2) return;
   const { clientX, clientY } = e.changedTouches[0];
   const x = clientX - toque.x;
   if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(clientY - toque.y)) ACOES.andar({ passo: x < 0 ? 1 : -1 });
@@ -335,6 +381,7 @@ const LADOS = { ArrowLeft: -1, ArrowRight: 1 };
 const ocupado = e => folhaAberta() || $('#app').inert || e.target.closest('input, textarea, select');
 const comTecla = e => e.altKey || e.ctrlKey || e.metaKey;
 document.addEventListener('keydown', e => {
+  if (['Enter', ' '].includes(e.key) && e.target.matches('.linha')) { e.preventDefault(); e.target.click(); return; }
   if (!LADOS[e.key] || comTecla(e) || ocupado(e) || !decidir().length) return;
   e.preventDefault();
   ACOES.andar({ passo: LADOS[e.key] });
@@ -348,6 +395,7 @@ document.addEventListener('visibilitychange', () => {
 });
 globalThis.addEventListener('online', atualizar);
 globalThis.addEventListener('offline', () => { S.semRede = true; if (!folhaAberta()) pintar(); });
+globalThis.addEventListener('storage', e => { if (e.key?.endsWith(':notas') && !folhaAberta()) pintar(); });
 setInterval(() => { if (!document.hidden && !S.enviando) atualizar(); }, DE_NOVO);
 
 const soEstes = new URLSearchParams(globalThis.location.search).get('so');
