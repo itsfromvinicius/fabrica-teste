@@ -41,6 +41,8 @@ class Formatador:
 
     def em_lote(self, raiz, arquivos):
         raiz = Path(raiz).resolve()
+        if len(arquivos) == 1:
+            return {caminho: self._sozinho(raiz, caminho, dados) for caminho, dados in arquivos.items()}
         with tempfile.TemporaryDirectory(prefix="formatar-") as pasta:
             for caminho, dados in arquivos.items():
                 alvo = Path(pasta) / caminho
