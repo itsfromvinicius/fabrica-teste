@@ -16,6 +16,7 @@ from scripts.posts_x.veredito_do_robo import NADA_FEITO
 
 TRAVA_DO_CHROME = Path.home() / ".local" / "state" / "robo-vps" / "chrome.lock"
 PORTA = "http://127.0.0.1:9227"
+UNIDADE_DO_CHROME = "robo-x-chrome.service"
 ESPERA_DA_TRAVA = 90
 PROVAS = "provas"
 
@@ -58,6 +59,22 @@ def _abrir_a_porta():
         raise NaoDeu("PAREI: vps: o Chrome da VPS não abriu")
 
 
+def _systemctl(*partes):
+    return subprocess.run(["systemctl", "--user", *partes, UNIDADE_DO_CHROME], capture_output=True, text=True, timeout=30, check=False)
+
+
+@contextlib.contextmanager
+def acordado():
+    congelado = _systemctl("show", "--property=FreezerState", "--value").stdout.strip() == "frozen"
+    if congelado and _systemctl("thaw").returncode:
+        raise NaoDeu("ESPERA: vps: o Chrome da VPS estava congelado e não acordou")
+    try:
+        yield
+    finally:
+        if congelado:
+            _systemctl("freeze")
+
+
 @contextlib.contextmanager
 def _aba():
     from playwright.sync_api import sync_playwright
@@ -74,7 +91,7 @@ def _aba():
 
 @contextlib.contextmanager
 def chrome():
-    with vez(TRAVA_DO_CHROME):
+    with vez(TRAVA_DO_CHROME), acordado():
         _abrir_a_porta()
         with _aba() as pagina:
             yield pagina
