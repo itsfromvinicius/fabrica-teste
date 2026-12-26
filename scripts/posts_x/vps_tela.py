@@ -12,18 +12,21 @@ JANELA = "[role=dialog][data-composer]"
 PARTE = f"{JANELA} [data-media-upload-dropzone]"
 ARQUIVO = f"{JANELA} input[type=file]"
 ANEXO = "li[data-media-tile]"
-ESTRANHOS = 'iframe[src*="captcha"], iframe[src*="arkose"], iframe[src*="challenges.cloudflare.com"], [role=alertdialog]'
+ESTRANHOS = 'iframe[src*="captcha" i], iframe[title*="captcha" i], iframe[src*="arkose"], iframe[src*="challenge"], iframe[title*="challenge" i], [role=alertdialog]'
+OUTRA_JANELA = "[role=dialog]:not([data-composer]):visible, dialog[open]:visible"
+ALERTA = "[role=alert]:visible"
+CONTA = 'button[aria-label="Account menu"]:visible'
+LIMITE_DO_X = re.compile(
+    r"(might|may) be automated|(reached|over|exceeded) (your|the) [\w ]{0,30}limit|you can['’]t (post|perform)|unable to post"
+    r"|(atingiu|passou d?o) [\w ]{0,30}limite|parece (ser )?automatizad|não é possível postar",
+    re.I,
+)
 FORA_DO_AVISO = "article, textarea, [contenteditable], aside"
 TEXTO_DO_X = """fora => {
-  const janela = document.querySelector('[role=dialog][data-composer]')
-  const raizes = janela ? [...document.querySelectorAll('[role=dialog], [role=alertdialog]')] : [document.body]
-  const lidas = []
-  for (const raiz of raizes) {
-    const letras = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT)
-    while (letras.nextNode()) {
-      const pai = letras.currentNode.parentElement
-      if (!pai.closest(fora) && pai.checkVisibility()) lidas.push(letras.currentNode.data)
-    }
+  const lidas = [], letras = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  while (letras.nextNode()) {
+    const pai = letras.currentNode.parentElement
+    if (!pai.closest(fora) && pai.checkVisibility()) lidas.push(letras.currentNode.data)
   }
   return lidas.join(' ')
 }"""
@@ -51,16 +54,21 @@ class Bloqueio(RuntimeError):
     pass
 
 
-def _sem_aviso_do_x(pagina):
+def sem_aviso(pagina):
     caminho = urlsplit(pagina.url).path
     if "/account/access" in caminho:
         raise Bloqueio(site.PEDIU)
     if re.search(r"/(login|logout|flow|onboarding)\b", caminho) or pagina.locator(site.LOGIN).count():
         raise Bloqueio(SESSAO_CAIU)
-    if site.VERIFICACAO.search(" ".join(pagina.evaluate(TEXTO_DO_X, FORA_DO_AVISO).split())):
+    lido = " ".join(pagina.evaluate(TEXTO_DO_X, FORA_DO_AVISO).split())
+    if site.VERIFICACAO.search(lido):
         raise Bloqueio(site.PEDIU)
-    if pagina.locator(ESTRANHOS).count():
+    if LIMITE_DO_X.search(lido):
+        raise Bloqueio("o X avisou que limitou os posts")
+    if pagina.locator(ESTRANHOS).count() or pagina.locator(OUTRA_JANELA).count():
         raise Bloqueio("o X abriu um aviso ou um captcha")
+    if any(aviso.strip() for aviso in pagina.locator(ALERTA).all_inner_texts()):
+        raise Bloqueio("o X mostrou um alerta que o robô não conhece")
 
 
 def abrir(pagina, base):
@@ -68,10 +76,12 @@ def abrir(pagina, base):
     try:
         pagina.locator(f"{PARTE} textarea").first.wait_for()
     finally:
-        _sem_aviso_do_x(pagina)
-    aberta = pagina.get_by_role("button", name="Account menu").first.inner_text()
+        sem_aviso(pagina)
+    aberta = pagina.locator(CONTA).first.inner_text()
     if not re.search(rf"@{conta.ARROBA}(?!\w)", aberta, re.I):
         raise Bloqueio(f"a conta aberta na VPS não é @{conta.ARROBA}")
+    if any(campo.input_value() for campo in pagina.locator(f"{JANELA} textarea").all()) or pagina.locator(f"{JANELA} {ANEXO}").count():
+        raise site.TelaDiferente("a janela do X abriu com um rascunho dentro")
 
 
 def _botao(pagina, partes):
@@ -113,7 +123,7 @@ def _esperar_o_botao(pagina, partes):
 
 
 def conferir(pagina, partes):
-    _sem_aviso_do_x(pagina)
+    sem_aviso(pagina)
     blocos = pagina.locator(PARTE)
     if blocos.count() != len(partes) or pagina.locator(f"{JANELA} textarea").count() != len(partes):
         raise site.TelaDiferente("a janela não tem o número certo de campos de texto")
@@ -159,8 +169,9 @@ def _procurar(pagina, partes, achados, espera):
     for _ in range(segundos * 2):
         _na_tela(pagina, partes, achados, desde)
         if len(achados) == len(partes):
-            break
+            return
         pagina.wait_for_timeout(500)
+    sem_aviso(pagina)
 
 
 def confirmar(pagina, base, partes, achados):

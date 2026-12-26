@@ -9,6 +9,7 @@ SIMULADO = "robo-vps-simulado"
 CODIGO = Path(__file__).resolve().parent / "robo_vps"
 CASA = Path.home() / "video-dados" / "robo-vps"
 SESSAO_CAIU = "a sessão do X na VPS caiu: é preciso entrar de novo"
+ROBO_PARADO = "o robô da VPS está parado"
 PC = "pc"
 VPS = "vps"
 LIMITE_DA_CHAMADA = {PC: 360, VPS: 900}
@@ -50,7 +51,13 @@ def frase(ficha, nome):
     return FRASES[ficha.get("onde", PC)][nome]
 
 
+def pede_alguem(motivo):
+    return motivo == SESSAO_CAIU or motivo.startswith(ROBO_PARADO)
+
+
 def entrada(motivo):
+    if motivo.startswith(ROBO_PARADO):
+        return f". Depois de olhar o X, apague {fila.PASTA / PARADO} para ele voltar"
     if SESSAO_CAIU not in motivo:
         return ""
     arquivo = CASA / "entrada.txt"
@@ -72,7 +79,7 @@ def estado_do_chrome():
 
 def motivo(pasta):
     if (pasta / PARADO).exists():
-        return f"o robô da VPS está parado: {(pasta / PARADO).read_text(encoding='utf-8').strip()}"
+        return f"{ROBO_PARADO}: {(pasta / PARADO).read_text(encoding='utf-8').strip()}"
     estado = estado_do_chrome()
     if estado.get("chrome") != "active":
         return "o Chrome da VPS está desligado"

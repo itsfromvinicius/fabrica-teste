@@ -335,7 +335,7 @@ def _conferir_o_pc(pasta, numero, ficha, falta):
     if ficha.get("sondado") in (etapa, "perto"):
         return
     motivo = sondar(pasta)
-    if _anotar_se(pasta, numero, ("marcado",), sondado=etapa, falta=motivo) and motivo and (etapa == "perto" or motivo == destino.SESSAO_CAIU):
+    if _anotar_se(pasta, numero, ("marcado",), sondado=etapa, falta=motivo) and motivo and (etapa == "perto" or destino.pede_alguem(motivo)):
         _avisar(pasta, f"x-posts: AVISE O DONO: o post {numero} está reservado para {ficha['hora']} (hora dele) no robô e {destino.frase(ficha, 'nao_pronto')}: {motivo}{destino.entrada(motivo)}")
 
 

@@ -5,7 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 from unittest import mock
 
-from scripts.posts_x import destino, marcar, marcas_do_robo, robo_pc, saiu, site, vps_partes, vps_postar, vps_tela
+from scripts.posts_x import destino, marcar, marcas_do_robo, revisar, robo_pc, saiu, site, vps_partes, vps_postar, vps_tela
 from scripts.posts_x.test_caminhos_e_checks import DoApp, png
 from scripts.posts_x.test_site import navegador_existe
 from scripts.posts_x.veredito_do_robo import veredito
@@ -107,13 +107,60 @@ class PelaVps(ComVps):
 
     def test_aviso_do_x_para_o_robo(self):
         self.post(("one", 0))
-        for falha in ("login", "acesso", "outra_conta", "verificacao_tarde", "captcha_tarde"):
+        for falha in ("acesso", "outra_conta", "verificacao_tarde", "captcha_tarde", "alerta", "outra_janela", "limite", "faixa"):
             with self.subTest(falha):
                 (self.pasta / destino.PARADO).unlink(missing_ok=True)
                 self.assertEqual(veredito(self.enviar(falha))[0], "nao_saiu")
                 self.assertEqual((self.falso.envios, self.anotadas()), ([], []))
                 self.assertTrue((self.pasta / destino.PARADO).exists())
         self.assertIn("PARADO-vps", self.enviar())
+
+    def test_sessao_caida_nao_deixa_o_robo_parado_depois_de_entrar(self):
+        self.post(("one", 0))
+        self.assertEqual((veredito(self.enviar("login"))[0], self.falso.envios), ("nao_saiu", []))
+        self.assertFalse((self.pasta / destino.PARADO).exists())
+        self.assertEqual((veredito(self.enviar())[0], len(self.falso.envios)), ("saiu", 1))
+
+    def test_parar_ligado_durante_a_montagem_impede_o_clique(self):
+        self.post(("one", 0))
+        for nome in ("PARAR", site.PARADO, destino.PARADO):
+            with self.subTest(nome), mock.patch.object(vps_tela, "conferir", lambda *_, nome=nome: (self.pasta / nome).touch()):
+                self.assertEqual(veredito(self.enviar())[0], "nao_saiu")
+                self.assertEqual((self.falso.envios, self.anotadas()), ([], []))
+            (self.pasta / nome).unlink()
+
+    def test_tentativa_de_um_nome_parecido_nao_prende_o_post(self):
+        self.robo.casa.mkdir(exist_ok=True)
+        (self.robo.casa / f"tentativa-a-agendado-{'0' * 16}").touch()
+        self.assertEqual(vps_postar.impedimento(self.robo, "a", ["one"], None), "")
+        (self.robo.casa / f"tentativa-a-{'0' * 16}").touch()
+        self.assertIn("tentativa", vps_postar.impedimento(self.robo, "a", ["one"], None))
+
+    def test_aviso_depois_do_clique_para_o_robo_e_fica_em_duvida(self):
+        self.post(("one", 0), ("two", 0))
+        self.assertEqual(veredito(self.enviar("recusado"))[0], "duvida")
+        self.assertIn("limitou", (self.pasta / destino.PARADO).read_text(encoding="utf-8"))
+        self.assertEqual([linha["link"] for linha in self.anotadas()], [None, None])
+        self.assertNotIn(f"/{vps_tela.conta.ARROBA}", self.falso.abertas)
+
+    def test_resto_de_outro_post_na_mesma_aba_e_recusado_antes_de_escrever(self):
+        partes = [vps_partes.Parte("one\n\ntwo", (), ())]
+        with navegador() as pagina:
+            vps_tela.abrir(pagina, self.falso.base)
+            vps_tela.montar(pagina, partes)
+            vps_tela.conferir(pagina, partes)
+            with self.assertRaisesRegex(vps_tela.site.TelaDiferente, "rascunho dentro"):
+                vps_tela.abrir(pagina, self.falso.base)
+        with navegador() as pagina:
+            vps_tela.abrir(pagina, self.falso.base)
+
+    def test_resto_da_api_tirado_da_agenda_nao_prende_o_robo(self):
+        self.post(("one", 0))
+        self.marcar_para("a", 24)
+        self.assertIn("fila da API", self.enviar())
+        marcar.tirar(self.pasta, "a")
+        self.assertEqual(marcar.fila.ler(self.pasta)["posts"][0]["estado"], "rascunho")
+        self.assertEqual((veredito(self.enviar())[0], len(self.falso.envios)), ("saiu", 1))
 
     def test_sem_confirmacao_vira_duvida_e_nao_repete(self):
         for falha, achadas in (("perdido", 0), ("metade", 1)):
@@ -178,6 +225,33 @@ class DoBotao(ComVps):
             self.assertEqual(self.lancados, lancados)
         with mock.patch.object(robo_pc, "_agora", lambda: quando + timedelta(seconds=7)):
             self.saiu_pela_vps()
+
+    def test_o_que_o_app_nao_mostra_nao_sai_nem_e_marcado(self):
+        for formato in ([("one", 0), ("two", 0), ("three", 0)], [("one", 2)], [("one", 0), ("two", 2)]):
+            self.post(*formato)
+            for tocar in (lambda: self.pedir("agora", caminho="site"), self.marcar_robo):
+                with self.subTest(formato), self.assertRaisesRegex(revisar.Recusa, "ainda não mostra"):
+                    tocar()
+        self.assertEqual((self.lancados, self.falso.envios, marcas_do_robo.ler(self.pasta)), ([], [], {}))
+
+    def test_parte_escondida_que_chega_depois_do_toque_nao_sai(self):
+        self.post(("one", 0))
+        self.pedir("agora", caminho="site")
+        dados = revisar.ler(self.pasta)
+        revisar._achar(dados, "a")["versoes"][-1]["mais"] = [{"texto": "hidden", "imagem": ""}]
+        revisar.gravar(self.pasta, dados)
+        robo_pc.rodar(self.pasta, "a", intervalo=0)
+        self.assertEqual((self.dados()["robo"]["estado"], self.falso.envios), ("nao_saiu", []))
+
+    def test_robo_parado_avisa_ja_na_reserva_e_diz_como_voltar(self):
+        self.post(("one", 0))
+        self.marcar_robo()
+        parado = f"{destino.ROBO_PARADO}: o X avisou que limitou os posts"
+        (self.pasta / destino.SIMULADO / "sonda.txt").write_text(parado, encoding="utf-8")
+        with mock.patch.object(robo_pc, "_avisar") as avisar:
+            robo_pc.vigiar(self.pasta)
+        self.assertIn("apague", avisar.call_args.args[1])
+        self.assertIn(destino.PARADO, avisar.call_args.args[1])
 
     def test_sessao_caida_avisa_na_reserva_e_perto_da_hora_com_o_link(self):
         self.post(("one", 0))

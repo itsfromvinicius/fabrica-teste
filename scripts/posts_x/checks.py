@@ -206,7 +206,7 @@ def cabe(vista, numero, partes, quando):
     dia = quando.date()
     ocupadas = sum(feita.astimezone(quando.tzinfo).date() == dia for feita in feitas)
     ocupadas += sum(n for hora, n in marcados if hora.astimezone(quando.tzinfo).date() == dia)
-    return not ocupadas or ocupadas + partes <= publicar.POSTS_POR_DIA
+    return not ocupadas or ocupadas + partes <= publicar.teto(dia)
 
 
 def vaga(vista, numero, partes):

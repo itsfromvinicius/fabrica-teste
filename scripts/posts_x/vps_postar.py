@@ -93,13 +93,14 @@ def impedimento(robo, numero, textos, peca):
     for nome in ("PARAR", site.PARADO, destino.PARADO):
         if (pasta / nome).exists():
             return f"ha {nome}"
-    if list(robo.casa.glob(f"tentativa-{numero}-*")):
+    if list(robo.casa.glob(f"tentativa-{numero}-{'[0-9a-f]' * 16}")):
         return "ja houve uma tentativa: olhar o perfil, nao repetir"
     if any(saiu.anotado(pasta, agora, t) for t in textos) or saiu.repetido(pasta, agora, set(), peca):
         return "ja consta no saiu.jsonl"
     estado = fila.ler(pasta)
     nossos = {texto.igual(t) for t in textos}
-    if any(p.get("revisao") == numero or nossos & {texto.igual(t) for t in p["partes"]} for p in estado["posts"]):
+    presos = [p for p in estado["posts"] if p["estado"] != "rascunho" or p.get("enviados")]
+    if any(p.get("revisao") == numero or nossos & {texto.igual(t) for t in p["partes"]} for p in presos):
         return f"o {numero} tem entrada na fila da API"
     if numero in fila.abertos_a_mao(pasta):
         return f"o X esta aberto para ele postar o {numero} a mao"
@@ -129,9 +130,13 @@ def concluir(pasta, partes, achados, quando):
 
 def _parar_se_o_x_avisou(pasta, pagina, erro):
     aviso = str(erro) if isinstance(erro, vps_tela.Bloqueio) else ""
-    with contextlib.suppress(Exception):
-        aviso = aviso or (site.PEDIU if site.pede_verificacao(pagina) else "")
-    if aviso:
+    try:
+        vps_tela.sem_aviso(pagina)
+    except vps_tela.Bloqueio as visto:
+        aviso = aviso or str(visto)
+    except Exception:
+        traceback.print_exc()
+    if aviso and aviso != destino.SESSAO_CAIU:
         (pasta / destino.PARADO).write_text(aviso, encoding="utf-8")
 
 
@@ -143,7 +148,7 @@ def _parei(erro):
 
 
 def _clicar_e_confirmar(robo, pagina, partes, feito):
-    if any((robo.pasta / nome).exists() for nome in ("PARAR", site.PARADO)):
+    if any((robo.pasta / nome).exists() for nome in ("PARAR", site.PARADO, destino.PARADO)):
         raise site.TelaDiferente("o botão de parar foi ligado")
     print("CLIQUE", flush=True)
     feito["clicou"] = True
