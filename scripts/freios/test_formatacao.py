@@ -2,6 +2,7 @@ import os
 import shutil
 import subprocess
 import types
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -285,6 +286,36 @@ class EmLote(unittest.TestCase):
         self.assertEqual((clone.disco("a.py"), clone.disco("b.ts")), (CERTO, TS_CERTO))
         self.assertIn("NÃO formatei ruim.py", saida)
         self.assertIn("NÃO formatei ruim.ts", saida)
+
+    def test_formatador_morto_sem_mensagem_reprova_em_lote_e_sozinho(self):
+        morto = Path(tempfile.mkdtemp()) / "morto"
+        self.addCleanup(shutil.rmtree, morto.parent)
+        morto.write_text("#!/bin/sh\nkill -9 $$\n", encoding="utf-8")
+        morto.chmod(0o755)
+        for nomes in (["a.ts"], ["a.ts", "b.ts"], ["a.py", "b.py"]):
+            with self.subTest(nomes):
+                _, ctx = self.preparar({nome: TS_TORTO if nome.endswith(".ts") else TORTO for nome in nomes})
+                with (
+                    mock.patch.object(formatacao.Formatador, "executavel", return_value=str(morto)),
+                    mock.patch.object(formatacao, "_caminhos_da_pr", return_value=set(nomes)),
+                    mock.patch.dict(os.environ, {"CI": "1"}),
+                ):
+                    detalhes = [achado.detalhe for achado in formatacao.verificar(ctx)]
+                self.assertEqual(len(detalhes), len(nomes), detalhes)
+                for detalhe in detalhes:
+                    self.assertIn("saiu com -9", detalhe)
+
+    def test_o_que_o_lote_pularia_vai_sozinho(self):
+        arquivos = dict.fromkeys(["A.TS", "b.Js", "c.ts", ".jj/d.ts", ".svn/e.ts"], TS_TORTO)
+        clone, ctx = self.preparar(arquivos)
+        saida = formatacao.formatar(ctx)
+        self.assertEqual(
+            [linha.split(":")[0] for linha in saida if "NÃO" in linha], ["NÃO formatei A.TS", "NÃO formatei b.Js"]
+        )
+        for nome in ("c.ts", ".jj/d.ts", ".svn/e.ts"):
+            self.assertEqual(clone.disco(nome), TS_CERTO, nome)
+        for nome in ("A.TS", "b.Js"):
+            self.assertNotIn(f"formatei {nome}", saida)
 
     def test_o_lote_da_o_mesmo_byte_que_um_arquivo_por_vez(self):
         python = [

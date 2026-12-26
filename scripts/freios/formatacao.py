@@ -16,6 +16,7 @@ ID = "formatacao"
 TITULO = "Os arquivos Python e JS/TS que a mudança toca estão formatados"
 MARCA = "scripts/freios/formatacao.py"
 CONSERTO = "Rode o comando acima na raiz do repositório e commite o resultado."
+PASTAS_PULADAS = frozenset((".git", ".hg", ".jj", ".sl", ".svn"))
 MODOS_DE_ARQUIVO = ("100644", "100755")
 EM_ANDAMENTO = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
 
@@ -41,8 +42,19 @@ class Formatador:
 
     def em_lote(self, raiz, arquivos):
         raiz = Path(raiz).resolve()
-        if len(arquivos) == 1:
-            return {caminho: self._sozinho(raiz, caminho, dados) for caminho, dados in arquivos.items()}
+        juntos = {caminho: dados for caminho, dados in arquivos.items() if self._entra_no_lote(caminho)}
+        prontos = self._juntos(raiz, juntos) if len(juntos) > 1 else None
+        saidas = {caminho: (dados, "") for caminho, dados in (prontos or {}).items()}
+        sozinhos = [(caminho, dados) for caminho, dados in arquivos.items() if caminho not in saidas]
+        with ThreadPoolExecutor() as fila:
+            resultados = fila.map(lambda par: self._sozinho(raiz, *par), sozinhos)
+            saidas.update(zip([caminho for caminho, _ in sozinhos], resultados))
+        return saidas
+
+    def _entra_no_lote(self, caminho):
+        return Path(caminho).suffix in self.extensoes and not PASTAS_PULADAS.intersection(Path(caminho).parts[:-1])
+
+    def _juntos(self, raiz, arquivos):
         with tempfile.TemporaryDirectory(prefix="formatar-") as pasta:
             for caminho, dados in arquivos.items():
                 alvo = Path(pasta) / caminho
@@ -51,15 +63,15 @@ class Formatador:
             alvos = [f"./{caminho}" for caminho in arquivos] if "{}" in self.no_lote else []
             fixos = [a for a in self.no_lote if a != "{}"]
             comando = [self.executavel(raiz), *self.antes_da_config, str(raiz / self.config), *fixos, *alvos]
-            if subprocess.run(comando, cwd=pasta, capture_output=True, check=False).returncode == 0:
-                return {caminho: ((Path(pasta) / caminho).read_bytes(), "") for caminho in arquivos}
-        with ThreadPoolExecutor() as fila:
-            return dict(zip(arquivos, fila.map(lambda par: self._sozinho(raiz, *par), arquivos.items())))
+            if subprocess.run(comando, cwd=pasta, capture_output=True, check=False).returncode != 0:
+                return None
+            return {caminho: (Path(pasta) / caminho).read_bytes() for caminho in arquivos}
 
     def _sozinho(self, raiz, caminho, dados):
         resposta = self.filtrar(raiz, caminho, dados)
         if resposta.returncode != 0:
-            return dados, resposta.stderr.decode("utf-8", errors="replace").strip().split("\n")[0]
+            erro = resposta.stderr.decode("utf-8", errors="replace").strip().split("\n")[0]
+            return dados, erro or f"saiu com {resposta.returncode}"
         return resposta.stdout, ""
 
     def comando(self, caminhos):
