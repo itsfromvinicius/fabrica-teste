@@ -4,6 +4,7 @@ import os
 import platform
 import resource
 import signal
+import socket
 import struct
 import sys
 from pathlib import Path
@@ -27,8 +28,11 @@ PERMITIDAS = {
     "esperar": (7, 22, 23, 24, 35, 202, 213, 219, 230, 232, 233, 270, 271, 281, 290, 291, 293),
     "rodar e terminar": (58, 59, 60, 61, 158, 218, 231, 247, 273, 324, 334),
     "perguntas ao kernel": (39, 63, 96, 98, 99, 100, 102, 104, 107, 108, 110, 111, 115, 118, 120, 121, 124, 186, 204, 228, 229, 318),
-    "soquete já aberto": (42, 43, 45, 47, 48, 49, 50, 51, 52, 55, 288),
+    "soquete já aberto": (43, 45, 47, 48, 49, 51, 52, 55, 288),
 }
+CONNECT_E_LISTEN = (42, 50)
+AVISAR_QUEM_ESTA_FORA = 0x7FC00000
+COM_AVISO, ESPERA_FIRME = 8, 32
 SOCKET, SOCKETPAIR, SENDTO, SENDMSG, SENDMMSG, TGKILL, PRLIMIT = 41, 53, 44, 46, 307, 234, 302
 IOCTL, SETSOCKOPT, CLONE, FCNTL, PRCTL, CLONE3 = 16, 54, 56, 72, 157, 435
 SO_COM = {
@@ -73,7 +77,7 @@ def _regra(libc, conjunto, caminho, direitos):
     os.close(descritor)
 
 
-def _travar_arquivos_e_portas(libc, ler, escrever, porta):
+def _travar_arquivos_e_portas(libc, ler, escrever):
     if _conferir(libc.syscall(444, None, 0, 1), "Landlock") < 4:
         raise OSError("este kernel não limita a rede pelo Landlock")
     atributo = ctypes.create_string_buffer(struct.pack("=QQ", TUDO_EM_ARQUIVOS, ABRIR_PORTA | CONECTAR))
@@ -83,9 +87,8 @@ def _travar_arquivos_e_portas(libc, ler, escrever, porta):
     for caminho in (*escrever, "/dev/null"):
         _regra(libc, conjunto, caminho, TUDO_EM_ARQUIVOS)
     _regra(libc, conjunto, "/dev/urandom", LER)
-    for direito, numero in ((ABRIR_PORTA, PORTA_SORTEADA), (CONECTAR, porta)):
-        dados = ctypes.create_string_buffer(struct.pack("=QQ", direito, numero))
-        _conferir(libc.syscall(445, conjunto, 2, dados, 0), "porta")
+    dados = ctypes.create_string_buffer(struct.pack("=QQ", ABRIR_PORTA, PORTA_SORTEADA))
+    _conferir(libc.syscall(445, conjunto, 2, dados, 0), "porta")
     _conferir(libc.syscall(446, conjunto, 0), "aplicar")
 
 
@@ -97,6 +100,8 @@ def _filtro():
     linhas += [(maior_ou_igual, 0, 1, 0x40000000), negar, (igual, 0, 1, CLONE3), nao_existe]
     for permitida in (numero for numeros in PERMITIDAS.values() for numero in numeros):
         linhas += [(igual, 0, 1, permitida), liberar]
+    for chamada in CONNECT_E_LISTEN:
+        linhas += [(igual, 0, 1, chamada), (devolver, 0, 0, AVISAR_QUEM_ESTA_FORA)]
     for chamada, condicoes in SO_COM.items():
         corpo = []
         for argumento, mascara, aceitos in condicoes:
@@ -108,21 +113,24 @@ def _filtro():
     return (Bpf * len(linhas))(*(Bpf(*linha) for linha in linhas))
 
 
-def trancar(ler, escrever, porta):
+def trancar(ler, escrever, canal):
     if platform.machine() != "x86_64":
         raise OSError("isolamento só feito para x86_64")
     libc = ctypes.CDLL(None, use_errno=True)
     resource.setrlimit(resource.RLIMIT_FSIZE, (TETO_DE_ARQUIVO, TETO_DE_ARQUIVO))
     _conferir(libc.prctl(MORRER_COM_O_PAI, signal.SIGKILL, 0, 0, 0), "morrer com o pai")
     _conferir(libc.prctl(38, 1, 0, 0, 0), "no_new_privs")
-    _travar_arquivos_e_portas(libc, ler, escrever, porta)
+    _travar_arquivos_e_portas(libc, ler, escrever)
     linhas = _filtro()
-    _conferir(libc.prctl(22, 2, ctypes.byref(Programa(len(linhas), linhas))), "seccomp")
+    aviso = _conferir(libc.syscall(317, 1, COM_AVISO | ESPERA_FIRME, ctypes.byref(Programa(len(linhas), linhas))), "seccomp")
+    with socket.socket(fileno=canal) as fora:
+        socket.send_fds(fora, [b"x"], [aviso])
+    os.close(aviso)
 
 
 def main(argumentos):
     regras = json.loads(argumentos[0])
-    trancar(regras["ler"], regras["escrever"], regras["porta"])
+    trancar(regras["ler"], regras["escrever"], regras["canal"])
     os.execv(argumentos[1], argumentos[1:])
 
 

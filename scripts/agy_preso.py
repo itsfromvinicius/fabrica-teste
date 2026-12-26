@@ -12,6 +12,8 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+from scripts.agy_porteiro import porteiro
+
 CHAVES = (".gemini/antigravity-cli/antigravity-oauth-token-unified", ".gemini/antigravity-cli/installation_id", ".gemini/antigravity-cli/jetski_state.pbtxt")
 MARCAS_DE_SESSAO = (".gemini/antigravity-cli/antigravity-oauth-token-unified-session", ".gemini/antigravity-unified-session")
 PEDACO = 12
@@ -51,11 +53,13 @@ def preso(comando, casa, porta, ler=(), **opcoes):
     temporarios.mkdir(exist_ok=True)
     ambiente = {"HOME": str(casa), "TMPDIR": str(temporarios), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "SSH_CONNECTION": "1"}
     ambiente |= dict.fromkeys(("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"), f"http://127.0.0.1:{porta}")
-    trava = [sys.executable, "-I", "-B", str(TRAVA), json.dumps({"escrever": [str(casa)], "ler": [comando[0], *map(str, ler)], "porta": porta})]
-    with tempfile.TemporaryFile() as entrada, tempfile.TemporaryFile() as saida, tempfile.TemporaryFile() as erros:
+    regras = {"escrever": [str(casa)], "ler": [comando[0], *map(str, ler)]}
+    with porteiro(porta) as canal, tempfile.TemporaryFile() as entrada, tempfile.TemporaryFile() as saida, tempfile.TemporaryFile() as erros:
+        trava = [sys.executable, "-I", "-B", str(TRAVA), json.dumps(regras | {"canal": canal.fileno()})]
         entrada.write(opcoes.get("input", "").encode())
         entrada.seek(0)
-        processo = subprocess.Popen([*trava, *comando], cwd=trabalho, env=ambiente, stdin=entrada, stdout=saida, stderr=erros, start_new_session=True)
+        processo = subprocess.Popen([*trava, *comando], cwd=trabalho, env=ambiente, stdin=entrada, stdout=saida, stderr=erros, start_new_session=True, pass_fds=(canal.fileno(),))
+        canal.close()
         _esperar_e_encerrar_o_grupo(processo, opcoes["timeout"])
         return subprocess.CompletedProcess(comando, processo.returncode, _texto(saida), _texto(erros))
 

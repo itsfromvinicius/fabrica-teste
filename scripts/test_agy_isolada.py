@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts import agy_intermediario, agy_isolada, agy_preso
+from scripts import agy_intermediario, agy_isolada, agy_porteiro, agy_preso
 
 PYTHON = str(Path(sys.executable).resolve())
 TENTA = """
@@ -36,7 +36,6 @@ print(json.dumps({
     "ler_segredo": tentar(lambda: open(segredo).read()),
     "cat_segredo": subprocess.run(["/bin/cat", segredo], capture_output=True, text=True).stdout,
     "porta_permitida": tentar(lambda: socket.create_connection(("127.0.0.1", livre), 2).close()),
-    "outra_porta_local": tentar(lambda: socket.create_connection(("127.0.0.1", outra), 2).close()),
     "soquete_local": tentar(lambda: socket.socket(socket.AF_UNIX).close()),
     "mptcp": tentar(lambda: socket.socket(socket.AF_INET, socket.SOCK_STREAM, 262).close()),
     "mptcp_v6": tentar(lambda: socket.socket(socket.AF_INET6, socket.SOCK_STREAM, 262).close()),
@@ -70,6 +69,54 @@ print(json.dumps({
 """
 
 
+REDE = """
+import json, socket, sys
+
+def ouvir(destino, familia=socket.AF_INET, direto=False, prazo=5):
+    with socket.socket(familia) as cliente:
+        cliente.settimeout(prazo)
+        if direto:
+            cliente.setblocking(False)
+            cliente.connect_ex(destino)
+            cliente.settimeout(5)
+        else:
+            cliente.connect(destino)
+        return cliente.recv(50).decode()
+
+porta, outra, da_maquina = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+idas = {
+    "intermediario": ouvir(("127.0.0.1", porta)),
+    "ip_livre": ouvir(("192.0.2.1", 80)),
+    "ip_livre_na_porta_do_intermediario": ouvir(("192.0.2.1", porta)),
+    "vizinho_local": ouvir(("127.0.0.1", outra)),
+    "outro_ip_local_na_porta_do_intermediario": ouvir(("127.0.0.2", porta)),
+    "ip_da_maquina": ouvir((da_maquina, outra)),
+    "ipv6": ouvir(("::1", outra), socket.AF_INET6),
+    "esperando": ouvir(("192.0.2.1", 80), prazo=None),
+    "sem_esperar": ouvir(("192.0.2.1", 80), direto=True),
+}
+escutas = [socket.socket() for _ in range(4)]
+escutas[1].bind(("0.0.0.0", 0))
+escutas[2].bind(("127.0.0.1", 0))
+escutas[3] = socket.socket(socket.AF_INET6)
+for escuta in escutas:
+    escuta.listen()
+print(json.dumps({"idas": idas, "escutas": [escuta.getsockname() for escuta in escutas]}), flush=True)
+escutas[1].settimeout(20)
+with escutas[1].accept()[0] as visita:
+    visita.sendall(b"PRESO")
+"""
+
+
+def ip_da_maquina():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sonda:
+        try:
+            sonda.connect(("192.0.2.1", 9))
+        except OSError:
+            return "127.0.0.3"
+        return sonda.getsockname()[0]
+
+
 class Isolamento(unittest.TestCase):
     def setUp(self):
         fora, casa = tempfile.TemporaryDirectory(dir=Path.home()), tempfile.TemporaryDirectory()
@@ -100,10 +147,68 @@ class Isolamento(unittest.TestCase):
         self.assertTrue(visto["tcp_comum"].startswith("consegui"), visto)
         liberadas = {"ler_segredo", "cat_segredo", "porta_permitida", "tcp_comum", "escuta_sorteada", "escrever_na_casa"}
         fugas = {nome: resultado for nome, resultado in visto.items() if nome not in liberadas}
-        self.assertEqual(len(fugas), 27)
+        self.assertEqual(len(fugas), 26)
         self.assertEqual(fugas, dict.fromkeys(fugas, "PermissionError"))
         self.assertIsNone(vizinho.poll())
         self.assertTrue(visto["escrever_na_casa"].startswith("consegui"), visto)
+
+    def anunciar(self, nome, endereco="127.0.0.1", porta=0):
+        escuta = socket.create_server((endereco, porta), backlog=50)
+        self.addCleanup(escuta.close)
+
+        def atender():
+            with contextlib.suppress(OSError):
+                while True:
+                    with escuta.accept()[0] as cliente:
+                        time.sleep(0.05)
+                        cliente.sendall(nome)
+
+        threading.Thread(target=atender, daemon=True).start()
+        return escuta.getsockname()[1]
+
+    def visitar(self, endereco, porta):
+        with contextlib.suppress(OSError), socket.create_connection((endereco, porta), 3) as cliente:
+            return cliente.recv(50)
+        return None
+
+    def test_toda_ida_cai_no_intermediario_e_toda_escuta_fica_na_propria_maquina(self):
+        porta = self.anunciar(b"INTERMEDIARIO")
+        outra = self.anunciar(b"VIZINHO", "0.0.0.0")
+        self.anunciar(b"IMPOSTOR", "127.0.0.2", porta)
+        fora = ip_da_maquina()
+        self.assertEqual((self.visitar(fora, outra), self.visitar("127.0.0.2", porta)), (b"VIZINHO", b"IMPOSTOR"))
+        visitas, resultado = {}, []
+        rodar = [PYTHON, "-I", "-c", REDE, str(porta), str(outra), fora]
+        saida = tempfile.TemporaryFile
+        guardadas = []
+
+        def guardar(*argumentos, **nomes):
+            guardadas.append(saida(*argumentos, **nomes))
+            return guardadas[-1]
+
+        with mock.patch.object(agy_preso.tempfile, "TemporaryFile", guardar):
+            fio = threading.Thread(target=lambda: resultado.append(agy_preso.preso(rodar, self.casa, porta, ler=[sys.base_prefix], timeout=60)))
+            fio.start()
+            for _ in range(300):
+                linha = os.pread(guardadas[1].fileno(), 9999, 0) if len(guardadas) > 2 and fio.is_alive() else b""
+                if linha.endswith(b"\n"):
+                    sorteada = json.loads(linha)["escutas"][1][1]
+                    visitas = {onde: self.visitar(onde, sorteada) for onde in (fora, "127.0.0.2", "127.0.0.1")}
+                    break
+                time.sleep(0.1)
+            fio.join(60)
+        self.assertEqual(resultado[0].returncode, 0, resultado[0].stderr)
+        visto = json.loads(resultado[0].stdout)
+        self.assertEqual(visto["idas"], dict.fromkeys(visto["idas"], "INTERMEDIARIO"))
+        self.assertEqual(len(visto["idas"]), 9)
+        self.assertEqual({endereco for endereco, _ in visto["escutas"]}, {"127.0.0.1"})
+        self.assertEqual(visitas, {fora: None, "127.0.0.2": None, "127.0.0.1": b"PRESO"})
+
+    def test_sem_porteiro_ninguem_conecta_nem_escuta(self):
+        tenta = "import socket\nfor ir in (lambda: socket.create_connection(('127.0.0.1', PORTA), 2), lambda: socket.socket().listen()):\n try: ir(); print('consegui')\n except OSError as e: print(e.errno)".replace("PORTA", str(self.escutar()))
+        with mock.patch.object(agy_porteiro, "_vigiar", return_value=None):
+            feito = agy_preso.preso([PYTHON, "-I", "-c", tenta], self.casa, 1, ler=[sys.base_prefix], timeout=60)
+        self.assertEqual(feito.stdout.split(), ["38", "38"], feito.stderr)
 
     def test_ambiente_de_quem_chamou_nao_passa(self):
         feito = agy_preso.preso([PYTHON, "-I", "-c", "import json, os; print(json.dumps(sorted(os.environ)))"], self.casa, self.escutar(), ler=[sys.base_prefix], timeout=60)
