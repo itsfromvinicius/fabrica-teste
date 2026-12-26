@@ -51,7 +51,8 @@ def _so_o_que_piorou(ctx, ferramenta, rodada, resposta):
 def _rodar(ctx, ferramenta, executavel, alvos):
     formato = ferramenta.get("formato_json", [])
     comando = [executavel, *ferramenta["comando"][1:], *formato]
-    resposta = subprocess.run([*comando, *alvos], cwd=ctx.raiz, capture_output=True, check=False)
+    resposta = subprocess.run([*comando, *alvos], cwd=ctx.raiz, env=lint_piora.ambiente_de(ferramenta),
+                              capture_output=True, check=False)
     if resposta.returncode == 0:
         return []
     if formato and resposta.returncode == 1:
@@ -64,6 +65,8 @@ def _verificar_ferramenta(ctx, ferramenta):
         ctx.avisos.append(f"{ferramenta['nome']}: ainda sem configuração no repositório, pulado")
         return []
     if not _instalada(ctx, ferramenta):
+        if ctx.execucao == "push" and _alvos(ctx, ferramenta):
+            return [Achado(ID, "", f"{ferramenta['nome']} não está instalado nesta worktree; rode: {ferramenta['instalar']}")]
         ctx.avisos.append(f"{ferramenta['nome']}: dependências não instaladas, pulado (rode {ferramenta['instalar']})")
         return []
     alvos = _alvos(ctx, ferramenta)
