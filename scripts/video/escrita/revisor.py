@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from scripts import pessoal
-from scripts.video.escrita import conteudo, do_dono, memoria, neon
+from scripts.video.escrita import conteudo, do_dono, memoria, neon, vaga
 from scripts.video.escrita.invencoes import invencoes
 
 PADROES = Path(__file__).resolve().parents[3] / "docs" / "video" / "padroes-de-copy.md"
@@ -127,7 +127,7 @@ def chamar(modelo, sistema, texto):
         raise ErroDoRevisor("o revisor de IA não roda no CI")
     if modelo.startswith("gemini"):
         try:
-            return neon.perguntar(modelo, f"{sistema}\n{texto}")
+            return neon.perguntar(modelo, f"{sistema}\n{texto}", vaga.REVISOR)
         except neon.ErroDoNeon as erro:
             raise ErroDoRevisor(str(erro)) from erro
     return _claude(modelo, sistema, texto)

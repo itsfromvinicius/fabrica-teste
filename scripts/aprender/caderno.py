@@ -132,11 +132,13 @@ def _recente(linha):
     return f"- {linha['decisao']}: {' '.join(linha['texto'].split())}" + (f"\n  nota dele: {nota}" if nota else "")
 
 
-def vivas(pasta):
+def pistas(pasta):
     regras = sorted((r for r in _linhas(pasta / REGRAS) if r["estado"] in ESTADOS), key=lambda r: ESTADOS.index(r["estado"]))
-    partes = ["REGRAS VIVAS (pista não é regra: use para escolher, nunca para recusar sozinha)"]
-    partes += [f"- [{r['estado']}] {r['diz']}" for r in regras]
-    partes += ["ÚLTIMAS DECISÕES DELE", *(_recente(linha) for linha in _linhas(pasta / CADERNO)[-RECENTES:])]
+    return "\n".join(["REGRAS VIVAS (pista não é regra: use para escolher, nunca para recusar sozinha)", *(f"- [{r['estado']}] {r['diz']}" for r in regras)])
+
+
+def vivas(pasta):
+    partes = [pistas(pasta), "ÚLTIMAS DECISÕES DELE", *(_recente(linha) for linha in _linhas(pasta / CADERNO)[-RECENTES:])]
     corpo = "\n".join(partes)
     return corpo, hashlib.sha256(corpo.encode()).hexdigest()[:8]
 

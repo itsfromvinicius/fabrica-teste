@@ -10,7 +10,20 @@ Sem frase, o post espera: mande ao dono uma pergunta curta, por exemplo "o que v
 
 ## 2. O pedido ao Neon
 
-Antes de cada post, rode `python -m scripts.aprender.caderno --regras`. A saída traz as regras vivas, as últimas decisões dele e um selo. Cole tudo no campo REGRAS VIVAS e o selo na spec: o check de escrita avisa quando o selo falta ou quando o dono decidiu alguma coisa depois.
+São três papéis fixos: quem recebe as notas do dono e monta o pedido, UM Neon escritor e UM Neon revisor. Só este comando chama os dois:
+
+```bash
+python -m scripts.aprender.papel escritor --post ID --pedido PEDIDO.md --nota NOTA.md
+python -m scripts.aprender.papel revisor --post ID --pedido PEDIDO.md --nota NOTA.md --texto TEXTO.md
+```
+
+- **Fila:** cada papel tem uma vaga na máquina inteira. O segundo pedido espera o primeiro, por ordem de chegada; processo morto solta a vaga. O check de escrita usa a vaga do revisor.
+- **Contexto limpo:** cada pedido é uma sessão nova, que recebe só as regras vivas, o gosto dele (o que aprovou e o que devolveu com motivo), o pedido e a nota. O comando junta as duas primeiras sozinho.
+- **O revisor não vê rascunho anterior** nem o raciocínio do escritor. As versões velhas do mesmo post saem do gosto dele, e o comando recusa o pedido que traz uma delas.
+- **Cota do Gemini acabou:** o comando avisa a hora da volta, espera e segue sozinho, sempre com o mesmo modelo. Enquanto espera, solta a vaga; na volta, junta de novo as regras e o gosto. O check de escrita não espera: sai com 2 e diz a hora.
+- **`refaz` vira pedido novo:** se o motivo for verdadeiro, escreva-o na nota e chame o escritor de novo. `--mostrar` imprime o pedido inteiro, sem gastar.
+
+Para a spec, rode `python -m scripts.aprender.caderno --regras` e cole nela o selo: o check de escrita avisa quando ele falta ou quando o dono decidiu alguma coisa depois.
 
 Pista ajuda na escolha do assunto e do fim do post. Ela nunca recusa um texto sozinha.
 
@@ -20,13 +33,11 @@ Um assunto por pedido, com estes campos:
 A PESSOA: uma só, com nome de função, e o que quebrou no trabalho dela agora
 ESTRUTURA: uma das cinco da seção 3
 FRASE DELE (literal, com a fonte):
-NOTA DELE (se o post voltou):
-REGRAS VIVAS (a saída do caderno, inteira):
 FATOS (cada um conferido, com a fonte):
 PROIBIDO AFIRMAR:
 TRAVADAS (frases dele que ficam palavra por palavra):
-EXEMPLOS: posts que ele aprovou, inteiros, e pares de antes e depois
 FORMA: até 280 letras por parte, bloco de até 2 linhas no celular
+FORMATO DA RESPOSTA:
 ```
 
 Escreva para essa pessoa, por "you" no singular. Nunca para uma plateia: nada de "people", "everyone", "developers" nem conselho morno que sirva a qualquer um. Opinião firme em uma linha pode.
@@ -37,12 +48,7 @@ Número entra na escala de um dia: "90 loaves in a month" dão três ao dia, o q
 
 A opinião dele entra como afirmação dele, inteira, sem "I think" nem "In my view". A `unslop` e as regras de roteiro e legenda ficam fora do pedido: elas mandam cortar a atitude que ele quer.
 
-Depois, uma sessão nova do Neon lê em voz alta e muda só o bloco que falhar. Leia o que ela trocou antes de aceitar.
-
-Exemplos reais, só na VPS, em `~/video-dados/persona/posts/tres-2512/neon/`:
-
-- `t6.pedido.txt`: a escrita, com um post só. Os campos acima mandam: nele falta a FRASE DELE e sobram regras de roteiro.
-- `t3.pedido.txt`: a leitura em voz alta, com vários posts.
+Um pedido real, só na VPS: `~/video-dados/persona/posts/tres-2512/neon/t6.pedido.txt`. Os campos acima mandam: nele falta a FRASE DELE e sobram regras de roteiro.
 
 ## 3. Cinco estruturas
 
@@ -87,4 +93,4 @@ Quem julga o gancho é o dono: a pergunta `p-gancho` [saiu do check de post](vid
 
 ## 7. A fila pesada
 
-Pedido e check de texto são espera de rede: rode direto, um por vez. `crew.py pesado` fica para imagem, vídeo e áudio.
+Pedido e check de texto são espera de rede: rode direto, a fila dos dois papéis cuida da vez. `crew.py pesado` fica para imagem, vídeo e áudio.

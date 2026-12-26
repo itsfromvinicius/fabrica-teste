@@ -10,7 +10,7 @@ from unittest import mock
 
 from scripts import agy_contas, pessoal
 from scripts.video import cli
-from scripts.video.escrita import neon, revisor
+from scripts.video.escrita import neon, revisor, vaga
 
 AGY_DE_MENTIRA = """#!{python}
 import json, os, sys
@@ -46,7 +46,7 @@ class RevisorNeon(unittest.TestCase):
         programa.write_text(AGY_DE_MENTIRA.format(python=sys.executable), encoding="utf-8")
         programa.chmod(0o755)
         ambiente = {k: v for k, v in os.environ.items() if k != "CI"}
-        ambiente.update({"AGY_HOME": str(self.casa), pessoal.VARIAVEL: str(self.casa)})
+        ambiente.update({"AGY_HOME": str(self.casa), vaga.VARIAVEL: str(self.casa / "vagas"), pessoal.VARIAVEL: str(self.casa)})
         self.enterContext(mock.patch.dict(os.environ, ambiente, clear=True))
         self.post = self.casa / "post.md"
         self.post.write_text(POST, encoding="utf-8")
