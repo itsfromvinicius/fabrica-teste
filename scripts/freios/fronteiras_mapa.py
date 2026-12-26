@@ -60,6 +60,11 @@ def escondidos(modulo):
     return [c for c in modulo.arquivos if c not in modulo.entradas and not eh_teste(c)]
 
 
+def entradas_js(modulo, entradas, prefixos):
+    onde = posixpath.dirname(modulo) if modulo in prefixos else modulo
+    return [f"{onde}/{nome}" for nome in entradas.get(modulo, [])]
+
+
 def pastas_js(caminhos):
     pastas = sorted({posixpath.dirname(c) for c in caminhos} - {"", RAIZ_PYTHON})
     return [p for p in pastas if not any(p.startswith(f"{outra}/") for outra in pastas)]

@@ -2,7 +2,16 @@
   "prefixos": {
     "scripts/crew": "crew"
   },
+  "prefixos_js": {
+    ".pi/extensions/fm-calm": [
+      ".pi/extensions/fm-calm",
+      ".pi/extensions/lib/fm-calm"
+    ]
+  },
   "entradas": {
+    ".pi/extensions/fm-calm": [
+      "fm-calm.ts"
+    ],
     "scripts/aprender": [
       "atualizada",
       "caderno"

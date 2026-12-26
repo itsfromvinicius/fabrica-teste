@@ -5,7 +5,7 @@ from pathlib import Path
 
 from scripts.freios import fronteiras_js, fronteiras_python
 from scripts.freios.contexto import Achado
-from scripts.freios.fronteiras_mapa import JS, LISTA, RAIZ_PYTHON, ler_listas, nome_python
+from scripts.freios.fronteiras_mapa import JS, LISTA, RAIZ_PYTHON, entradas_js, ler_listas, nome_python
 from scripts.freios.git import caminhos_na_ref, git, ponto_de_comparacao
 
 ID = "fronteiras"
@@ -57,7 +57,11 @@ def _falhou(ferramenta, resposta):
 
 
 def _por_onde(entradas):
-    return f"entre por {', '.join(sorted(entradas))}" if entradas else "esse módulo não tem entrada"
+    return (
+        f"entre por {', '.join(sorted(entradas))}"
+        if entradas
+        else f"esse módulo ainda não tem entrada, ponha a dele em «entradas» de {LISTA}"
+    )
 
 
 def _achados_da_entrada(quebras, modulos):
@@ -104,22 +108,23 @@ def _conferir_js(ctx, listas):
     if not fronteiras_js.instalado(ctx.raiz):
         return _pular(ctx, "dependency-cruiser", "python3 scripts/freios/dependencias.py")
     entradas = listas[1]["entradas"]
+    prefixos = {**listas[1]["prefixos_js"], **listas[0]["prefixos_js"]}
     with tempfile.TemporaryDirectory(prefix="fronteiras-") as pasta:
         raiz = _raiz_para_ler(ctx, caminhos, JS, pasta)
         arquivo = Path(pasta) / "fronteiras.config.json"
-        arquivo.write_text(json.dumps(fronteiras_js.configuracao(caminhos, entradas)), encoding="utf-8")
+        arquivo.write_text(json.dumps(fronteiras_js.configuracao(caminhos, entradas, prefixos)), encoding="utf-8")
         resposta = fronteiras_js.rodar(ctx.raiz, raiz, arquivo, alvos)
     try:
         achadas = fronteiras_js.violacoes(resposta)
     except (ValueError, KeyError):
         return _falhou("dependency-cruiser", resposta)
-    return [Achado(ID, a, _texto_js(b, regra, entradas)) for a, b, regra in achadas]
+    return [Achado(ID, a, _texto_js(b, regra, entradas_js(regra, entradas, prefixos))) for a, b, regra in achadas]
 
 
 def _texto_js(destino, regra, entradas):
     if regra == "ciclo":
         return f"ciclo com {destino}: um dos dois lados tem de deixar de importar o outro"
-    return f"importa {destino}, que é de dentro de {regra}: {_por_onde(entradas.get(regra, []))}"
+    return f"importa {destino}, que é de dentro de {regra}: {_por_onde(entradas)}"
 
 
 def _lista_apagada(ctx):

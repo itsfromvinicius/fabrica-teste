@@ -11,7 +11,13 @@ from scripts.freios.contexto import RAIZ_PADRAO
 from scripts.freios.fronteiras_mapa import LISTA
 from scripts.freios.git import montar_contexto
 
-VAZIA = {"prefixos": {"scripts/crew": "crew"}, "entradas": {}, "conhecidas": {"entrada": [], "ciclo": []}}
+CALMO = {".pi/x/calmo": [".pi/x/calmo", ".pi/x/lib/calmo"]}
+VAZIA = {
+    "prefixos": {"scripts/crew": "crew"},
+    "prefixos_js": CALMO,
+    "entradas": {},
+    "conhecidas": {"entrada": [], "ciclo": []},
+}
 LOJA = {
     "scripts/__init__.py": "",
     "scripts/loja/__init__.py": "",
@@ -23,7 +29,7 @@ LOJA = {
     "web/a/dentro.ts": "export const um = 1;\n",
     "web/b/uso.ts": "import { um } from '../a/entrada.ts';\nexport const dois = um + 1;\n",
 }
-ENTRADAS = {"scripts/loja": ["venda"], "web/a": ["entrada.ts"]}
+ENTRADAS = {"scripts/loja": ["venda"], "web/a": ["entrada.ts"], ".pi/x/calmo": ["calmo.ts"]}
 
 
 class ComRepositorio(unittest.TestCase):
@@ -89,7 +95,7 @@ class TesteDePython(ComRepositorio):
             }
         )
         [achado] = self.conferir("commit")
-        self.assertIn("esse módulo não tem entrada", achado.detalhe)
+        self.assertIn("esse módulo ainda não tem entrada", achado.detalhe)
 
     def test_arquivos_crew_formam_um_modulo(self):
         self.guardar(
@@ -175,7 +181,20 @@ class TesteDeJs(ComRepositorio):
         self.guardar({"web/b/uso.ts": "import { um } from '../a/dentro.ts';\nexport const dois = um;\n"})
         [achado] = self.conferir("commit")
         self.assertEqual(achado.arquivo, "web/b/uso.ts")
-        self.assertIn("entre por entrada.ts", achado.detalhe)
+        self.assertIn("entre por web/a/entrada.ts", achado.detalhe)
+
+    def test_arquivos_de_mesmo_prefixo_formam_um_modulo(self):
+        self.guardar(
+            {
+                ".pi/x/calmo.ts": "export { a } from './lib/calmo-peca.ts';\n",
+                ".pi/x/lib/calmo-peca.ts": "export const a = 1;\n",
+                ".pi/x/outro.ts": "export { a } from './calmo.ts';\n",
+            }
+        )
+        self.assertEqual(self.conferir("commit"), [])
+        self.guardar({".pi/x/outro.ts": "export { a } from './lib/calmo-peca.ts';\n"})
+        [achado] = self.conferir("commit")
+        self.assertIn("entre por .pi/x/calmo.ts", achado.detalhe)
 
     def test_ciclo_reprova(self):
         self.guardar(

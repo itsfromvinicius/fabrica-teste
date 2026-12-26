@@ -6,19 +6,22 @@ import subprocess
 from pathlib import Path
 
 from scripts.freios.dependencias import pasta_comum
-from scripts.freios.fronteiras_mapa import pastas_js
+from scripts.freios.fronteiras_mapa import entradas_js, pastas_js
 
 PROGRAMA = Path("scripts/freios/node_modules/dependency-cruiser/bin/dependency-cruiser.mjs")
 MENOS_COLETA_DE_LIXO = "--max-semi-space-size=64"
 
 
-def configuracao(caminhos, entradas):
+def _regra(modulo, inicios, livres):
+    dentro = [f"^{re.escape(inicio)}" for inicio in inicios]
+    destino = {"path": dentro, **({"pathNot": [f"^{re.escape(livre)}$" for livre in livres]} if livres else {})}
+    return {"name": modulo, "severity": "error", "from": {"pathNot": dentro}, "to": destino}
+
+
+def configuracao(caminhos, entradas, prefixos):
+    modulos = {**{pasta: [f"{pasta}/"] for pasta in pastas_js(caminhos)}, **prefixos}
     regras = [{"name": "ciclo", "severity": "error", "from": {}, "to": {"circular": True}}]
-    for pasta in pastas_js(caminhos):
-        livres = [f"^{re.escape(f'{pasta}/{nome}')}$" for nome in entradas.get(pasta, [])]
-        dentro = f"^{re.escape(pasta)}/"
-        destino = {"path": dentro, **({"pathNot": livres} if livres else {})}
-        regras.append({"name": pasta, "severity": "error", "from": {"pathNot": dentro}, "to": destino})
+    regras += [_regra(modulo, inicios, entradas_js(modulo, entradas, prefixos)) for modulo, inicios in modulos.items()]
     return {"forbidden": regras, "options": {"doNotFollow": {"path": "node_modules"}, "tsPreCompilationDeps": True}}
 
 
