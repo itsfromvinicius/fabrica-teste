@@ -170,6 +170,7 @@ def escrever(arvore, destino, novos):
     if destino.startswith(SKILLS):
         link = os.path.join(arvore, LINKS + destino[len(SKILLS):])
         if not os.path.lexists(link):
+            os.makedirs(os.path.dirname(link), exist_ok=True)
             os.symlink("../../" + destino, link)
             return [*novos, LINKS + destino[len(SKILLS):]]
     return list(novos)
