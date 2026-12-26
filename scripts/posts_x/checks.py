@@ -6,7 +6,7 @@ from hashlib import file_digest
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import conectar, conta, fila, marcar, marcas_do_robo, publicar, revisar, saiu, texto
+from scripts.posts_x import conectar, conta, destino, fila, marcar, marcas_do_robo, publicar, revisar, saiu, texto
 
 PARECIDO = 0.8
 MENOR_COMPARACAO = 4
@@ -128,7 +128,7 @@ def _imagem(pasta, partes):
         if not _como_guardado(arquivo):
             coisa, igual = ("O vídeo", "o que foi guardado") if revisar.eh_video(arquivo.name) else ("A imagem", "a que foi guardada")
             return _check("imagem", f"{coisa} da parte {indice} não é {igual}")
-    so_para_ver = any(revisar.eh_video(p["imagem"]) for p in partes)
+    so_para_ver = any(revisar.eh_video(p["imagem"]) for p in partes) and not destino.aceita_video(pasta)
     return _check("imagem", "Vídeo: só para ver por enquanto" if so_para_ver else "")
 
 

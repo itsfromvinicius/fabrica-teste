@@ -1,7 +1,7 @@
 import subprocess
 from pathlib import Path
 
-from scripts.posts_x import fila
+from scripts.posts_x import fila, vps_video
 
 PARADO = "PARADO-vps"
 SIMULADO = "robo-simulado"
@@ -42,6 +42,14 @@ def entrada(motivo):
 
 def robo(pasta):
     return CODIGO if pasta.resolve() == fila.PASTA.resolve() else pasta / SIMULADO
+
+
+def casa(pasta):
+    return CASA if pasta.resolve() == fila.PASTA.resolve() else pasta / "casa-vps"
+
+
+def aceita_video(pasta):
+    return vps_video.aceito(casa(pasta))
 
 
 def estado_do_chrome():

@@ -11,7 +11,7 @@ from math import ceil
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import checks, destino, fila, mao, marcar, marcas_do_robo, revisar
+from scripts.posts_x import checks, destino, fila, mao, marcar, marcas_do_robo, revisar, vps_partes, vps_video
 from scripts.posts_x.veredito_do_robo import VALE_ESPERAR, veredito
 
 SIMULADO = destino.SIMULADO
@@ -400,7 +400,9 @@ def _conferir_post(pasta, numero, pedido):
     post = revisar._achar(revisar.ler(pasta), numero)
     if post["estado"] not in ("aprovado", "para revisar"):
         raise revisar.Recusa("este post não está aprovado, ou já saiu")
-    marcar._conferir_tela(pasta, post["versoes"][-1], pedido["selo"])
+    marcar._conferir_tela(pasta, post["versoes"][-1], pedido["selo"], robo=True)
+    if revisar.tem_video(post["versoes"][-1]) and (defeito := vps_video.defeito_de(vps_partes.ler(pasta, numero))):
+        raise revisar.Recusa(f"{defeito}. Nada foi enviado")
     if len(marcar.partes_de(post["versoes"][-1])) > 1 and not (pasta / destino.PROVA_DE_THREAD).exists():
         raise revisar.Recusa(destino.SEM_THREAD)
     checks.barrar(pasta, numero, pedido.get("ciente") is True)
@@ -411,7 +413,7 @@ def _aprovar(pasta, numero, pedido, post):
     if post["estado"] == "para revisar":
         revisar.agir(pasta, "aprovar", {"id": numero, "versao": pedido.get("versao")})
     selo_robo = _selo_do_robo(pasta, numero)
-    marcar._conferir_tela(pasta, revisar._achar(revisar.ler(pasta), numero)["versoes"][-1], pedido["selo"])
+    marcar._conferir_tela(pasta, revisar._achar(revisar.ler(pasta), numero)["versoes"][-1], pedido["selo"], robo=True)
     return selo_robo
 
 
