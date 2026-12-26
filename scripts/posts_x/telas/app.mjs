@@ -280,7 +280,7 @@ const ACOES = {
     const { erro } = await fazer('comentar', { id, notas }, r => {
       tirarNotas(id, notas);
       pintar();
-      avisar(r.guardado ? `${quantas} na fila deste aparelho, vai quando a internet voltar` : `${quantas} com o agente. Ele volta para o seu sim`,
+      avisar(r.guardado ? `${quantas} na fila deste aparelho, vai quando a internet voltar` : `${quantas} indo para o escritor. O post volta para o seu sim`,
         r.guardado && voltarAtras(r, 'comentar', () => avisar(JA_FOI)));
     });
     if (erro) ACOES.focar({ id });

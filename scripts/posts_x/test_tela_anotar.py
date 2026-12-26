@@ -26,7 +26,7 @@ class Anotar(Tela):
         return revisar.ler(self.pasta)["posts"][0]["comentarios"]
 
     def anotar(self, frase, nota):
-        self.pagina.click(f'.papel .linha:text-is("{frase}")')
+        self.pagina.locator(".papel .linha").filter(has_text=frase).click()
         self.escrever(nota)
 
     def escrever(self, nota):
@@ -60,7 +60,7 @@ class NoCelular(Anotar):
         self.pagina.on("request", lambda p: pedidos.append(p.url) if p.url.endswith("/comentar") else None)
         self.abrir()
         self.cabe("40-antes-de-anotar")
-        self.pagina.click(f'.papel .linha:text-is("{LINHAS[0]}")')
+        self.pagina.locator(".papel .linha").filter(has_text=LINHAS[0]).click()
         self.ve("#folha", LINHAS[0])
         self.foto("41-anotar-na-frase")
         self.tocar("fechar")
@@ -69,7 +69,7 @@ class NoCelular(Anotar):
         self.assertEqual((self.notas(), pedidos), ([], []))
         self.cabe("42-tres-notas")
         self.mandar("3 notas")
-        self.aviso("3 notas com o agente")
+        self.aviso("3 notas indo para o escritor")
         imagem = revisar.ler(self.pasta)["posts"][0]["versoes"][-1]["imagem"]
         versao = self.dados()["versao"]
         guardadas = [(n["alvo"], n["trecho"], n["comentario"], n["versao"]) for n in self.notas()]
@@ -83,6 +83,7 @@ class NoCelular(Anotar):
         self.assertEqual((len(pedidos), len({n["uid"] for n in self.notas()}), self.dados()["estado"]), (1, 3, "mudando"))
         self.tocar("focar", '[data-id="a"]')
         self.ve(".recado", "não entendi esta")
+        self.ve(".recado", "Indo para o escritor")
         self.foto("43-mandadas")
 
     def test_trecho_marcado_com_o_dedo_vira_nota_com_o_trecho_exato(self):
@@ -94,13 +95,13 @@ class NoCelular(Anotar):
         self.escrever("junta estas duas")
         self.ve(".papel .bilhete", "junta estas duas")
         self.mandar("1 nota")
-        self.aviso("1 nota com o agente")
+        self.aviso("1 nota indo para o escritor")
         self.assertEqual([n["trecho"] for n in self.notas()], ["zero merge conflicts.\n\nThe trick"])
 
     def test_nota_fica_se_ele_sai_no_meio_e_se_a_versao_muda(self):
         self.abrir()
         velha = self.dados()["versao"]
-        self.pagina.click(f'.papel .linha:text-is("{LINHAS[0]}")')
+        self.pagina.locator(".papel .linha").filter(has_text=LINHAS[0]).click()
         self.pagina.fill("#escrever textarea", "escrita pela metade")
         dados = revisar.ler(self.pasta)
         revisar.nova_versao(dados["posts"][0], "Another text.", "", "outro")
@@ -113,7 +114,7 @@ class NoCelular(Anotar):
         self.ve(".papel .bilhete", LINHAS[0])
         self.cabe("45-nota-da-versao-anterior")
         self.mandar("1 nota")
-        self.aviso("1 nota com o agente")
+        self.aviso("1 nota indo para o escritor")
         self.assertEqual([(n["versao"], n["trecho"], n["comentario"]) for n in self.notas()], [(velha, LINHAS[0], "escrita pela metade")])
 
     def test_sem_internet_as_notas_vao_uma_vez_quando_ela_volta(self):
@@ -152,7 +153,7 @@ class NoCelular(Anotar):
         self.assertEqual(self.estado_na_fila(), "marcado")
         self.cabe("46-marcado-com-nota")
         self.mandar("1 nota")
-        self.aviso("1 nota com o agente")
+        self.aviso("1 nota indo para o escritor")
         self.assertEqual((self.estado_na_fila(), self.dados()["estado"]), (None, "mudando"))
 
     def test_apagar_uma_nota_e_desfazer(self):
@@ -180,7 +181,7 @@ class NoCelular(Anotar):
         self.escrever("imagem da segunda")
         self.foto("47-sequencia")
         self.mandar("2 notas")
-        self.aviso("2 notas com o agente")
+        self.aviso("2 notas indo para o escritor")
         self.assertEqual([(n["alvo"], n["comentario"]) for n in self.notas()], [("texto", "na segunda"), ("imagem", "imagem da segunda")])
 
 
@@ -206,7 +207,7 @@ class NoPC(Anotar):
         self.fechou()
         self.cabe("42-quatro-notas")
         self.mandar("4 notas")
-        self.aviso("4 notas com o agente")
+        self.aviso("4 notas indo para o escritor")
         trecho = self.notas()[-1]["trecho"]
         self.assertTrue(trecho and trecho != LINHAS[1] and trecho in LINHAS[1], trecho)
         self.assertEqual([n["comentario"] for n in self.notas()][-1], "Está errado")

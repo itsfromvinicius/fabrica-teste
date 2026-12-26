@@ -3,7 +3,7 @@ import {
   caminhoDe, quando, doDia, marcados, semanaToda, vazios, alvo, falhas, barrado, ligadosHoje, mini, botaoLeve,
 } from './nucleo.mjs';
 import {
-  acoesDe, botaoAgora, estadoDe, noRobo, recado, travaDoDia,
+  acoesDe, botaoAgora, comEscritor, estadoDe, noRobo, recado, travaDoDia,
 } from './folhas.mjs';
 import { fila } from './envio.mjs';
 import { notasDe } from './notas.mjs';
@@ -62,6 +62,13 @@ function acoesComNotas(p, n) {
     <div class="trio">${botaoLeve('mudar', 'Anotar no post todo', p)}${botaoLeve('limparNotas', n > 1 ? 'Apagar as notas' : 'Apagar a nota', p)}${saida}</div></div>`;
 }
 
+function refazendo(p) {
+  const outros = posts().filter(o => o !== p && situacao(o) === 'mudando');
+  if (!outros.length) return '';
+  const mais = outros.length > 1 ? ` e mais ${outros.length - 1}` : '';
+  return `<p class="faixa"><span><b>${comEscritor(outros[0])}:</b> ${limpo(titulo(outros[0]))}${mais}</span><button data-a="focar" data-id="${limpo(outros[0].id)}">Ver</button></p>`;
+}
+
 function faixas(p) {
   const presos = posts().filter(p => situacao(p) === 'duvida');
   const guardadas = fila().length;
@@ -73,7 +80,7 @@ function faixas(p) {
     const texto = guardadas ? `${guardadas} ${guardadas > 1 ? 'mudanças guardadas' : 'mudança guardada'} aqui. Só vale quando a internet voltar.` : 'O que já está marcado sai na hora.';
     partes.push(`<p class="faixa">${icone('sem')}<span><b>Sem internet.</b> ${texto}</span></p>`);
   }
-  return partes.join('') + esquecidas(p);
+  return partes.join('') + esquecidas(p) + refazendo(p);
 }
 
 const conectar = f => (f.id === 'conta' ? ' <a href="../conectar">Conectar</a>' : '');

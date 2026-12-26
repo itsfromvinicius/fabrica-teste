@@ -78,7 +78,7 @@ const ESTADOS = {
   duvida: p => (p.robo?.estado === 'duvida' ? 'NÃO SEI: confira no X' : 'Não sei, confira'),
   robo: () => 'Postando agora',
   falhou: p => p.saida?.frase ?? `Não saiu ${quando(p)}`,
-  mudando: () => 'O agente está mudando',
+  mudando: () => 'O escritor está mudando',
   saiu: p => `Saiu ${quando(p)}`,
   decidir: p => (p.mudou ? 'Versão nova, falta o seu sim' : 'Falta decidir'),
 };
@@ -91,13 +91,17 @@ function pedidos({ comentarios }) {
   if (juntas.length < 2) return limpo(ultimo?.comentario);
   return juntas.map(c => `${limpo(c.comentario)}${c.alvo === 'texto' ? ` (em “${limpo(c.trecho)}”)` : ''}${c.alvo === 'imagem' ? ' (na imagem)' : ''}`).join('; ');
 }
+export function comEscritor(p) {
+  if (p.guardado) return 'Ainda neste aparelho';
+  return p.recebido ? 'O escritor recebeu' : 'Indo para o escritor';
+}
 const RECADOS = {
   mao: p => nota(`Até você responder, nenhum outro caminho envia este post.${p.saida?.falhas?.length ? ` <b>${limpo(p.saida.falhas.join(', '))}.</b>` : ''}`),
   duvida: p => nota(p.robo?.estado === 'duvida' ? limpo(p.robo.frase) : `<b>Pode já ter saído.</b> A fila inteira espera. ${limpo((p.saida?.falhas ?? []).join(', '))}`, 'ruim'),
   robo: p => nota(limpo(p.robo.frase)),
   falhou: p => nota(limpo((p.saida?.falhas ?? []).join(', ') || p.agenda.aviso), 'ruim'),
-  mudando: p => nota(`<b>Você pediu:</b> ${pedidos(p)}. Ele só sai depois do seu novo sim.`),
-  decidir: p => (p.mudou ? `<details class="recado"><summary><b>Mudou:</b> ${limpo(oQueMudou(p))}</summary>${p.anterior ? `<button data-a="antes" data-id="${limpo(p.id)}">Ver como era</button>` : ''}</details>` : ''),
+  mudando: p => nota(`<b>Você pediu:</b> ${pedidos(p)}. ${comEscritor(p)}. Ele só sai depois do seu novo sim.`),
+  decidir: p => (p.mudou ? `<details class="recado"><summary><b>${p.comentarios.length ? 'Versão nova pronta. ' : ''}Mudou:</b> ${limpo(oQueMudou(p))}</summary>${p.anterior ? `<button data-a="antes" data-id="${limpo(p.id)}">Ver como era</button>` : ''}</details>` : ''),
   marcado: p => (noRobo(p) && !parado() ? reserva(p) : semSaida(p)),
 };
 const comeca = m => (m > 0 ? `<b>Começa em ${m} min.</b> ` : '<b>Começa agora.</b> ');
