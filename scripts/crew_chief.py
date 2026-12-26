@@ -26,6 +26,8 @@ def conversa_aberta():
 
 
 def avisar(painel, linha, chefe=CONVERSA):
+    if chefe == CONVERSA and not crew.module("crew_filtro").da_pagina(linha):
+        return
     pasta = os.path.join(crew.STATE, "_chief")
     os.makedirs(pasta, exist_ok=True)
     caixas = [chefe + ".inbox"]

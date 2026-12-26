@@ -38,9 +38,8 @@ class GerenteCase(FilaCase):
 
 
 class SoRegistro(GerenteCase):
-    def test_mesclada_decisao_criada_e_espera_na_fila_nao_acordam_ninguem(self):
-        self.add_events([dict(kind="merged", worker="home-a"), dict(kind="decision_needed", worker="chief", id="D1", question="qual?"),
-                         dict(kind="fila_espera", worker="home-b", motivo="memória", minutos=70)])
+    def test_mesclada_e_espera_na_fila_nao_acordam_ninguem(self):
+        self.add_events([dict(kind="merged", worker="home-a"), dict(kind="fila_espera", worker="home-b", motivo="memória", minutos=70)])
         self.crew.module("crew_vigia").avisar_eventos(CHIEF, 30)
         self.assertEqual({nome: self.caixa(nome) for nome in FRENTES_VIVAS}, dict.fromkeys(FRENTES_VIVAS, ""))
 

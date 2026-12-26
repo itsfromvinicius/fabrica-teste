@@ -15,12 +15,14 @@ ACORDAM = {
     "parou": {"stopped"},
     "máquina muda": {"maquina_muda"},
     "máquina de volta": {"maquina_voltou", "maquina_reiniciada"},
-    "pedido": {"question_for_chief"},
+    "pedido": {"decision_needed", "question_for_chief"},
     "resposta do firstmate": {"firstmate_reply"},
     "PR pronta para revisão": {"pr_ready_review"},
     "Revisão automática": {"revisao_auto"},
     "PR pronta para merge": {"pr_ready_merge"},
     "Rascunho que passou nas conferências": {"rascunhos_prontos"},
+    "branch mesclada": {"merged"},
+    "Tarefa esperando Folga": {"fila_espera"},
     "exceção da Fila": {"fila_parada", "maquina_cheia"},
     "Retomada sem sucesso": {"retomada_esgotada"},
     "ATRASO NO LEAD": {"atraso_no_lead"},
@@ -228,6 +230,9 @@ def avisar(chief, linhas):
     com_frentes = chefes.ligado()
     try:
         for caixa, itens in chefes.separar([linha for linha in linhas if not calado(linha, com_frentes)]).items():
+            itens = crew.module("crew_filtro").dos_avisos(caixa, itens)
+            if not itens:
+                continue
             corpo = json.dumps(itens, ensure_ascii=False) if isinstance(itens[0], dict) else " | ".join(itens)
             crew.tell_chief(chief, PREFIXO + corpo, caixa)
         textos = [linha["texto"] for linha in linhas if calado(linha)]
@@ -423,5 +428,6 @@ def rodada(chief, minutos=RESUMO_MINUTOS):
     avisar_erro("chefes", crew.module("crew_chefes").rodada())
     avisar_erro("avise", crew.module("crew_avise").rodada())
     avisar_erro("mesclar", crew.module("crew_mesclar").rodada())
+    avisar_erro("filtro", crew.module("crew_filtro").cobrar())
     crew.module("crew_acorda").rodada(chief, eventos, ciclo_de_vida(eventos))
     avisar_erro("prazos", crew.module("crew_prazos").rodada(chief))

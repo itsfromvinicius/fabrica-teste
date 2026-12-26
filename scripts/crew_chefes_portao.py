@@ -99,7 +99,7 @@ def recusar_ordem_direta(a, eu):
     c = chefes()
     if a.name != c.SUPERIOR:
         recusar_ordem(eu, a.name)
-    elif a.cmd == "tell" and eu != c.SUPERIOR and c.ligado() and not MOTIVOS.match(a.message):
+    elif a.cmd == "tell" and eu != c.SUPERIOR and c.ligado() and not (MOTIVOS.match(a.message) or getattr(a, "tipo", None)) and not crew.module("crew_filtro").ligado():
         raise Fail("chefe", "ao superior só sobem quatro coisas. Comece com SEM VOLTA, DECISÃO DO DONO, PROBLEMA ou RESUMO e junte os assuntos numa mensagem de até 5 linhas; o resto você decide")
 
 

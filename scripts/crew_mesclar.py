@@ -166,10 +166,9 @@ def andar(arquivo):
         if not fim:
             gravar(arquivo, ficha)
             return
-        if fim == "MESCLADA":
-            crew.emit("mesclada", ficha.get("chefe") or "chief", pr=ficha["pr"])
-        else:
-            crew.tell_chief(crew.module("crew_conversa").chief_pane(), "[time] PR %s: %s." % (ficha["pr"], fim), crew.module("crew_chefes").caixa_de_quem_pediu(ficha.get("chefe")))
+        texto, caixa = "[time] PR %s: %s." % (ficha["pr"], fim), crew.module("crew_chefes").caixa_de_quem_pediu(ficha.get("chefe"))
+        if caixa != "chief" or not crew.module("crew_filtro").filtrar("mesclar", texto, repassar=fim != "MESCLADA"):
+            crew.tell_chief(crew.module("crew_conversa").chief_pane(), texto, caixa)
         os.remove(arquivo)
 
 

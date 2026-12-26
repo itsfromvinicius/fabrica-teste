@@ -63,7 +63,7 @@ class FalaDoDono(EntregaNoNode):
         decisoes, ditas = crew.module("crew_decisoes"), []
         d = dict(id="D12", worker="w", desfeita="Sim")
         with mock.patch.multiple(decisoes, achar=lambda _: d, titulo_de=lambda _: "Título (com parênteses)", ao_agente=lambda *_, **__: "",
-                                 gravar_se=mock.Mock(), ao_chief=lambda texto: ditas.append(" ".join(texto.split()))), \
+                                 gravar_se=mock.Mock(), ao_chief=lambda texto, d: ditas.append(" ".join(texto.split()))), \
              mock.patch.object(crew.module("crew_notas"), "marcar"):
             entregar(d)
         return ditas[0]

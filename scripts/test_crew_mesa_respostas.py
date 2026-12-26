@@ -174,10 +174,10 @@ class VigiaParadoNoMeio(MesaCase):
     def cair_ao_avisar_o_chief(self):
         original = self.crew.tell_chief
 
-        def cai(pane, texto):
+        def cai(pane, texto, *resto):
             if texto.startswith("[mesa]"):
                 raise RuntimeError("o Vigia caiu")
-            return original(pane, texto)
+            return original(pane, texto, *resto)
         self.crew.tell_chief = cai
         self.addCleanup(setattr, self.crew, "tell_chief", original)
         return original

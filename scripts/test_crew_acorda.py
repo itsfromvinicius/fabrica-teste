@@ -84,14 +84,12 @@ class Acorda(VigiaCase):
         self.rodada(1)
         self.assertEqual(self.parados(), [])
 
-    def test_lembrete_de_pr_pronta_sem_frente_fica_so_no_resumo(self):
+    def test_pr_pronta_acorda_depois_de_20_minutos(self):
         self.add_worker()
         self.add_events([dict(kind="pr_ready_review", worker="t-job", repo="r", number=7, head="a" * 40, title="T")])
         self.rodada(1)
         self.rodada(25)
-        self.assertEqual([a for a in self.told_chief() if "PR pronta" in a], [])
-        with open(os.path.join(self.state, "resumo.md"), encoding="utf-8") as f:
-            self.assertRegex(f.read(), "esperando o chief .*PR pronta: r#7")
+        self.assertTrue(any("PR pronta: r#7" in a for a in self.parados()))
 
     def test_opcoes_avaliadas_de_pesquisa_nao_e_pergunta(self):
         self.relatorio("## Opções avaliadas\nA e B foram descartadas.\n")

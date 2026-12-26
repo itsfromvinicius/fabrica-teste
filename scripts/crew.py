@@ -1012,6 +1012,8 @@ def main():
     s.add_argument("name")
     s.add_argument("message")
     s.add_argument("--revisa", action="append", metavar="REPO#N", help="soma esta PR à revisão do worker; repita para cada uma. Sem isto, um texto que parece pedido de revisão só gera um aviso")
+    s.add_argument("--tipo", help="só para `tell chief`: decisao, merge, risco, resultado ou travado; sem ele a mensagem fica gravada e vai ao chefe da frente")
+    s.add_argument("--assunto", help="só para `tell chief`: o mesmo assunto só sobe uma vez em 12 h")
     s.add_argument("--outra-revisao-do-dono", help="com --revisa: libera uma nova rodada de um revisor que já entregou o relatório: as palavras do dono, entre aspas")
     s.set_defaults(fn=cmd_tell)
     s = sub.add_parser("read", help="a worker's recent terminal output")
