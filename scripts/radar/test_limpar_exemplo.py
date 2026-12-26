@@ -5,6 +5,7 @@ import unittest
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 from scripts.coletor import guarda
 from scripts.radar.limpar_exemplo import limpar
@@ -48,6 +49,16 @@ class LimparExemplo(unittest.TestCase):
                 self.pasta.mkdir(exist_ok=True)
                 self.arquivo.write_text(no_limite + com_idade("passou", fuso, days=7, seconds=1), encoding="utf-8")
                 self.assertEqual(limpar(self.pasta, 7, AGORA), 1)
+                self.conferir(no_limite)
+
+    def test_troca_de_horario_de_verao_nao_muda_o_prazo(self):
+        for agora in (AGORA.replace(month=3, day=12), AGORA.replace(month=11, day=6)):
+            with self.subTest(agora=agora):
+                no_limite = linha("limite", (agora - timedelta(days=7)).isoformat())
+                passou = linha("passou", (agora - timedelta(days=7, seconds=1)).isoformat())
+                self.pasta.mkdir(exist_ok=True)
+                self.arquivo.write_text(no_limite + passou, encoding="utf-8")
+                self.assertEqual(limpar(self.pasta, 7, agora.astimezone(ZoneInfo("America/New_York"))), 1)
                 self.conferir(no_limite)
 
     def test_nao_guarda_copia_do_apagado(self):
