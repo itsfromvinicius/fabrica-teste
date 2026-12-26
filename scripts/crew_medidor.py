@@ -87,6 +87,14 @@ def alertar(config, medida):
 
 
 def rodada(forcar=False):
+    try:
+        return medir(forcar)
+    except (Fail, OSError, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError) as e:
+        filtro().falhou(dict(ok=False, step="medidor", error=str(getattr(e, "error", e))))
+        return None
+
+
+def medir(forcar):
     ligado = filtro().config()
     config = ligado or crew.load("avisos.json")
     caminho, agora = filtro().arquivo("medidor.json"), crew.time.time()

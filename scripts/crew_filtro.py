@@ -21,9 +21,16 @@ SINAL = re.compile(r"\b(dono|dinheiro|cobran[çc]\w*|fatura\w*|pagamento|pagar|c
                    r"|R\$|US\$|\b(às|as|até|antes das|depois das|para as|hoje)\s+\d{1,2}(:\d{2}|h\b)", re.I)
 DO_ROBO = re.compile(r"saiu da lista do dono: «[^»]*», ele respondeu: Saiu pelo robô[^|]*")
 SO_MOLDURA = re.compile(r"\[mesa\] novo na página do dono:|Ver tudo e pôr em dia: emdia|[|\s]")
+POSTAGEM = r"(post\w*|publica\w*|robô|renovação do acesso|toque de velocidade)"
+QUEBRA = r"(falh(ou|a|ando)\b|quebr(ou|ado)|não saiu|não abriu|não publicou|nada publicado|nada sai\b|erro\b|travou|caiu)"
+SEM_QUEBRA = re.compile(r"\b(sem|nenhum|nenhuma|não)\s+(falh|erro\b|quebr|caiu|travou)\w*", re.I)
+FALHA_DE_POST = re.compile(r"\bparar tudo\b|\b%s\b.{0,120}?\b%s|\b%s.{0,120}?\b%s\b" % (POSTAGEM, QUEBRA, QUEBRA, POSTAGEM), re.I)
 DA_PAGINA = ("[mesa]", "[página do dono]")
-FALA_DO_DONO = re.compile(r"\bo dono (respondeu|escreveu|encerrou|anotou|tocou|mandou)\b")
+NOVO_NA_PAGINA = "[mesa] novo na página do dono:"
+ROTINA_DA_PAGINA = (NOVO_NA_PAGINA, "[mesa] os dados da página", "[mesa] ALARME", "[mesa] na lista do dono sem jeito", "[mesa] «Seu dia»", "[página do dono]")
+FALA_COLADA_MINUTOS = 15
 COBRAR_MINUTOS = 15
+JA_COBRADAS = set()
 
 
 def arquivo(nome):
@@ -53,6 +60,10 @@ def exposto(texto):
     return bool(EXPOSTO.search(NEGADO.sub(" ", " ".join(texto.split()))))
 
 
+def falha_de_post(texto):
+    return bool(FALHA_DE_POST.search(SEM_QUEBRA.sub(" ", " ".join(texto.split()))))
+
+
 def com_sinal(texto):
     return bool(SINAL.search(NEGADO.sub(" ", " ".join(texto.split()))))
 
@@ -66,15 +77,10 @@ def frente_de(quem):
 
 
 def chave(tipo, texto, assunto):
-    if assunto:
-        return "%s %s" % (tipo, assunto.casefold())
-    decisoes = sorted(set(re.findall(r"\bD\d+\b", texto)))
-    if decisoes and tipo != "risco":
-        return " ".join(decisoes)
-    refs = sorted(set(re.findall(r"#\d+\b", texto)))
-    if refs and tipo != "risco":
-        return "%s %s" % (tipo, " ".join(refs))
-    return "%s %s" % (tipo, " ".join(texto.casefold().split()))
+    dito = " ".join(texto.casefold().split())
+    if assunto and tipo != "risco":
+        dito = "%s | %s" % (assunto.casefold(), dito)
+    return "%s %s" % (tipo, dito)
 
 
 def historia():
@@ -96,7 +102,7 @@ def recusa(pedido, antes):
     if any(h["passou"] and h["chave"] == assunto_chave and agora - h["t"] < janela for h in antes):
         return "repetida"
     teto = config().get("teto_hora", TETO_HORA)
-    if tipo != "risco" and sum(h["passou"] and h["tipo"] != "risco" and h["frente"] == frente and agora - h["t"] < 3600 for h in antes) >= teto:
+    if tipo != "risco" and sum(h["passou"] and h["tipo"] not in (None, "risco", "dono") and h["frente"] == frente and agora - h["t"] < 3600 for h in antes) >= teto:
         return "teto da hora"
     return None
 
@@ -119,6 +125,20 @@ def levar_a_frente(quem, frente, texto):
     return frente
 
 
+def fala_do_dono(linha):
+    try:
+        with crew.module("crew_fila").trancar(arquivo("filtro.jsonl"), "filtro", "o filtro está trancado"):
+            agora, assunto_chave = crew.time.time(), chave("dono", re.sub(r"\([a-z]-[0-9a-f]+\)", "", linha), None)
+            ultima = next((h for h in reversed(historia()) if h["tipo"] == "dono" and h["passou"]), None)
+            repetida = bool(ultima) and ultima["chave"] == assunto_chave and agora - ultima["t"] < FALA_COLADA_MINUTOS * 60
+            anotar(dict(t=agora, quem="pagina", frente=None, tipo="dono", chave=assunto_chave, passou=not repetida,
+                        motivo="repetida" if repetida else None, texto=linha[:1500]))
+    except (Fail, OSError, ValueError, KeyError) as e:
+        falhou(dict(ok=False, step="filtro", error=str(getattr(e, "error", e))))
+        return True
+    return not repetida
+
+
 def da_pagina(linha):
     if not linha.startswith(DA_PAGINA) or not ligado():
         return True
@@ -126,18 +146,10 @@ def da_pagina(linha):
     if resto != linha and not SO_MOLDURA.sub("", resto):
         anotar(dict(t=crew.time.time(), quem="pagina", frente=None, tipo=None, chave=None, passou=False, motivo="robô", texto=linha[:1500]))
         return False
-    if not FALA_DO_DONO.search(resto[:200]) and "», ele respondeu:" not in resto:
+    respondeu = resto.startswith(NOVO_NA_PAGINA) and "», ele respondeu:" in resto
+    if resto.startswith(ROTINA_DA_PAGINA) and not respondeu:
         return not filtrar("pagina", linha)
-    try:
-        with crew.module("crew_fila").trancar(arquivo("filtro.jsonl"), "filtro", "o filtro está trancado"):
-            agora, assunto_chave = crew.time.time(), chave("dono", re.sub(r"\([a-z]-[0-9a-f]+\)", "", linha), "")
-            repetida = any(h["chave"] == assunto_chave and agora - h["t"] < REPETIDA_HORAS * 3600 for h in historia())
-            anotar(dict(t=agora, quem="pagina", frente=None, tipo="dono", chave=assunto_chave, passou=not repetida,
-                        motivo="repetida" if repetida else None, texto=linha[:1500]))
-    except (Fail, OSError, ValueError, KeyError) as e:
-        falhou(dict(ok=False, step="filtro", error=str(getattr(e, "error", e))))
-        return True
-    return not repetida
+    return fala_do_dono(linha)
 
 
 def filtrar(quem, texto, tipo=None, **opcoes):
@@ -147,7 +159,7 @@ def filtrar(quem, texto, tipo=None, **opcoes):
     try:
         with crew.module("crew_fila").trancar(arquivo("filtro.jsonl"), "filtro", "o filtro está trancado"):
             frente, agora = frente_de(quem) or quem, crew.time.time()
-            achado = "risco" if opcoes.get("urgente") or exposto(texto) else tipo_de(texto, tipo)
+            achado = "risco" if opcoes.get("urgente") or exposto(texto) or falha_de_post(texto) else tipo_de(texto, tipo)
             if not achado and opcoes.get("sinais") and com_sinal(texto):
                 achado = "sinal"
             assunto_chave = chave(achado, texto, assunto)
@@ -156,7 +168,10 @@ def filtrar(quem, texto, tipo=None, **opcoes):
             if motivo:
                 registrar(quem, texto)
             entregue = any(h.get("para") and h["chave"] == assunto_chave and agora - h["t"] < REPETIDA_HORAS * 3600 for h in antes)
-            para = levar_a_frente(quem, frente, texto) if motivo and repassar and motivo != "repetida" and not entregue else None
+            deve = motivo and repassar and motivo != "repetida" and not entregue and frente != quem
+            para = levar_a_frente(quem, frente, texto) if deve else None
+            if deve and frente and not para and not (motivo == "teto da hora" and achado in COBRAR):
+                motivo = None
             anotar(dict(t=agora, quem=quem, frente=frente, tipo=achado, chave=assunto_chave, passou=not motivo, motivo=motivo, para=para, texto=texto[:1500]))
     except (Fail, OSError, ValueError, KeyError) as e:
         falhou(dict(ok=False, step="filtro", error=str(getattr(e, "error", e))))
@@ -181,7 +196,8 @@ def dos_avisos(caixa, itens):
                 tipo, acao = None, False
             if item["kind"] == "question_for_chief" and quem in config().get("frentes", {}):
                 tipo = "decisao"
-        if not filtrar(quem, item_texto, tipo, repassar=acao):
+        pergunta = isinstance(item, dict) and item["kind"] == "question_for_chief"
+        if not filtrar(quem, item_texto, tipo, repassar=acao, sinais=pergunta):
             sobem.append(item)
     return sobem
 
@@ -189,12 +205,16 @@ def dos_avisos(caixa, itens):
 def cobrar(agora_mesmo=False):
     if not ligado():
         return
-    antes, agora = historia(), crew.time.time()
-    cobradas = {t for h in antes for t in h.get("cobra") or []}
+    antes, agora, onde = historia(), crew.time.time(), arquivo("filtro.jsonl")
+    cobradas = {t for h in antes for t in h.get("cobra") or []} | {t for caminho, t in JA_COBRADAS if caminho == onde}
     presas = [h for h in antes if h["motivo"] == "teto da hora" and h["tipo"] in COBRAR and h["t"] not in cobradas]
     if not presas or (not agora_mesmo and agora - min(h["t"] for h in presas) < COBRAR_MINUTOS * 60):
         return
     chefes = crew.module("crew_chefes")
     chefes.escrever(chefes.SUPERIOR, "[time] %d urgente(s) seguro(s) pelo teto da hora: %s" % (
         len(presas), " || ".join("%s: %s" % (h["quem"], " ".join(h["texto"].split())[:300]) for h in presas)))
-    anotar(dict(t=agora, quem="filtro", frente=None, tipo="cobranca", chave="", passou=False, motivo="cobranca", cobra=[h["t"] for h in presas], texto=""))
+    JA_COBRADAS.update((onde, h["t"]) for h in presas)
+    try:
+        anotar(dict(t=agora, quem="filtro", frente=None, tipo="cobranca", chave="", passou=False, motivo="cobranca", cobra=[h["t"] for h in presas], texto=""))
+    except OSError as e:
+        falhou(dict(ok=False, step="filtro", error=str(e)))

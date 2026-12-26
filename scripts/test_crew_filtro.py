@@ -51,7 +51,7 @@ class TentandoFurar(FiltroCase):
 
     def test_o_mesmo_assunto_so_sobe_uma_vez(self):
         self.assertIsNone(self.diz("MESCLAR #7 pronta", tipo="merge"))
-        self.assertEqual(self.diz("de novo, a #7 segue pronta", tipo="merge"), dict(motivo="repetida", para=None))
+        self.assertEqual(self.diz("MESCLAR  #7 pronta", tipo="merge"), dict(motivo="repetida", para=None))
 
     def test_teto_por_frente_e_por_hora(self):
         self.assertIsNone(self.diz("um", tipo="resultado"))
@@ -99,7 +99,7 @@ class TentandoFurar(FiltroCase):
 
     def test_chefe_da_frente_fora_do_ar_nao_perde_o_texto(self):
         self.patch(self.crew.module("crew_chefes"), "entregar_ao_colega", mock.Mock(side_effect=OSError("painel morto")))
-        self.assertEqual(self.diz("relato"), dict(motivo="sem tipo", para=None))
+        self.assertIsNone(self.diz("relato"))
         self.assertIn("relato", self.frente_md())
 
     def test_desligado_sem_filtro_json(self):
