@@ -17,6 +17,7 @@ TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 TIPOS |= {".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml"}
 TIPOS |= {".woff2": "font/woff2", ".mjs": TIPOS[".js"]}
 PUBLICA = ("agora", "conferir")
+ROTINA = ("agendar", "tirar")
 PRESAS_PELO_ROBO = ("comentar", "editar", "recusar", "agora", "agendar", "mao", "postei")
 
 
@@ -368,10 +369,15 @@ class Pedido(mao.Pedido):
         revisar.registrar(self.server.pasta, acao=acao, post=pedido.get("id"), ok=True, aparelho=aparelho)
         self._json(200, resposta)
         if aviso:
-            self.server.avisar(aviso)
+            self.server.avisar(aviso, quem_recebe(acao, pedido))
         if aviso and acao == "comentar":
             self.server.avisar(aviso, "home-x-posts")
         return None
+
+
+def quem_recebe(acao, pedido):
+    pelo_robo = acao == "agora" and pedido.get("caminho") == "site"
+    return "home-x-posts" if acao in ROTINA or pelo_robo else "chief"
 
 
 def servidor(pasta, porta, telas, conexao):

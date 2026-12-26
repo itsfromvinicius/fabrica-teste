@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest import mock
 
-from scripts.posts_x import mao
+from scripts.posts_x import app, fila, mao, robo_pc
 
 
 class AvisoForaDoPainel(unittest.TestCase):
@@ -18,6 +18,17 @@ class AvisoForaDoPainel(unittest.TestCase):
 
     def test_a_sessao_ja_escolhida_vale(self):
         self.assertEqual(self.sessao({"CREW_HERDR_SESSION": "outra"}), "outra")
+
+    def test_o_chief_so_recebe_o_que_deu_errado(self):
+        with mock.patch.object(mao, "avisar") as avisar:
+            robo_pc._avisar(fila.PASTA, "x-posts: ROBÔ da VPS, a: Saiu")
+            robo_pc._avisar(fila.PASTA, "x-posts: AVISE O DONO: ROBÔ da VPS, a: não sei se saiu")
+        self.assertEqual([c.args[1] for c in avisar.call_args_list], ["home-x-posts", "chief"])
+
+    def test_reserva_nao_vai_ao_chief_e_o_envio_pela_api_vai(self):
+        pedidos = (("agendar", "site"), ("tirar", None), ("agora", "site"), ("agora", "api"), ("aprovar", None))
+        quem = [app.quem_recebe(acao, {"caminho": caminho}) for acao, caminho in pedidos]
+        self.assertEqual(quem, ["home-x-posts"] * 3 + ["chief"] * 2)
 
 
 if __name__ == "__main__":

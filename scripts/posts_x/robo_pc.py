@@ -286,7 +286,7 @@ def _pegar_a_vez(pasta, trava):
 
 def _avisar(pasta, mensagem):
     if _real(pasta):
-        mao.avisar(mensagem)
+        mao.avisar(mensagem, "chief" if "AVISE O DONO" in mensagem else "home-x-posts")
 
 
 def _contar_o_fim(pasta, numero):
