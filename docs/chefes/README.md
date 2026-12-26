@@ -48,16 +48,16 @@ Os chiefs de frente usam Sonnet. Ordens: [superior](superior.md) e [guia comum d
 `crew.py mesclar` pedido por uma frente só entra na fila se tudo isto valer; senão a recusa diz o que faltou e como subir:
 
 - a PR é da própria frente (pelo worker que abriu a branch) e está no home-repo; PerpetualMiner e o site publicam a partir da main;
-- o corpo tem uma única linha `**Door:**`, e ela diz two-way, sozinho ou seguido de dois-pontos e de como voltar; ressalva não vale;
-- o revisor confirmou a porta com a linha `Porta: two-way` no registro daquele commit; se um registro discordar, ela é sem volta;
-- nenhum arquivo é trava, segredo, licença ou código que publica: os protegidos de `scripts/fabrica/agente.py` (freios, Fábrica, crew, `.github`, `.pi`, skills) e os nomes em `scripts/crew_porta.py`;
+- o corpo tem uma única linha `**Door:**`, e ela diz só `two-way`; como voltar vai na linha de baixo, e falar de "sem volta" em outra linha anula;
+- o revisor confirmou a porta com a linha `Porta: two-way`, só com a palavra, no registro daquele commit; se um registro discordar, ela é sem volta;
+- nenhum arquivo é trava, segredo, login, licença ou código que publica, nem link simbólico: valem os `VETOS` de `scripts/fabrica/porta.py` e os protegidos de `scripts/fabrica/agente.py`, os mesmos da Fábrica;
 - o Registro da PR (revisão CLEAN e prova) vale para o commit conferido.
 
-Depois disso vale o de sempre: o vigia espera a CI inteira ficar verde e junta só aquele commit. O código não lê a mudança para julgar se ela tem volta: isso é do autor e do revisor.
+O vigia espera a CI inteira ficar verde, relê esta lista na hora de juntar e junta só aquele commit. Se algo mudou, a PR sai da fila e a frente recebe o motivo. O código não lê a mudança para julgar se ela tem volta: isso é do autor e do revisor.
 
 ## Frente parada dorme
 
-Depois de 20 minutos parada e com a caixa vazia, a frente tem o painel fechado e deixa de ocupar memória. Quando chega um pedido, um aviso ou uma pergunta, ela reabre na mesma conversa em até cerca de 1 minuto. Aviso de rotina guardado não a mantém acordada nem se perde: entra quando ela acordar. Se não abrir em 3 minutos, é tratada como queda: a caixa volta ao superior.
+Depois de 20 minutos parada e com a caixa vazia, a frente tem o painel fechado e deixa de ocupar memória. Quando chega um pedido, um aviso ou uma pergunta, ela reabre na mesma conversa em até cerca de 1 minuto. Aviso de rotina guardado não a mantém acordada nem se perde: entra quando ela acordar. Se não abrir em 3 minutos, é tratada como queda: a caixa volta ao superior. Abre uma frente por vez, e só com 1 GiB de memória livre; até lá o recado espera na caixa dela.
 
 ## Como nenhuma mensagem do dono se perde
 

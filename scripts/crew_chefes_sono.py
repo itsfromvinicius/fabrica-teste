@@ -7,6 +7,7 @@ crew = None
 PARADA_MINUTOS = 20
 ABRINDO_MINUTOS = 3
 FECHANDO_SEGUNDOS = 5
+MEMORIA_GIB = 1
 MODELO = "claude-bridge/claude-sonnet-5-6:medium"
 GUIAS = (".agents/skills/chief-of-staff/SKILL.md", "docs/chefes/guia.md")
 ACORDAM = (".inbox.taken", ".inbox")
@@ -67,11 +68,21 @@ def abrir_o_pi(chefe):
     return painel
 
 
+def esperar_a_vez(chefe):
+    outra = next((c for c in chefes().FRENTES if c != chefe and marca(c).get("abrindo") and dorme(c)), None)
+    if outra:
+        raise Fail("chefes", "%s espera %s acabar de abrir; abre sozinho quando houver recado na caixa" % (chefe, outra))
+    livre = crew.module("crew_pesado").memoria_livre_gib()
+    if livre < MEMORIA_GIB:
+        raise Fail("chefes", "%s espera memória: %.1f GiB livres, e abrir pede %d; abre sozinho quando houver recado na caixa" % (chefe, livre, MEMORIA_GIB))
+
+
 def acordar(chefe):
     with trancado(chefe):
         sono = marca(chefe)
         if not sono or sono.get("abrindo"):
             return None
+        esperar_a_vez(chefe)
         crew.write_text(arquivo(chefe), json.dumps(dict(sono, abrindo=crew.now())))
         return abrir_o_pi(chefe)
 
@@ -126,6 +137,6 @@ def rodada():
     for chefe in chefes().FRENTES:
         try:
             cuidar(chefe)
-        except (Fail, OSError) as e:
+        except (Fail, OSError, ValueError) as e:
             erros.append("%s: %s" % (chefe, getattr(e, "error", e)))
     return "; ".join(erros)

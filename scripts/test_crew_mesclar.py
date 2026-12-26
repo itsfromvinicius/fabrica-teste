@@ -336,6 +336,24 @@ class Mesclar(unittest.TestCase):
         self.pedir()
         self.assertEqual(self.ligado, [1])
 
+    def test_pedido_de_frente_rele_a_porta_antes_de_juntar(self):
+        portao, porta = crew.module("crew_chefes_portao"), crew.module("crew_porta")
+        self.trocar(crew.module("crew_chefes"), "ligado", lambda: True)
+        for recusa, junta in (("virou one-way", False), (None, True)):
+            with self.subTest(recusa=recusa), mock.patch.object(porta, "recusa", return_value=recusa) as lida:
+                self.pr.update(state="OPEN", mergeStateStatus="CLEAN")
+                self.chamadas.clear()
+                self.avisos.clear()
+                self.pedir()
+                arquivo = self.mesclar.pedidos()[0]
+                self.mesclar.gravar(arquivo, dict(crew.file_state(arquivo), chefe="chief-x"))
+                self.mesclar.rodada()
+                self.assertEqual(lida.call_count, 1)
+                self.assertEqual(any(c[0] == "merge" for c in self.chamadas), junta)
+                self.assertIn("MESCLADA" if junta else "NÃO mesclada: virou one-way", self.avisos[0])
+                self.assertEqual(self.mesclar.pedidos(), [])
+        self.assertIsNone(portao.recusa_na_hora(dict(chefe="chief")))
+
 
 class VigiaJunta(VigiaCase):
     def test_a_rodada_do_vigia_anda_a_fila_de_merge(self):

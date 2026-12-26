@@ -63,7 +63,7 @@ class Porta(unittest.TestCase):
         casos = {"travas": (".github/workflows/x.yml", "scripts/fabrica/porta.py", "scripts/freios/test_x.py", ".githooks/pre-push", ".pi/x.ts", ".claude/settings.json",
                             ".agents/skills/x/SKILL.md", "AGENTS.md", "docs/adr/CLAUDE.md", "scripts/crew_mesclar.py", "scripts/crew_triagem_pedido.py", "scripts/pessoal_trava.py",
                             ".gitattributes", "repos.json", ".GitHub/workflows/x.yml"),
-                 "segredo e login": ("scripts/logins.py", "scripts/test_logins_freio.py", "config/logins.json", "scripts/coletor/segredo.py", ".env", ".env.local", "x/acesso.py"),
+                 "segredo e login": ("scripts/logins.py", "scripts/test_logins_freio.py", "config/logins.json", "scripts/coletor/segredo.py", "scripts/coletor/x_conta.py", ".env", ".env.local", "x/acesso.py"),
                  "publica ou apaga": ("scripts/video/publicar/envio.py", "scripts/posts_x/telas/a.js", "scripts/hostinger/dns.py"),
                  "licença": ("LICENSE", "docs/COPYING", "x/LICENSE-kenney.txt", "licença.md")}
         for nome, caminho, estado in ((n, c, e) for n, caminhos in casos.items() for c in caminhos for e in "AMD"):

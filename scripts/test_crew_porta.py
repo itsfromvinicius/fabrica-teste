@@ -1,19 +1,25 @@
+import os
+import subprocess
 import unittest
 from unittest import mock
 
-from scripts import crew
+from scripts import crew, crew_pasta
 from scripts.freios import github_api
 
 SHA = "c48322ea675c5b02f3ab1cc59467dc8a67de1c9b"
-SLUG = "dono/home-repo"
-CORPO = "**Door:** two-way: reverter o commit.\n\n- **Atenção:** MÉDIA\n- **Categoria:** recurso\n\nSem issue\n"
+SLUG = "itsfromvinicius/home-repo"
+CORPO = "**Door:** two-way\n\n- **Atenção:** MÉDIA\n- **Categoria:** recurso\n\nVoltar: git revert.\n\nSem issue\n"
 REGISTRO = "Veredito: CLEAN\nHead: %s\nAutor: home-a\nRevisor: home-b\nRisco: BAIXA\nPorta: two-way\n" % SHA
 
 
+def bruto(*caminhos, modo="100644"):
+    return "".join(":100644 %s %s %s M\0%s\0" % (modo, "a" * 40, "b" * 40, caminho) for caminho in caminhos)
+
+
 def pr(porta=None, **troca):
-    base = dict(corpo=CORPO, registros=[REGISTRO], head=SHA, arquivos=["scripts/posts_x/app.py"], autor="dono", criada="2026-12-26T10:00:00Z", base="main")
+    base = dict(corpo=CORPO, registros=[REGISTRO], head=SHA, arquivos=["scripts/coletor/temas.py"], autor="dono", criada="2026-12-26T10:00:00Z", base="main")
     if porta is not None:
-        base["corpo"] = CORPO.replace("**Door:** two-way: reverter o commit.", porta)
+        base["corpo"] = CORPO.replace("**Door:** two-way", porta)
     return dict(base, **troca)
 
 
@@ -21,62 +27,98 @@ class Porta(unittest.TestCase):
     def setUp(self):
         self.porta = crew.module("crew_porta")
 
+    def motivos(self, dados, slug=SLUG, head=SHA, cru=None):
+        return self.porta.motivos(dict(slug=slug, head=head), dados, bruto("scripts/coletor/temas.py") if cru is None else cru)
+
     def test_ida_e_volta_confirmada_pelo_revisor_passa(self):
-        for linha in ("**Door:** two-way: git revert", "- **Door:** Two-way", "Door: ida e volta: `git revert`"):
+        for linha in ("**Door:** two-way", "- **Door:** Two-way", "Door: ida e volta"):
             with self.subTest(linha):
-                self.assertEqual(self.porta.motivos(SLUG, SHA, pr(linha)), [])
+                self.assertEqual(self.motivos(pr(linha)), [])
 
     def test_cada_falta_sozinha_segura_a_pr(self):
-        outro = REGISTRO.replace("Porta: two-way", "Porta: one-way")
         casos = {
-            "one-way": (pr("**Door:** one-way"), "sem ressalva"),
-            "ressalva": (pr("**Door:** two-way, menos os dados já apagados"), "sem ressalva"),
-            "as duas palavras": (pr("**Door:** two-way: o código; one-way: o envio"), "sem ressalva"),
-            "nega": (pr("**Door:** não é two-way"), "sem ressalva"),
-            "sem Door": (pr(""), "sem ressalva"),
+            "one-way": (pr("**Door:** one-way"), "sem volta"),
+            "explicação que nega": (pr("**Door:** two-way: post publicado não dá para desfazer"), "só a palavra"),
+            "nega em outra linha": (pr(corpo=CORPO + "\nIsto é sem volta.\n"), "em outra linha"),
+            "sem Door": (pr(""), "única linha"),
             "duas portas": (pr("**Door:** two-way\n**Door:** two-way"), "única linha"),
-            "Door só em citação": (pr("> **Door:** two-way"), "sem ressalva"),
+            "Door só em citação": (pr("> **Door:** two-way"), "única linha"),
             "revisor calado": (pr(registros=[REGISTRO.replace("Porta: two-way\n", "")]), "revisor não confirmou"),
-            "revisor discorda": (pr(registros=[outro]), "revisor não confirmou"),
-            "um revisor discorda": (pr(registros=[REGISTRO, outro]), "revisor não confirmou"),
-            "código que publica": (pr(arquivos=["a.py", "scripts/video/publicar/envio.py"]), "código que publica: scripts/video/publicar/envio.py"),
-            "sem arquivos": (pr(arquivos=[]), "ler os arquivos"),
+            "um revisor discorda": (pr(registros=[REGISTRO, REGISTRO.replace("Porta: two-way", "Porta: one-way")]), "revisor não confirmou"),
+            "revisor com ressalva": (pr(registros=[REGISTRO.replace("Porta: two-way", "Porta: two-way, menos o envio")]), "revisor não confirmou"),
+            "lista vazia": (pr(), "vazia ou cortada", ""),
+            "link simbólico": (pr(), "link simbólico", bruto("a.md", modo="120000")),
             "outra base": (pr(base="pi/outra"), "direto na main"),
             "registro reprovado": (pr(corpo=CORPO.replace("Sem issue", "")), "não vale para o head"),
         }
-        for nome, (dados, motivo) in casos.items():
+        for nome, (dados, motivo, *cru) in casos.items():
             with self.subTest(nome):
-                achados = self.porta.motivos(SLUG, SHA, dados)
-                self.assertEqual(len(achados), 1, achados)
-                self.assertIn(motivo, achados[0])
+                achados = self.motivos(dados, cru=cru[0] if cru else None)
+                self.assertIn(motivo, "; ".join(achados))
+                self.assertLessEqual(len(achados), 2 if nome == "link simbólico" else 1, achados)
 
     def test_trava_segredo_licenca_e_codigo_que_publica_sobem(self):
-        for caminho in ("scripts/freios/x.py", "scripts/fabrica/porta.py", ".github/workflows/x.yml", "scripts/crew_porta.py", ".pi/extensions/crew-trava.ts", "repos.json",
-                        "AGENTS.md", "scripts/coletor/segredo.py", "config/logins.json", "scripts/video/publicar/envio.py", "LICENSE"):
+        for caminho in ("scripts/freios/x.py", "scripts/fabrica/porta.py", ".github/workflows/x.yml", "scripts/crew_porta.py", "scripts/crew_chefes_sono.py", "scripts/crew.py",
+                        ".pi/extensions/crew-trava.ts", "repos.json", "AGENTS.md", "scripts/coletor/x_conta.py", "scripts/coletor/segredo.py", "config/credenciais.json",
+                        ".env", "scripts/posts_x/app.py", "scripts/video/hostinger.py", "scripts/secondmate_regras.py", ".mcp.json", ".husky/pre-commit",
+                        ".sandcastle/x", "CODING_STANDARDS.md", "LICENSE"):
             with self.subTest(caminho):
-                achados = self.porta.travas(["a.py", caminho])
-                self.assertEqual(achados, [caminho])
-        self.assertEqual(self.porta.travas(["docs/video/publicar.md", "scripts/coletor/temas.py"]), [])
+                self.assertIn(caminho, "; ".join(self.porta.travas(SLUG, bruto("a.py", caminho))))
+        self.assertEqual(self.porta.travas(SLUG, bruto("docs/video/roteiro.md", "scripts/coletor/temas.py")), [])
 
     def test_commit_diferente_do_conferido_nao_passa(self):
-        self.assertIn("não é o commit", self.porta.motivos(SLUG, "a" * 40, pr())[0])
+        self.assertIn("não é o commit", self.motivos(pr(), head="a" * 40)[0])
 
     def test_repo_que_publica_da_main_nunca_passa(self):
-        for slug in ("dono/PerpetualMiner", "dono/perpetualminer-site", "dono/outro"):
+        for slug in ("itsfromvinicius/PerpetualMiner", "itsfromvinicius/perpetualminer-site", "outro/home-repo"):
             with self.subTest(slug):
-                self.assertIn("publica a partir da main", self.porta.motivos(slug, SHA, pr())[0])
+                self.assertIn("não publicam", "; ".join(self.motivos(pr(), slug=slug)))
 
-    def test_a_recusa_diz_o_que_faltou_e_como_subir(self):
+    def test_a_recusa_diz_o_que_faltou_e_nao_ler_e_diferente_de_recusar(self):
         ficha = dict(pr=SLUG + "#7", slug=SLUG, numero=7, head=SHA)
-        with mock.patch.object(github_api, "ler_pr", return_value=pr()):
-            self.porta.conferir(ficha)
-        with mock.patch.object(github_api, "ler_pr", return_value=pr("**Door:** one-way")), self.assertRaises(crew.Fail) as e:
-            self.porta.conferir(ficha)
-        self.assertIn("two-way", e.exception.error)
-        self.assertIn("SEM VOLTA dono/home-repo#7", e.exception.error)
-        with mock.patch.object(github_api, "ler_pr", side_effect=github_api.ErroDoGitHub("503")), self.assertRaisesRegex(crew.Fail, "não li a PR"):
-            self.porta.conferir(ficha)
+        with mock.patch.object(self.porta, "mudancas_cruas", return_value=bruto("a.py")):
+            with mock.patch.object(github_api, "ler_pr", return_value=pr()):
+                self.assertIsNone(self.porta.recusa(ficha))
+                self.porta.conferir(ficha)
+            with mock.patch.object(github_api, "ler_pr", return_value=pr("**Door:** one-way")):
+                self.assertIn("SEM VOLTA %s#7" % SLUG, self.porta.recusa(ficha))
+                self.assertRaisesRegex(crew.Fail, "sem volta", self.porta.conferir, ficha)
+            with mock.patch.object(github_api, "ler_pr", side_effect=github_api.ErroDoGitHub("503")):
+                self.assertRaisesRegex(crew.Fail, "não li a PR", self.porta.recusa, ficha)
+        with mock.patch.object(github_api, "ler_pr", return_value=pr()), mock.patch.object(self.porta, "mudancas_cruas", side_effect=OSError("git fetch")):
+            self.assertRaisesRegex(crew.Fail, "não li a PR", self.porta.recusa, ficha)
 
-    def test_arquivo_renomeado_para_fora_da_trava_conta_pelo_nome_antigo(self):
-        caminhos = github_api.caminhos_dos_arquivos([dict(filename="scripts/x.py", previous_filename="scripts/freios/x.py")])
-        self.assertEqual(self.porta.travas(caminhos), ["scripts/freios/x.py"])
+
+class MudancasCruas(unittest.TestCase):
+    def setUp(self):
+        self.porta = crew.module("crew_porta")
+        pasta = crew_pasta.pasta_temporaria(self, "crew-porta-")
+        self.origem, self.copia = os.path.join(pasta, "origem"), os.path.join(pasta, "copia")
+        self.git(pasta, "init", "-q", "-b", "main", self.origem)
+        self.git(self.origem, "config", "uploadpack.allowAnySHA1InWant", "true")
+        self.commit("scripts/freios/x.py", "a = 1\n" * 20)
+        self.git(pasta, "clone", "-q", self.origem, self.copia)
+
+    def git(self, pasta, *args):
+        quem = dict(os.environ, **{"GIT_%s_%s" % (q, c): "a@b.c" for q in ("AUTHOR", "COMMITTER") for c in ("NAME", "EMAIL")})
+        return subprocess.run(["git", "-C", pasta, *args], check=True, capture_output=True, text=True, env=quem).stdout.strip()
+
+    def commit(self, caminho, texto):
+        inteiro = os.path.join(self.origem, caminho)
+        os.makedirs(os.path.dirname(inteiro), exist_ok=True)
+        crew.write_text(inteiro, texto)
+        self.git(self.origem, "add", "-A")
+        self.git(self.origem, "commit", "-qm", "x", "--no-verify")
+        return self.git(self.origem, "rev-parse", "HEAD")
+
+    def test_le_do_git_so_o_que_a_pr_muda_com_o_nome_antigo_do_arquivo_movido(self):
+        self.git(self.origem, "checkout", "-qb", "pr")
+        os.rename(os.path.join(self.origem, "scripts/freios/x.py"), os.path.join(self.origem, "scripts/solto.py"))
+        head = self.commit("docs/a.md", "a\n")
+        self.git(self.origem, "checkout", "-q", "main")
+        self.commit("docs/da-main.md", "b\n")
+        with mock.patch.object(crew, "ROOT", self.copia):
+            cru = self.porta.mudancas_cruas(head)
+            self.assertRaises(OSError, self.porta.mudancas_cruas, "f" * 40)
+        self.assertEqual(sorted(cru.split("\0")[1::2]), ["docs/a.md", "scripts/freios/x.py", "scripts/solto.py"])
+        self.assertIn("scripts/freios/x.py", "; ".join(self.porta.travas(SLUG, cru)))

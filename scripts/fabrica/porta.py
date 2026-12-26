@@ -21,7 +21,7 @@ VETOS = {
     "a Fábrica, os workflows, os freios e as travas": re.compile(
         r"\.github/|\.sandcastle/|scripts/(fabrica|freios)/|\.githooks/|\.husky/|\.pi/|\.claude/|\.agents/|\.git(modules|attributes)$|(.*/)?(agents|claude|coding_standards)\.md$|(.*/)?\.mcp\.json$"
         r"|(model_routing|repos)\.json$|scripts/(crew_(mesclar|uma_revisao|autopull|autoatualiza|pronto|revisor_auto|triagem\w*)|secondmate_regras|\w+_trava)\.py$"),
-    "segredo e login": re.compile(r"(.*/)?(test_)?(segredos?|logins?|acessos?|senhas?|tokens?|credenciais|credentials)(_\w+)?(\.\w+|/.*)$|(.*/)?\.env(\..+)?$"),
+    "segredo e login": re.compile(r"(.*/)?(test_)?(segredos?|logins?|acessos?|senhas?|tokens?|credenciais|credentials)(_\w+)?(\.\w+|/.*)$|(.*/)?\.env(\..+)?$|(.*/)?(test_)?x_conta\.py$"),
     "código que publica ou apaga na conta do dono": re.compile(r"(.*/)?(publicar|posts?_\w+|hostinger\w*)(/.+|\.\w+)$"),
     "licença": re.compile(r"(.*/)?(licen[cs]e|licenca|copying|notice)([-.].*)?$"),
 }

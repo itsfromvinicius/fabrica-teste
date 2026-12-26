@@ -61,7 +61,7 @@ def vivo(visto):
 
 def contar(ficha, texto):
     pane = crew.module("crew_conversa").chief_pane()
-    crew.tell_chief(pane, "[time] %s: %s. Log: %s" % (ficha["nome"], texto, caminho(ficha["id"], "log")), crew.module("crew_chefes").caixa_viva(crew.module("crew_chefes").quem_sou()))
+    crew.tell_chief(pane, "[time] %s: %s. Log: %s" % (ficha["nome"], texto, caminho(ficha["id"], "log")), crew.module("crew_chefes").caixa_viva(ficha.get("chefe")))
 
 
 def encerrar(ficha, desfecho):
@@ -121,7 +121,7 @@ def comando(a):
     ident = uuid.uuid4().hex[:8]
     os.makedirs(pasta(), exist_ok=True)
     os.chmod(pasta(), 0o700)
-    gravar(dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now()))
+    gravar(dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now(), chefe=crew.module("crew_chefes").quem_sou()))
     return dict(ok=True, id=ident, pid=abrir(ident, cmd), log=caminho(ident, "log"), next="siga com o dono; o aviso chega sozinho quando acabar", **vigiar())
 
 

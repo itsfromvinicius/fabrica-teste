@@ -60,6 +60,23 @@ class QuemAbreOQue(ChefesCase):
         with self.assertRaisesRegex(self.crew.Fail, "abre frente, não worker"):
             self.abre(None, "PerpetualMiner")
 
+    def test_pr_fora_da_lista_nao_e_dada_a_ninguem(self):
+        for eu in ("chief-fabrica", "chief-x"):
+            with self.subTest(eu=eu), self.assertRaisesRegex(self.crew.Fail, "ainda não sei de quem é"):
+                self.rodar("mesclar", lambda a: self.fail("juntou"), eu=eu, alvo="home-repo#99", sha="a" * 40, cancelar=False)
+
+    def test_a_porta_e_relida_na_hora_do_merge(self):
+        portao, porta = self.crew.module("crew_chefes_portao"), self.crew.module("crew_porta")
+        lidas = []
+        porta.recusa = lambda ficha: lidas.append(ficha) or "virou sem volta"
+        self.assertIsNone(portao.recusa_na_hora(dict(chefe="chief")))
+        self.assertIsNone(portao.recusa_na_hora({}))
+        self.assertEqual(lidas, [])
+        self.assertEqual(portao.recusa_na_hora(dict(chefe="chief-x")), "virou sem volta")
+        self.rodar("chefes", self.chefes.desligar)
+        self.assertIn("piloto foi desligado", portao.recusa_na_hora(dict(chefe="chief-x")))
+        self.assertEqual(len(lidas), 1)
+
     def test_frente_junta_so_a_pr_dela_e_so_se_a_porta_deixar(self):
         porta, conferidas = self.crew.module("crew_porta"), []
         porta.conferir = conferidas.append

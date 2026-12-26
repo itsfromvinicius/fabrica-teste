@@ -1,11 +1,15 @@
+import os
 import unittest
 from unittest import mock
 
-from scripts import test_crew_aviso
+from scripts import crew, test_crew_aviso
 from scripts.test_crew_chefes import ChefesCase
 
 
 class EntreFrentes(ChefesCase):
+    def vigia_de_verdade(self, painel):
+        return crew.start_watcher(painel)
+
     def test_recado_de_worker_para_uma_frente_nunca_chega_como_ordem(self):
         for ligado in (False, True):
             if ligado:
@@ -38,6 +42,50 @@ class EntreFrentes(ChefesCase):
             self.rodar("tell", eu="chief-pm", name="chief-x", message="oi")
         self.assertIn("piloto está desligado", e.exception.error)
         self.assertEqual(self.caixa("chief-x"), "")
+
+    def test_linha_cortada_na_espera_vira_texto_e_nao_para_a_volta(self):
+        self.ligar()
+        espera = '{"at":"x","line":"[time] boa"}\n{"at":"x","li'
+        for nome in ("chief-pm", "chief-x"):
+            self.chief(nome, pid=999999999)
+            self.grava(nome + ".inbox.espera", espera)
+        self.assertEqual(self.chefes.rodada(), "")
+        caixa = self.caixa("chief")
+        self.assertEqual((caixa.count("[time] boa\n"), caixa.count('{"at":"x","li\n')), (2, 2))
+        self.grava("chief-pm.inbox.espera", espera)
+        self.assertEqual(self.rodar("chefes", self.chefes.desligar)["erros"], [])
+        self.assertIn("piloto desligado", self.caixa("chief"))
+
+    def test_caixa_que_nao_abre_nao_segura_as_outras(self):
+        self.ligar()
+        for nome in ("chief-pm", "chief-x"):
+            self.chief(nome, pid=999999999)
+        os.makedirs(self.chefes.arquivo("chief-pm.inbox.recolhendo"))
+        self.grava("chief-x.inbox", "[time] do x\n")
+        self.assertIn("a caixa de chief-pm não voltou", self.chefes.rodada())
+        self.assertIn("[time] do x", self.caixa("chief"))
+        self.grava("chief-x.inbox", "[time] mais um\n")
+        self.assertEqual(len(self.rodar("chefes", self.chefes.desligar)["erros"]), 1)
+        self.assertIn("[time] mais um", self.caixa("chief"))
+        self.assertIn("ATENÇÃO, a caixa de chief-pm não voltou", self.caixa("chief"))
+
+    def test_o_fim_do_avise_vai_a_quem_pediu_mesmo_com_o_vigia_de_outra(self):
+        self.ligar()
+        avise = self.crew.module("crew_avise")
+        os.makedirs(avise.pasta())
+        morto = dict(pid=999999999, nasceu="1")
+        for quem in ("chief-x", "chief"):
+            avise.gravar(dict(id=quem, nome="job de " + quem, limite=1, chefe=quem, vigilante=morto, filho=morto))
+        os.environ["CREW_CHEFE"] = "chief-pm"
+        avise.rodada()
+        self.assertIn("job de chief-x", self.caixa("chief-x"))
+        self.assertIn("job de chief", self.caixa("chief"))
+        self.assertEqual(self.caixa("chief-pm"), "")
+
+    def test_o_vigia_nasce_sem_o_nome_da_frente_que_o_ligou(self):
+        with mock.patch.dict(os.environ, CREW_CHEFE="chief-x", TIME_CHEFE="chief-x"), mock.patch.object(self.crew.subprocess, "Popen") as abre:
+            self.vigia_de_verdade("w1:p1")
+        self.assertFalse({"CREW_CHEFE", "TIME_CHEFE"} & set(abre.call_args.kwargs["env"]))
 
     def test_abrir_diz_a_cada_chief_quem_ele_e(self):
         chamadas = []

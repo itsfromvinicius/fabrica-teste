@@ -1,69 +1,82 @@
 import os
-import re
+import subprocess
 import sys
 
 Fail = None
 crew = None
 
-REPO = "home-repo"
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-IDA_E_VOLTA = re.compile(r"(?:two-way|ida e volta)\s*(?:$|:(?!.*(?:one-way|sem volta)))", re.I)
-DELICADOS = re.compile(r"segredo|secret|senha|token|login|licen[cs]|publicar", re.I)
+SEGUNDOS = 60
+
+
+def fabrica():
+    if RAIZ not in sys.path:
+        sys.path.append(RAIZ)
+    from scripts.fabrica import agente, porta
+    return agente, porta
 
 
 def freios():
     if RAIZ not in sys.path:
         sys.path.append(RAIZ)
-    from scripts.fabrica import agente
     from scripts.freios import github_api, registro_da_pr, registro_texto
-    return agente, github_api, registro_da_pr, registro_texto
+    return github_api, registro_da_pr, registro_texto
 
 
-def travas(arquivos):
-    agente = freios()[0]
-    protegidos = tuple(p.lower() for p in agente.PROTEGIDOS)
-    return [a for a in arquivos if a.lower().startswith(protegidos) or a.lower().split("/")[-1] in agente.NOMES
-            or not a.startswith("docs/") and DELICADOS.search(a)]
+def git(*args):
+    feito = subprocess.run(["git", "-C", crew.ROOT, *args], capture_output=True, timeout=SEGUNDOS, check=False)
+    if feito.returncode != 0:
+        raise OSError("git %s: %s" % (args[0], feito.stderr.decode("utf-8", "replace").strip()[:200]))
+    return feito.stdout.decode("utf-8", "replace")
 
 
-def portas_do_corpo(corpo):
-    texto = freios()[3]
-    return texto.valores_de([linha.texto for linha in texto.linhas_que_valem(corpo)], "Door")
+def mudancas_cruas(head):
+    git("fetch", "--quiet", "origin", "main", head)
+    return git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", "origin/main...%s" % head)
 
 
-def portas_do_revisor(registros, head):
-    registro, texto = freios()[2:]
-    return [porta for textos in registro.do_head_de(registro.com_veredito(registros), head) for porta in texto.valores_de(textos, "Porta")]
+def travas(slug, bruto):
+    agente, porta = fabrica()
+    protegidos = agente.proibidos(bruto)
+    return porta.vetos(slug, bruto) + (["mexe em arquivo protegido: %s" % porta.lista_curta(protegidos)] if protegidos else [])
 
 
-def tem_volta(portas):
-    return bool(portas) and all(IDA_E_VOLTA.match(porta) for porta in portas)
+def revisor_confirma(registros, head):
+    registro, texto = freios()[1:]
+    ditas = [dita for textos in registro.do_head_de(registro.com_veredito(registros), head) for dita in texto.valores_de(textos, "Porta")]
+    return bool(ditas) and all(texto.sem_caixa_nem_acento(dita) in fabrica()[1].DE_IDA_E_VOLTA for dita in ditas)
 
 
-def motivos(slug, head, dados):
-    registro = freios()[2]
-    corpo, presos = portas_do_corpo(dados["corpo"]), travas(dados["arquivos"])
+def motivos(ficha, dados, bruto):
+    slug, head = ficha["slug"], ficha["head"]
+    registro, porta = freios()[1], fabrica()[1]
+    dita, falta = porta.porta_do_autor(dados["corpo"])
     vale, recado = registro.conferir(registro.pr_lida(dados, slug, RAIZ))
     conferido = {
         "o head da PR não é o commit que você conferiu": dados["head"] != head,
-        "o repositório %s publica a partir da main" % slug: slug.split("/")[-1].lower() != REPO,
         "a PR não entra direto na main": dados["base"] != "main",
-        "o corpo precisa de uma única linha **Door:** dizendo two-way, sem ressalva": len(corpo) != 1 or not tem_volta(corpo),
-        "o revisor não confirmou a porta (linha «Porta: two-way» no registro deste commit)": not tem_volta(portas_do_revisor(dados["registros"], head)),
-        "mexe em trava, segredo, licença ou código que publica: %s" % ", ".join(presos[:3]): bool(presos),
-        "não consegui ler os arquivos da PR": not dados["arquivos"],
+        falta: dita != porta.IDA_E_VOLTA,
+        "o revisor não confirmou a porta (linha «Porta: two-way», só com a palavra, no registro deste commit)": not revisor_confirma(dados["registros"], head),
         recado: not vale,
     }
-    return [motivo for motivo, falta in conferido.items() if falta]
+    return [motivo for motivo, falhou in conferido.items() if falhou] + travas(slug, bruto)
+
+
+def recusa(ficha):
+    api = freios()[0]
+    try:
+        dados = api.ler_pr(api.Cliente(dict(os.environ, GITHUB_REPOSITORY=ficha["slug"])), ficha["numero"])
+        bruto = mudancas_cruas(ficha["head"])
+    except (api.ErroDoGitHub, OSError, subprocess.TimeoutExpired) as e:
+        raise Fail(crew.module("crew_mesclar").PASSO, "não li a PR %s para saber se tem volta: %s" % (ficha["pr"], e)) from e
+    achados = motivos(ficha, dados, bruto)
+    if not achados:
+        return None
+    return ("%s não entra sem o chief geral: %s. O que falta no corpo ou na revisão, peça a quem fez; se for sem volta, mande "
+            "`crew.py tell chief \"SEM VOLTA %s <sha>: o que muda, o que não se desfaz, sua recomendação\"`" % (ficha["pr"], "; ".join(achados), ficha["pr"]))
 
 
 def conferir(ficha):
-    passo, api = crew.module("crew_mesclar").PASSO, freios()[1]
-    try:
-        dados = api.ler_pr(api.Cliente(dict(os.environ, GITHUB_REPOSITORY=ficha["slug"])), ficha["numero"])
-    except (api.ErroDoGitHub, OSError) as e:
-        raise Fail(passo, "não li a PR %s para saber se tem volta: %s" % (ficha["pr"], e)) from e
-    achados = motivos(ficha["slug"], ficha["head"], dados)
-    if achados:
-        raise Fail(passo, "%s não entra sem o chief geral: %s. O que falta no corpo ou na revisão, peça a quem fez; se for sem volta, mande "
-                   "`crew.py tell chief \"SEM VOLTA %s <sha>: o que muda, o que não se desfaz, sua recomendação\"`" % (ficha["pr"], "; ".join(achados), ficha["pr"]))
+    motivo = recusa(ficha)
+    if motivo:
+        raise Fail(crew.module("crew_mesclar").PASSO, motivo)

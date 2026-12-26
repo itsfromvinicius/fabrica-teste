@@ -98,6 +98,22 @@ class Sono(ChefesCase):
         self.assertFalse(self.sono.dorme("chief-pm"))
         self.assertTrue(self.chefes.de_pe("chief-pm"))
 
+    def test_abre_uma_por_vez_e_so_com_memoria(self):
+        for chefe in ("chief-pm", "chief-x"):
+            self.dormindo(chefe)
+        self.crew.module("crew_pesado").memoria_livre_gib = lambda: 0.9
+        self.grava("chief-pm.inbox", "[time] a\n")
+        self.grava("chief-x.inbox", "[time] b\n")
+        self.assertIn("espera memória", self.chefes.rodada())
+        self.assertEqual((self.abertos, self.caixa("chief")), ([], ""))
+        self.crew.module("crew_pesado").memoria_livre_gib = lambda: 1
+        self.assertIn("acabar de abrir", self.chefes.rodada())
+        self.assertEqual(len(self.abertos), 1)
+        self.chief(self.abertos[0])
+        self.chefes.rodada()
+        self.chefes.rodada()
+        self.assertEqual(sorted(self.abertos), ["chief-pm", "chief-x"])
+
     def test_desligado_ninguem_dorme_nem_acorda(self):
         self.dormindo()
         self.rodar("chefes", self.chefes.desligar)

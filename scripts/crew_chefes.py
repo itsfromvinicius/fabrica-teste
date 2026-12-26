@@ -283,6 +283,13 @@ def ligar(_a):
     return dict(situacao(None), **crew.module("crew_avise").vigiar())
 
 
+def linha_da_espera(texto):
+    try:
+        return json.loads(texto)["line"]
+    except (ValueError, KeyError, TypeError):
+        return texto
+
+
 def recolher(chefe, viva):
     destino = arquivo(SUPERIOR + ".inbox")
     movidas = 0
@@ -292,10 +299,10 @@ def recolher(chefe, viva):
             os.replace(origem, levando)
         if not os.path.exists(levando):
             continue
-        with open(levando, encoding="utf-8") as f:
+        with open(levando, encoding="utf-8", errors="replace") as f:
             textos = [linha.rstrip("\n") for linha in f if linha.strip()]
         if sufixo.endswith("espera"):
-            textos = [json.loads(texto)["line"] for texto in textos]
+            textos = [linha_da_espera(texto) for texto in textos]
         with open(destino, "a", encoding="utf-8") as f:
             f.write("".join(re.sub(r"^\[superior\] ", "[mesa] volta para você, da caixa de %s: " % chefe, texto) + "\n" for texto in textos))
             f.flush()
@@ -305,19 +312,30 @@ def recolher(chefe, viva):
     return movidas
 
 
+def recolher_todas(chefes, viva):
+    movidas, erros = {}, []
+    for chefe in chefes:
+        try:
+            movidas[chefe] = recolher(chefe, viva(chefe))
+        except (OSError, ValueError) as e:
+            erros.append("a caixa de %s não voltou: %s" % (chefe, e))
+    return movidas, erros
+
+
 def desligar(_a):
     so_o_superior()
     if ligado():
         os.remove(arquivo("chefes.json"))
     for chefe in FRENTES:
         crew.module("crew_chefes_sono").tirar_a_marca(chefe)
-    movidas = {chefe: recolher(chefe, de_pe(chefe)) for chefe in FRENTES}
+    movidas, erros = recolher_todas(FRENTES, de_pe)
     abertos = [r for chefe in FRENTES for r in abertos_de(chefe)]
-    escrever(SUPERIOR, "[time] piloto desligado: todos os workers voltaram para você. Leia %s. Repasses abertos: %s" % (
-        ", ".join(crew.posix(arquivo(chefe + ".frente.md")) for chefe in FRENTES), "; ".join("%s de %s" % (r["id"], r["para"]) for r in abertos) or "nenhum"))
+    escrever(SUPERIOR, "[time] piloto desligado: todos os workers voltaram para você. Leia %s. Repasses abertos: %s%s" % (
+        ", ".join(crew.posix(arquivo(chefe + ".frente.md")) for chefe in FRENTES), "; ".join("%s de %s" % (r["id"], r["para"]) for r in abertos) or "nenhum",
+        "".join(". ATENÇÃO, " + erro for erro in erros)))
     for chefe in filter(de_pe, FRENTES):
         escrever(chefe, "[superior] piloto desligado: grave o seu arquivo da frente e pare. Não dê mais ordens.")
-    return dict(ok=True, ligado=False, avisos_devolvidos=movidas, repasses_abertos=[r["id"] for r in abertos])
+    return dict(ok=True, ligado=False, avisos_devolvidos=movidas, erros=erros, repasses_abertos=[r["id"] for r in abertos])
 
 
 def situacao(_a):
@@ -333,11 +351,11 @@ def pedidos_abertos(chefe):
 def rodada():
     if not ligado():
         return ""
-    erros = crew.module("crew_chefes_sono").rodada()
+    do_sono = crew.module("crew_chefes_sono").rodada()
     estado = crew.file_state(arquivo("chefes.json"))
     caidos = [chefe for chefe in FRENTES if not atende(chefe)]
+    erros = recolher_todas(caidos, lambda _chefe: False)[1]
     for chefe in caidos:
-        recolher(chefe, False)
         if chefe not in estado.get("caidos", []):
             escrever(SUPERIOR, "[time] %s caiu: os avisos dele vêm para você até ele voltar (`crew.py chefes abrir %s`). Pedidos do dono abertos com ele: %s" % (chefe, chefe, pedidos_abertos(chefe) or "nenhum"))
     if caidos != estado.get("caidos", []):
@@ -346,7 +364,7 @@ def rodada():
         if r["estado"] == "enviado" and not r.get("cobrado") and crew.minutes_since(r["at"]) >= SEM_RECIBO_MINUTOS:
             escrever(SUPERIOR, "[time] %s não confirmou o %s do dono em %d min: %s" % (r["para"], r["id"], SEM_RECIBO_MINUTOS, r["texto"]))
             anotar("repasses.jsonl", dict(id=r["id"], cobrado=crew.now()))
-    return erros
+    return "; ".join(filter(None, [do_sono, *erros]))
 
 
 def registrar(sub):

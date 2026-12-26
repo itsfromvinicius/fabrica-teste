@@ -17,6 +17,9 @@ class ChefesCase(VigiaCase):
         self.addCleanup(os.environ.pop, "CREW_CHEFE", None)
         self.addCleanup(os.environ.pop, "CREW_AGENT_NAME", None)
         self.chefes = self.crew.module("crew_chefes")
+        pesado = self.crew.module("crew_pesado")
+        self.addCleanup(setattr, pesado, "memoria_livre_gib", pesado.memoria_livre_gib)
+        pesado.memoria_livre_gib = lambda: 9
         os.makedirs(os.path.join(self.state, "_chief"))
         os.makedirs(os.path.join(self.state, "_mesa"))
         self.crew.write_text(os.path.join(self.state, "watch.heartbeat"), json.dumps(dict(chief=CHIEF)))

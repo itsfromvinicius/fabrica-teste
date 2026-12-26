@@ -35,6 +35,8 @@ def dono_da_pr(alvo):
     repo = next((nome for nome, dados in crew.load("repos.json").items() if (slug_de(dados.get("remote")) or "").lower() == alvo.slug), None)
     prs = crew.file_state(crew.module("crew_prs").arquivo()).get("prs", {}).get(repo, [])
     branch = next((pr["branch"] for pr in prs if pr["number"] == alvo.numero), None)
+    if branch is None and chefes().ligado() and chefes().pelo_repo(repo) == chefes().FABRICA:
+        raise Fail("chefe", "ainda não sei de quem é %s: ela não está na lista de PRs abertas, que o vigia refaz a cada volta. Tente de novo em alguns minutos" % alvo.chave)
     autor = crew.module("crew_prs").autores().get((repo, branch))
     return chefes().dono_de(autor or alvo.chave, repo)
 
@@ -82,6 +84,15 @@ def recusar_merge(a, eu):
         raise Fail("chefe", "%s é de %s, e você é %s: não juntei. Fale com ele: `crew.py tell %s \"...\"`" % (alvo.chave, dono, eu, dono))
     if not a.cancelar:
         crew.module("crew_porta").conferir(dict(pr=alvo.chave, slug=alvo.slug, numero=alvo.numero, head=a.sha))
+
+
+def recusa_na_hora(ficha):
+    c = chefes()
+    if (ficha.get("chefe") or c.SUPERIOR) == c.SUPERIOR:
+        return None
+    if not c.ligado():
+        return "o piloto foi desligado depois do pedido de %s; quem junta agora é o superior" % ficha["chefe"]
+    return crew.module("crew_porta").recusa(ficha)
 
 
 def recusar_ordem_direta(a, eu):

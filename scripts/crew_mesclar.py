@@ -132,7 +132,10 @@ def fim_do_pedido(ficha, pr):
     fim = fim_da_pr(ficha, pr)
     if fim:
         return fim
-    return juntar(ficha) if pr["mergeStateStatus"] == "CLEAN" else fim_da_espera(ficha, pr, crew.time.time())
+    if pr["mergeStateStatus"] != "CLEAN":
+        return fim_da_espera(ficha, pr, crew.time.time())
+    recusa = crew.module("crew_chefes_portao").recusa_na_hora(ficha)
+    return "NÃO mesclada: " + recusa if recusa else juntar(ficha)
 
 
 def andar(arquivo):
