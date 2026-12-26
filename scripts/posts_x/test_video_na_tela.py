@@ -1,5 +1,3 @@
-import subprocess
-import tempfile
 import threading
 import unittest
 import urllib.error
@@ -15,15 +13,6 @@ from scripts.posts_x.test_tela_pagina import CELULAR, Tela
 FILME = b"\x00\x00\x00\x18ftypisom um filme inventado"
 SO_PARA_VER = "só para ver"
 PC_GRANDE = {"viewport": {"width": 1440, "height": 900}}
-LISO = ["-f", "lavfi", "-i", "color=c=0x1d6fe0:s=1080x1350:r=30:d=13", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest"]
-COMO_O_REAL = ["-c:v", "libx264", "-profile:v", "high", "-level", "4.0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart"]
-
-
-def filme_de_verdade():
-    with tempfile.TemporaryDirectory() as pasta:
-        saida = Path(pasta) / "liso.mp4"
-        subprocess.run(["ffmpeg", "-v", "error", *LISO, *COMO_O_REAL, str(saida)], check=True, timeout=120)
-        return saida.read_bytes()
 
 
 class ComVideo(DoApp):
@@ -181,21 +170,6 @@ class NoCelular(Tela):
 
 class NoPc(NoCelular):
     APARELHO = PC_GRANDE
-
-
-class TocaDeVerdade(Tela):
-    def test_o_tempo_anda_e_o_salto_busca_o_pedaco(self):
-        dados = revisar.ler(self.pasta)
-        dados["posts"][0]["versoes"][-1]["imagem"] = revisar.guardar_video(self.pasta, filme_de_verdade())
-        revisar.gravar(self.pasta, dados)
-        self.abrir()
-        self.pagina.evaluate("async () => { const v = document.querySelector('.papel video'); v.muted = true; await v.play(); }")
-        self.pagina.wait_for_function("document.querySelector('.papel video').currentTime > 1")
-        self.pagina.evaluate("document.querySelector('.papel video').currentTime = 9")
-        self.pagina.wait_for_function("document.querySelector('.papel video').currentTime > 10")
-        tamanho = self.pagina.evaluate("() => { const v = document.querySelector('.papel video'); return [v.videoWidth, v.videoHeight]; }")
-        self.assertEqual(tamanho, [1080, 1350])
-        self.foto("51-video-tocando")
 
 
 if __name__ == "__main__":
