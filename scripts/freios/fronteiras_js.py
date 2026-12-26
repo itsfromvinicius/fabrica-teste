@@ -12,16 +12,21 @@ PROGRAMA = Path(__file__).resolve().parent / "node_modules/dependency-cruiser/bi
 MENOS_COLETA_DE_LIXO = "--max-semi-space-size=64"
 
 
-def _regra(modulo, inicios, livres):
-    dentro = [f"^{re.escape(inicio)}" for inicio in inicios]
-    destino = {"path": dentro, **({"pathNot": [f"^{re.escape(livre)}$" for livre in livres]} if livres else {})}
+def _regra(modulo, dentro, livres):
+    destino = {"path": dentro, **({"pathNot": livres} if livres else {})}
     return {"name": modulo, "severity": "error", "from": {"pathNot": dentro}, "to": destino}
 
 
 def configuracao(caminhos, entradas, prefixos):
-    modulos = {**{pasta: [f"{pasta}/"] for pasta in pastas_js(caminhos)}, **prefixos}
+    juntos = {modulo: [f"^{re.escape(inicio)}" for inicio in inicios] for modulo, inicios in prefixos.items()}
+    de_prefixo = [inicio for inicios in juntos.values() for inicio in inicios]
+    livres = {
+        modulo: [f"^{re.escape(entrada)}$" for entrada in entradas_js(modulo, entradas, prefixos)]
+        for modulo in (*pastas_js(caminhos), *prefixos)
+    }
     regras = [{"name": "ciclo", "severity": "error", "from": {}, "to": {"circular": True}}]
-    regras += [_regra(modulo, inicios, entradas_js(modulo, entradas, prefixos)) for modulo, inicios in modulos.items()]
+    regras += [_regra(p, [f"^{re.escape(p)}/[^/]+$"], livres[p] + de_prefixo) for p in pastas_js(caminhos)]
+    regras += [_regra(modulo, inicios, livres[modulo]) for modulo, inicios in juntos.items()]
     return {"forbidden": regras, "options": {"doNotFollow": {"path": "node_modules"}, "tsPreCompilationDeps": True}}
 
 

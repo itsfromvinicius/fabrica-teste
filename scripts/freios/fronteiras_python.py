@@ -64,9 +64,7 @@ def executavel():
 
 def rodar(raiz, caminhos, listas, pasta):
     dona, proposta = listas
-    modulos = modulos_python(
-        caminhos, {**dona, "entradas": proposta["entradas"], "prefixos": {**proposta["prefixos"], **dona["prefixos"]}}
-    )
+    modulos = modulos_python(caminhos, {**dona, "entradas": proposta["entradas"]})
     arquivo = Path(pasta) / "fronteiras.ini"
     arquivo.write_text(configuracao(modulos, dona["toleradas"]), encoding="utf-8")
     ambiente = {

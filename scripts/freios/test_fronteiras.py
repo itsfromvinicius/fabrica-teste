@@ -204,6 +204,26 @@ class TesteDeJs(ComRepositorio):
         self.assertEqual(achado.arquivo, "web/b/uso.ts")
         self.assertIn("entre por web/a/entrada.ts", achado.detalhe)
 
+    def test_arquivo_novo_na_pasta_de_cima_nao_junta_as_de_baixo(self):
+        self.guardar({"web/x.ts": "export const x = 1;\n", "web/b/uso.ts": "export { um } from '../a/dentro.ts';\n"})
+        [achado] = self.conferir()
+        self.assertIn("entre por web/a/entrada.ts", achado.detalhe)
+
+    def test_prefixo_novo_na_branch_nao_vale(self):
+        proposta = {
+            **self.da_main,
+            "prefixos_js": {**CALMO, "web/tudo": ["web/"]},
+            "prefixos": {"scripts/loja": "solto"},
+        }
+        self.guardar(
+            {
+                LISTA: json.dumps(proposta),
+                "web/b/uso.ts": "export { um } from '../a/dentro.ts';\n",
+                "scripts/solto.py": "from scripts.loja import estoque\n",
+            }
+        )
+        self.assertEqual(len(self.conferir()), 2)
+
     def test_arquivos_de_mesmo_prefixo_formam_um_modulo(self):
         self.guardar(
             {

@@ -111,7 +111,7 @@ def _conferir_js(ctx, listas):
     if not fronteiras_js.instalado():
         return _pular(ctx, "dependency-cruiser", "python3 scripts/freios/dependencias.py")
     entradas = listas[1]["entradas"]
-    prefixos = {**listas[1]["prefixos_js"], **listas[0]["prefixos_js"]}
+    prefixos = listas[0]["prefixos_js"]
     with tempfile.TemporaryDirectory(prefix="fronteiras-") as pasta:
         raiz = _raiz_para_ler(ctx, caminhos, JS, pasta)
         arquivo = Path(pasta) / "fronteiras.config.json"

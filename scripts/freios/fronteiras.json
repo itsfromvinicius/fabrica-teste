@@ -12,15 +12,32 @@
     ".pi/extensions/fm-calm": [
       "fm-calm.ts"
     ],
+    ".pi/extensions/lib": [
+      "chief-estado.ts",
+      "chief-falas.ts",
+      "chief-trava.ts",
+      "crew-chief.ts",
+      "crew-saida.ts",
+      "crew-varredura.ts",
+      "fm-operational-input.ts"
+    ],
+    ".sandcastle/agent-workflows/shared": [
+      "common.ts",
+      "extraction-prompt.ts",
+      "run-with-extraction.ts"
+    ],
     "scripts/aprender": [
       "atualizada",
-      "caderno"
+      "caderno",
+      "modelo"
     ],
     "scripts/coletor": [
       "filtro",
       "guarda",
       "ideias",
-      "segredo"
+      "segredo",
+      "x_conta",
+      "x_entrada"
     ],
     "scripts/crew": [
       "crew"
@@ -30,18 +47,25 @@
       "de_fora",
       "github_api",
       "instalar",
+      "registro_da_pr",
       "registro_texto",
-      "saida_utf8"
+      "saida_utf8",
+      "segredo"
     ],
     "scripts/video": [
+      "acustica",
       "aprovado",
       "audio",
       "candidatas",
       "candidatas_entrada",
       "cli",
+      "dificeis_do_treino",
+      "enfase",
       "fala",
+      "limiares",
       "log_etapas",
       "medir",
+      "prosodia",
       "registro",
       "regras",
       "roteiro",
@@ -75,6 +99,8 @@
       "exige_numpy",
       "frases",
       "geo",
+      "legenda",
+      "legenda_largura",
       "padrao",
       "parte",
       "plano",
@@ -87,6 +113,14 @@
     "scripts/video/prototipo_kit": [
       "marcas",
       "montar"
+    ],
+    "scripts/video/publicar": [
+      "acesso",
+      "api",
+      "envio",
+      "pacote",
+      "uso",
+      "youtube_falso"
     ],
     "scripts/video/revisar": [
       "neon",
@@ -107,15 +141,12 @@
       "scripts.fabrica.ensaio -> scripts.freios.skills",
       "scripts.fabrica.test_fabrica -> scripts.freios.apoio_de_teste",
       "scripts.fabrica.test_fabrica -> scripts.freios.skills",
-      "scripts.pessoal_trava -> scripts.freios.segredo",
       "scripts.prova_em_lote -> scripts.freios.registrar_na_pr",
       "scripts.secondmate_regras -> scripts.crew_prs",
-      "scripts.secondmate_regras -> scripts.freios.registro_da_pr",
       "scripts.test_ceifador_ssh -> scripts.crew_pasta",
       "scripts.test_logins_remoto -> scripts.crew_pasta",
       "scripts.test_pessoal -> scripts.freios.apoio_de_teste",
       "scripts.test_pi_modelos_novos -> scripts.crew_compactacao",
-      "scripts.test_prova_em_lote -> scripts.freios.registro_da_pr",
       "scripts.video.__main__ -> scripts.video.conferir.vigia",
       "scripts.video.cli -> scripts.video.conferir.uso",
       "scripts.video.cli -> scripts.video.escrita.comparar",
@@ -125,7 +156,6 @@
       "scripts.video.cli -> scripts.video.montar.comando",
       "scripts.video.cli -> scripts.video.montar.uso",
       "scripts.video.cli -> scripts.video.observa.uso",
-      "scripts.video.cli -> scripts.video.publicar.uso",
       "scripts.video.cli -> scripts.video.revisar.entrega",
       "scripts.video.cli -> scripts.video.revisar_roteiro.mudou",
       "scripts.video.cli -> scripts.video.revisar_roteiro.uso",
@@ -133,11 +163,9 @@
       "scripts.video.conferir.altura -> scripts.video.montar.ritmo",
       "scripts.video.conferir.cortes -> scripts.video.montar.emenda",
       "scripts.video.conferir.fala -> scripts.video.montar.frases_prontas",
-      "scripts.video.conferir.fala -> scripts.video.montar.legenda",
       "scripts.video.conferir.janelas -> scripts.video.mudou",
       "scripts.video.conferir.mapa_e_motion -> scripts.video.montar.pecas",
       "scripts.video.conferir.material_presente -> scripts.video.material",
-      "scripts.video.conferir.ouvir -> scripts.video.prosodia",
       "scripts.video.conferir.palavras_da_fonte -> scripts.video.montar.fala_final",
       "scripts.video.conferir.solta_parte -> scripts.video.montar.fonte",
       "scripts.video.conferir.solta_parte -> scripts.video.soltas",
@@ -145,7 +173,6 @@
       "scripts.video.conferir.telas -> scripts.video.montar.telas",
       "scripts.video.conferir.test_fala_do_montar -> scripts.video.montar.frases_prontas",
       "scripts.video.conferir.test_musica -> scripts.video.montar.audio",
-      "scripts.video.conferir.uma_linha -> scripts.video.montar.legenda_largura",
       "scripts.video.escrita.do_dono -> scripts.video.roteiro_dados",
       "scripts.video.escrita.do_dono -> scripts.video.voz_perfil",
       "scripts.video.escrita.do_dono -> scripts.video.voz_texto",

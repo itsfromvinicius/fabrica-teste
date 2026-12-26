@@ -75,5 +75,4 @@ def entradas_js(modulo, entradas, prefixos):
 
 
 def pastas_js(caminhos):
-    pastas = sorted({posixpath.dirname(c) for c in caminhos} - {"", RAIZ_PYTHON})
-    return [p for p in pastas if not any(p.startswith(f"{outra}/") for outra in pastas)]
+    return sorted({posixpath.dirname(c) for c in caminhos} - {"", RAIZ_PYTHON})
