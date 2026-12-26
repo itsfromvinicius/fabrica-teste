@@ -108,7 +108,7 @@ def _conferir_js(ctx, listas):
         raiz = _raiz_para_ler(ctx, caminhos, JS, pasta)
         arquivo = Path(pasta) / "fronteiras.config.json"
         arquivo.write_text(json.dumps(fronteiras_js.configuracao(caminhos, entradas)), encoding="utf-8")
-        resposta = fronteiras_js.rodar(Path(ctx.raiz) / fronteiras_js.PROGRAMA, raiz, arquivo, alvos)
+        resposta = fronteiras_js.rodar(ctx.raiz, raiz, arquivo, alvos)
     try:
         achadas = fronteiras_js.violacoes(resposta)
     except (ValueError, KeyError):
