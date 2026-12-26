@@ -107,6 +107,41 @@ class TentandoFurar(FiltroCase):
         self.assertIsNone(self.diz("qualquer coisa"))
 
 
+class SemBuraco(FiltroCase):
+    def test_urgente_sem_tipo_sobe_mesmo_com_o_teto_cheio(self):
+        self.diz("um", tipo="decisao")
+        self.diz("dois", tipo="decisao")
+        self.assertIsNone(self.diz("o post das 11:00 não saiu", urgente=True))
+
+    def test_segredo_ou_dado_exposto_sobe_sem_tipo_e_sem_urgente(self):
+        for texto in ("SEGREDO no histórico público do PerpetualMiner", "a chave do Google vazou", "expostos no repositório os dados pessoais dele"):
+            self.assertIsNone(self.diz(texto, quem="pm-parte-paga"), texto)
+
+    def test_negacao_nao_dispara(self):
+        for texto in ("repo público criado, sem segredo", "a trava de vazamento barrou uma palavra", "nenhum token publicado"):
+            self.assertEqual(self.diz(texto)["motivo"], "sem tipo", texto)
+
+
+class RecadoSemTipoComSinal(FiltroCase):
+    def test_dinheiro_seguranca_dado_hora_e_dono_sobem_uma_vez(self):
+        self.configurar(frentes=FRENTES, padrao="chief-atencao", teto_hora=99)
+        for numero, texto in enumerate(("a fatura venceu", "a conta foi bloqueada", "sumiram os dados", "o post sai às 11:00", "o dono espera resposta")):
+            self.assertIsNone(self.diz(texto, quem="solto-%d" % numero, sinais=True), texto)
+            self.assertEqual(self.diz(texto, quem="solto-%d" % numero, sinais=True)["motivo"], "repetida", texto)
+
+    def test_com_o_teto_cheio_o_sinal_nao_se_perde(self):
+        for texto in ("o dono quer um", "o dono quer dois", "o dono quer três"):
+            self.diz(texto, sinais=True)
+        ditos = []
+        self.patch(self.crew.module("crew_chefes"), "escrever", lambda chefe, texto: ditos.append(texto))
+        self.relogio += 16 * 60
+        self.filtro.cobrar()
+        self.assertIn("três", ditos[0])
+
+    def test_recado_sem_sinal_segue_no_chefe_da_frente(self):
+        self.assertEqual(self.diz("terminei a tabela", sinais=True)["motivo"], "sem tipo")
+
+
 class DaPagina(FiltroCase):
     def aviso(self, linha):
         self.crew.module("crew_chief").avisar(None, linha)
@@ -145,7 +180,7 @@ class Avisos(FiltroCase):
 
 class TellChief(FiltroCase):
     def test_o_comando_diz_ao_remetente_que_nao_subiu(self):
-        a = mock.Mock(message="terminei", tipo=None, assunto=None)
+        a = mock.Mock(message="terminei", tipo=None, assunto=None, urgente=False)
         with mock.patch.dict(os.environ, {"CREW_AGENT_NAME": "home-x-posts"}):
             resposta = self.crew.module("crew_conversa").tell(a)
         self.assertEqual((resposta["delivered"], resposta["para"], self.told_chief()), (False, "chief-x", []))

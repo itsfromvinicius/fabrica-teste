@@ -228,7 +228,7 @@ def receber_avisos(maquina, eventos):
         if evento.get("kind") == "told_chief":
             quem, texto = evento.get("worker"), evento.get("message", "")
             caixa = chefes.caixa_do_recado(quem, texto)
-            if caixa != chefes.SUPERIOR or not crew.module("crew_filtro").filtrar(quem, texto, evento.get("tipo"), assunto=evento.get("assunto")):
+            if caixa != chefes.SUPERIOR or not crew.module("crew_filtro").filtrar(quem, texto, evento.get("tipo"), assunto=evento.get("assunto"), urgente=evento.get("urgente"), sinais=True):
                 chief.avisar(conversa.chief_pane(), "[time] %s (%s) avisa o chief: %s" % (quem, maquina, texto), caixa)
         if evento.get("kind") == "told_peer":
             chefes.recado_de_longe(evento)

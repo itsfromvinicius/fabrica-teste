@@ -9,10 +9,16 @@ crew = None
 TIPOS = ("decisao", "merge", "risco", "resultado", "travado")
 DOS_MOTIVOS = {"DECISÃO DO DONO": "decisao", "SEM VOLTA": "merge", "PROBLEMA": "travado", "RESUMO": "resultado"}
 DOS_AVISOS = {"decision_needed": "decisao", "main_vermelha": "risco", "retomada_esgotada": "travado", "maquina_muda": "travado"}
-COBRAR = {"decisao", "merge", "travado"}
+COBRAR = {"decisao", "merge", "travado", "sinal"}
 TETO_HORA = 2
 REPETIDA_HORAS = 12
 RISCO_REPETIDO_MINUTOS = 15
+COISA = r"(segredo|senha|token|chave|credencia\w*|dados? pessoa\w*|conversa particular|cpf)"
+FORA = r"(vazad|vazou|vazar|vazamento|expost|exposiç|público|publicad|no histórico)"
+NEGADO = re.compile(r"\b(sem|nenhum|nenhuma|trava de|busca de|freio de)\s+(o |a )?(%s|%s)\w*" % (COISA, FORA), re.I)
+EXPOSTO = re.compile(r"\b%s\b.{0,120}?%s|%s.{0,120}?\b%s\b" % (COISA, FORA, FORA, COISA), re.I)
+SINAL = re.compile(r"\b(dono|dinheiro|cobran[çc]\w*|fatura\w*|pagamento|pagar|compra\w*|segurança|segredo|senha|token|chaves?|credencia\w*|bloquead\w*|suspens\w*|banid\w*|dados?)\b"
+                   r"|R\$|US\$|\b(às|as|até|antes das|depois das|para as|hoje)\s+\d{1,2}(:\d{2}|h\b)", re.I)
 DA_PAGINA = ("[mesa]", "[página do dono]")
 FALA_DO_DONO = re.compile(r"\bo dono (respondeu|escreveu|encerrou|anotou|tocou|mandou)\b")
 COBRAR_MINUTOS = 15
@@ -39,6 +45,14 @@ def tipo_de(texto, tipo):
         return tipo if tipo in TIPOS else None
     motivo = crew.module("crew_chefes_portao").MOTIVOS.match(texto)
     return DOS_MOTIVOS[motivo.group().strip()] if motivo else None
+
+
+def exposto(texto):
+    return bool(EXPOSTO.search(NEGADO.sub(" ", " ".join(texto.split()))))
+
+
+def com_sinal(texto):
+    return bool(SINAL.search(NEGADO.sub(" ", " ".join(texto.split()))))
 
 
 def frente_de(quem):
@@ -126,7 +140,10 @@ def filtrar(quem, texto, tipo=None, **opcoes):
         return None
     try:
         with crew.module("crew_fila").trancar(arquivo("filtro.jsonl"), "filtro", "o filtro está trancado"):
-            achado, frente, agora = tipo_de(texto, tipo), frente_de(quem) or quem, crew.time.time()
+            frente, agora = frente_de(quem) or quem, crew.time.time()
+            achado = "risco" if opcoes.get("urgente") or exposto(texto) else tipo_de(texto, tipo)
+            if not achado and opcoes.get("sinais") and com_sinal(texto):
+                achado = "sinal"
             assunto_chave = chave(achado, texto, assunto)
             antes = historia()
             motivo = recusa(dict(frente=frente, tipo=achado, chave=assunto_chave, t=agora), antes)
@@ -163,13 +180,13 @@ def dos_avisos(caixa, itens):
     return sobem
 
 
-def cobrar():
+def cobrar(agora_mesmo=False):
     if not ligado():
         return
     antes, agora = historia(), crew.time.time()
     cobradas = {t for h in antes for t in h.get("cobra") or []}
     presas = [h for h in antes if h["motivo"] == "teto da hora" and h["tipo"] in COBRAR and h["t"] not in cobradas]
-    if not presas or agora - min(h["t"] for h in presas) < COBRAR_MINUTOS * 60:
+    if not presas or (not agora_mesmo and agora - min(h["t"] for h in presas) < COBRAR_MINUTOS * 60):
         return
     chefes = crew.module("crew_chefes")
     chefes.escrever(chefes.SUPERIOR, "[time] %d urgente(s) seguro(s) pelo teto da hora: %s" % (

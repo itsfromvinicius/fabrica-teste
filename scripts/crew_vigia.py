@@ -429,5 +429,6 @@ def rodada(chief, minutos=RESUMO_MINUTOS):
     avisar_erro("avise", crew.module("crew_avise").rodada())
     avisar_erro("mesclar", crew.module("crew_mesclar").rodada())
     avisar_erro("filtro", crew.module("crew_filtro").cobrar())
+    crew.module("crew_medidor").rodada()
     crew.module("crew_acorda").rodada(chief, eventos, ciclo_de_vida(eventos))
     avisar_erro("prazos", crew.module("crew_prazos").rodada(chief))

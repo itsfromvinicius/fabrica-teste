@@ -83,13 +83,13 @@ def ask(a):
     return dict(ok=True, id=entry["id"], para=para, next=NEXT)
 
 
-def notice(who, message, tipo=None, assunto=None):
+def notice(who, message, tipo=None, **opcoes):
     if crew.module("crew_empurrar").destino() or chief_pane() == "maquina":
-        crew.emit("told_chief", who, message=message, **{k: v for k, v in dict(tipo=tipo, assunto=assunto).items() if v})
+        crew.emit("told_chief", who, message=message, **{k: v for k, v in dict(opcoes, tipo=tipo).items() if v})
         return None
     chefes = crew.module("crew_chefes")
     sobe_ao_chief = chefes.caixa_do_recado(who, message) == chefes.SUPERIOR
-    barrada = crew.module("crew_filtro").filtrar(who, message, tipo, assunto=assunto) if sobe_ao_chief else None
+    barrada = crew.module("crew_filtro").filtrar(who, message, tipo, sinais=True, **opcoes) if sobe_ao_chief else None
     if barrada:
         crew.emit("chief_anotado", who, message=message, motivo=barrada["motivo"])
         return barrada
@@ -113,10 +113,10 @@ def entregar(entry, answer):
 
 
 def tell(a):
-    barrada = notice(os.environ.get("CREW_AGENT_NAME") or crew.module("crew_chefes").quem_sou(), a.message, getattr(a, "tipo", None), getattr(a, "assunto", None))
+    barrada = notice(os.environ.get("CREW_AGENT_NAME") or crew.module("crew_chefes").quem_sou(), a.message, getattr(a, "tipo", None), assunto=getattr(a, "assunto", None), urgente=getattr(a, "urgente", False))
     if barrada:
         return dict(ok=True, para=barrada["para"] or "registro", delivered=False, subiu=False, motivo=barrada["motivo"],
-                    note="não subiu ao chief (%s): ficou gravado%s. Só sobe com --tipo %s, sem repetir e até %d por hora; risco passa sempre" % (
+                    note="não subiu ao chief (%s): ficou gravado%s. Só sobe com --tipo %s, sem repetir e até %d por hora; segredo ou dado exposto: --tipo risco --urgente, que passa sempre" % (
                         barrada["motivo"], " e foi a %s" % barrada["para"] if barrada["para"] else "", "|".join(crew.module("crew_filtro").TIPOS), crew.module("crew_filtro").TETO_HORA))
     return dict(ok=True, para="chief", delivered=True, note="a notice only; to get an answer use `ask --para chief`")
 
