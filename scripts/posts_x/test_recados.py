@@ -38,7 +38,7 @@ class Recados(unittest.TestCase):
             gravada = (self.agora - timedelta(minutes=idade)).timestamp()
             os.utime(marca, (gravada, gravada))
 
-    def mandar(self, nome, mensagem):
+    def mandar(self, nome, mensagem, urgente=False):
         aceita = self.aceita and nome not in self.surdos
         if aceita:
             self.ditos.append((nome, mensagem))
@@ -76,13 +76,13 @@ class Recados(unittest.TestCase):
         self.assertEqual(len(self.ditos), 1)
 
     def test_cada_toque_vai_ao_seu_papel_e_nada_ao_chief(self):
-        for acao in ("recusar", "editar", "agendar", "agora", "tirar", "postei"):
+        for acao in ("editar", "novos", "conferir", "nao-postei"):
             self.tocar(acao)
         self.tocar("toque api", aparelho="")
         self.minuto()
         [escritor], [saida] = self.para("quem-escreve"), self.para("quem-posta")
-        self.assertTrue("RECUSOU a" in escritor and "MUDOU ELE MESMO" in escritor and "AGENDOU" not in escritor)
-        self.assertTrue(all(nome in saida for nome in ("AGENDOU", "POSTAR AGORA", "TIROU", "JÁ POSTOU", "toque api")))
+        self.assertTrue("PEDIU POSTS NOVOS" in escritor and "MUDOU ELE MESMO" in escritor and "conferir" not in escritor)
+        self.assertTrue(all(nome in saida for nome in ("conferir", "nao-postei", "toque api")))
         self.assertEqual(self.para("chief"), [])
 
     def test_recusado_pelo_app_e_acao_de_worker_nao_contam(self):
@@ -239,7 +239,7 @@ class Recados(unittest.TestCase):
 
     def test_o_que_saiu_ou_nem_comecou_nao_vai_ao_chief(self):
         for frase in ("SAIU: https://x.com/exemplo/1", "post a parado (sem internet): 0 de 2 no ar. Não repito sozinho.", "o dono AGENDOU a para 13:00"):
-            self.tocar("agora", aviso=frase)
+            self.tocar("toque api", aviso=frase)
             self.minuto()
         self.assertEqual((len(self.para("quem-posta")), self.para("chief")), (3, []))
 
@@ -253,12 +253,12 @@ class Recados(unittest.TestCase):
         self.assertEqual(self.para("quem-cuida") + self.para("chief"), [])
 
     def test_o_aviso_do_app_vai_inteiro_e_o_vazio_nao_conta(self):
-        self.tocar("agora", aviso="x-posts: SAIU pela API: https://x.com/exemplo/1")
-        self.tocar("agendar", aviso="")
+        self.tocar("toque api", aviso="x-posts: SAIU pela API: https://x.com/exemplo/1")
+        self.tocar("toque robô", aviso="")
         self.minuto()
         [recado] = self.para("quem-posta")
         self.assertIn("SAIU pela API: https://x.com/exemplo/1", recado)
-        self.assertNotIn("AGENDOU", recado)
+        self.assertNotIn("toque robô", recado)
 
     def test_app_so_avisa_direto_se_o_relogio_parou(self):
         diretos = []
