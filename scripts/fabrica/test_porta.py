@@ -65,11 +65,9 @@ class Porta(unittest.TestCase):
                  "segredo e login": ("scripts/logins.py", "scripts/test_logins_freio.py", "config/logins.json", "scripts/coletor/segredo.py", ".env", ".env.local", "x/acesso.py"),
                  "publica ou apaga": ("scripts/video/publicar/envio.py", "scripts/posts_x/telas/a.js", "scripts/hostinger/dns.py"),
                  "licença": ("LICENSE", "docs/COPYING", "x/LICENSE-kenney.txt", "licença.md")}
-        for nome, caminhos in casos.items():
-            for caminho in caminhos:
-                for estado in "AMD":
-                    with self.subTest(caminho=caminho, estado=estado):
-                        self.assertIn(nome, self.presa(mudou=bruto(("M", "docs/a.md"), (estado, caminho))))
+        for nome, caminho, estado in ((n, c, e) for n, caminhos in casos.items() for c in caminhos for e in "AMD"):
+            with self.subTest(caminho=caminho, estado=estado):
+                self.assertIn(nome, self.presa(mudou=bruto(("M", "docs/a.md"), (estado, caminho))))
 
     def test_repositorio_que_publica_da_main_ou_desconhecido(self):
         self.assertIn("publicam a partir da main", self.presa(repo="itsfromvinicius/PerpetualMiner"))
