@@ -42,6 +42,11 @@ class SegundosDoRelogio(unittest.TestCase):
             with self.subTest(texto=texto), self.assertRaises(ValueError):
                 relogio.segundos_do_relogio(texto)
 
+    def test_nao_texto(self):
+        for valor in (None, 75, b"1:15"):
+            with self.subTest(valor=valor), self.assertRaises(ValueError):
+                relogio.segundos_do_relogio(valor)
+
 
 if __name__ == "__main__":
     unittest.main()
