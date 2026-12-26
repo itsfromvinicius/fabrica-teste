@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Legenda do corte</title>
 <style>
-body { margin: 0; font: 20px/1.4 sans-serif; color: #1b1b1b; }
+body { --largura: 320px; margin: 0; font: 20px/1.4 sans-serif; color: #1b1b1b; }
 main { padding: 32px; }
 label { display: block; margin-bottom: 8px; }
-input { font: inherit; padding: 8px; width: 320px; max-width: 100%; box-sizing: border-box; }
+input { font: inherit; padding: 8px; width: var(--largura); max-width: 100%; box-sizing: border-box; }
 button { font: inherit; margin-top: 16px; padding: 8px 16px; }
-.previa { display: flex; align-items: flex-end; margin-top: 24px; min-height: 180px; padding: 16px; width: 320px; max-width: 100%; box-sizing: border-box; background: #202833; }
+.previa { display: flex; align-items: flex-end; margin-top: 24px; min-height: 180px; padding: 16px; width: var(--largura); max-width: 100%; box-sizing: border-box; background: #202833; }
 .previa p { margin: 0; color: #fff; overflow-wrap: anywhere; }
 </style>
 </head>
