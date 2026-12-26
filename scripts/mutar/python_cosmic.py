@@ -4,6 +4,9 @@ import subprocess
 from pathlib import Path
 
 ESTADOS = {"killed": "morto", "survived": "vivo", "incompetent": "invalido"}
+DE_BITS = {"BitOr", "BitAnd", "BitXor", "LShift", "RShift"}
+DE_IDENTIDADE = {"Is", "IsNot"}
+RUIDO = {"ReplaceBinaryOperator": DE_BITS, "ReplaceComparisonOperator": DE_IDENTIDADE}
 
 
 def _cosmic(copia, *args):
@@ -25,13 +28,20 @@ def toca(mutacao, linhas):
     return not linhas.isdisjoint(range(mutacao.start_pos[0], mutacao.end_pos[0] + 1))
 
 
+def ruido(operador):
+    familia, _, troca = operador.rpartition("/")[2].partition("_")
+    de, _, para = troca.partition("_")
+    trocas = RUIDO.get(familia, set())
+    return familia == "ExceptionReplacer" or (para in trocas and de not in trocas)
+
+
 def _descartar(banco, linhas):
     from cosmic_ray.work_item import WorkerOutcome, WorkResult
 
     itens = list(banco.work_items)
-    fora = [item.job_id for item in itens if not any(toca(m, linhas) for m in item.mutations)]
+    fora = [i.job_id for i in itens if not any(toca(m, linhas) and not ruido(m.operator_name) for m in i.mutations)]
     if fora:
-        banco.set_multiple_results(fora, WorkResult(worker_outcome=WorkerOutcome.SKIPPED, output="fora das linhas mudadas"))
+        banco.set_multiple_results(fora, WorkResult(worker_outcome=WorkerOutcome.SKIPPED, output="fora das linhas mudadas ou troca de ruído"))
     return len(itens), {item.job_id: item.mutations[0] for item in itens if item.job_id not in set(fora)}
 
 

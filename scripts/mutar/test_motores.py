@@ -62,6 +62,15 @@ class Cosmic(unittest.TestCase):
         self.assertEqual(mutantes[0], primeiro)
         self.assertEqual(mutantes[1]["estado"], "nao_rodado")
 
+    def test_troca_que_ninguem_escreveria_fica_de_fora(self):
+        fora = ("ReplaceBinaryOperator_Add_BitOr", "ReplaceBinaryOperator_Sub_LShift", "ExceptionReplacer",
+                "ReplaceComparisonOperator_LtE_Is", "ReplaceComparisonOperator_Eq_IsNot")
+        fica = ("ReplaceBinaryOperator_Add_Sub", "ReplaceBinaryOperator_BitOr_BitAnd", "AddNot",
+                "ReplaceComparisonOperator_Is_IsNot", "ReplaceComparisonOperator_Lt_LtE",
+                "ReplaceComparisonOperator_IsNot_Is", "NumberReplacer", "ReplaceAndWithOr", "ReplaceTrueWithFalse")
+        self.assertEqual([n for n in fora if not python_cosmic.ruido(f"core/{n}")], [])
+        self.assertEqual([n for n in fica if python_cosmic.ruido(f"core/{n}")], [])
+
     def test_sem_mutante_na_linha_nao_executa(self):
         (total, mutantes), _, chamadas = self.rodar({"fora": spec(1)}, {9}, {})
         self.assertEqual((total, mutantes, chamadas), (1, [], ["init"]))

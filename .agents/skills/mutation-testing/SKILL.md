@@ -11,11 +11,13 @@ description: Mutation testing of the lines you changed in this repo, with `pytho
 
 1. Run the tests of what you changed until they pass.
 2. `python -m scripts.mutar` (`--base <ref>` to compare with something other than `origin/main`). Uncommitted edits and new code files count.
-3. Done when it ends in `APROVADO` or says there was no mutable line. Paste the score line, or that sentence, in the PR body.
+3. Paste the score line, or the sentence saying there was no mutable line, in the PR body.
 
 The mutants run on GitHub Actions, never on this machine: the command pushes a throwaway `medida/mutar-*` branch, waits, prints the report and deletes the branch. The repo is public, so the secret and personal-data freios run first and a refusal sends nothing.
 
 ## Read each survivor
+
+One round: fix what the survivors show, run again once, and list what is left in the PR body; a leftover survivor does not hold the merge.
 
 `-` is your line, `+` is the mutant the tests accepted. Ask: **what input makes the two give a different result?**
 
