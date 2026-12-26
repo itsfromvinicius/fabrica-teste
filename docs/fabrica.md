@@ -26,7 +26,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 - Teto de execuções por dia: variável `FABRICA_TETO`, 20 sem ela.
 - O porteiro (`scripts/fabrica/porteiro.py`) exige escrita de quem pôs a etiqueta e de quem escreveu a issue ou a PR, pelo id da conta. Fork, execução repetida e PR para outra base ficam fora. Comentário de quem não escreve no repositório não chega ao agente.
 - Cada fluxo tem jobs separados. O do agente só lê o repositório e não tem o `FACTORY_PAT`. Os commits passam por `git bundle` a um job limpo, que recusa mudança em `.github/`, histórico reescrito e segredo (`scripts/fabrica/entrega.py`), e só então empurra.
-- `agent-review.yml` acorda por `pull_request`, e nesse evento o arquivo do workflow vem da própria PR. O que fecha isso: fork não recebe segredo; quem etiqueta e o autor precisam ter escrita; os jobs que têm o `FACTORY_PAT` abrem a branch principal; o job que empurra recusa `.github/` vindo do agente; e PR que mexe em `.github/`, `.sandcastle/`, `scripts/fabrica/`, `.claude/` ou `.mcp.json` tem revisão manual.
+- `agent-review.yml` acorda por `pull_request`, e nesse evento o arquivo do workflow vem da própria PR. O que fecha isso: fork não recebe segredo; quem etiqueta e o autor precisam ter escrita; os jobs que têm o `FACTORY_PAT` abrem a branch principal; o job que empurra recusa `.github/` vindo do agente; e PR que mexe em `.github/`, `.sandcastle/`, `.githooks/`, `scripts/fabrica/`, `scripts/freios/` ou outro arquivo que o preparo do revisor executa (`DA_FABRICA`, em `porteiro.py`) tem revisão manual.
 - Nada é mesclado por esses fluxos. O merge continua em `crew.py mesclar`.
 
 **Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. Provado com uma chave falsa: https://github.com/itsfromvinicius/home-repo/actions/runs/51992635589. A limpeza não protege contra defeito do próprio Claude Code.
@@ -125,6 +125,9 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 
 - O agente do conserto reproduz o vermelho, acha a causa, conserta e roda de novo. Ele não tem token de escrita: devolve os commits, e outro job confere e empurra, sem force.
 - Conserto que mexe em teste que já existe, freio, limite, exceção, dependência ou `.github/`, ou que cala aviso, não é empurrado e chama gente.
+- O agente do conserto trabalha na pasta da PR, mas as ferramentas e a limpeza da chave vêm da pasta da main (`casa`). Nada da PR roda antes de a chave chegar.
+- O que o agente entrega passa pela busca de segredo de `entrega.py` duas vezes: antes do artefato e antes do push.
+- O conserto conta no `FABRICA_TETO`. PR que mexe na Fábrica não chama o agente: vai para gente.
 - São no máximo 3 consertos por PR, contados nos comentários do robô. Falha de máquina e da fila não gasta tentativa.
 - Consertada, a PR volta para `agent:review`: o conserto também é revisado antes do merge.
 - Tarefa só fecha com a PR na main. `Part of #N` não fecha. O spec fecha quando a última filha fecha. Merge feito por gente passa pelo `fechar-tarefas.yml`; para repetir, ponha `fabrica:fechar-tarefas` na PR.
