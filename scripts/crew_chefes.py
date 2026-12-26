@@ -103,7 +103,7 @@ def escrever(chefe, texto):
     try:
         crew.module("crew_chefes_sono").acordar(chefe)
     except Fail as e:
-        print(json.dumps(dict(ok=False, step="chefes", error=e.error), ensure_ascii=False), file=sys.stderr)
+        sys.stderr.write(json.dumps(dict(ok=False, step="chefes", error=e.error), ensure_ascii=False) + "\n")
 
 
 def entregar_ao_colega(quem, para, texto):

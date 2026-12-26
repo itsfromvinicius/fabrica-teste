@@ -1,7 +1,6 @@
 import json
 import os
 import types
-import unittest
 from unittest import mock
 
 from scripts.test_crew import CHIEF
