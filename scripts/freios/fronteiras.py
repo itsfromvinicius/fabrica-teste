@@ -5,7 +5,7 @@ from pathlib import Path
 
 from scripts.freios import fronteiras_js, fronteiras_python
 from scripts.freios.contexto import Achado
-from scripts.freios.fronteiras_mapa import JS, LISTA, RAIZ_PYTHON, entradas_js, ler_listas, nome_python
+from scripts.freios.fronteiras_mapa import JS, LISTA, RAIZ_PYTHON, entradas_js, ler_listas, nome_python, pastas_sem_init
 from scripts.freios.git import caminhos_na_ref, git, ponto_de_comparacao
 
 ID = "fronteiras"
@@ -37,11 +37,14 @@ def _disco_igual_ao_stage(ctx, sufixos):
 
 
 def _raiz_para_ler(ctx, caminhos, sufixos, pasta):
-    if _disco_igual_ao_stage(ctx, sufixos):
+    sem_init = pastas_sem_init(caminhos) if ".py" in sufixos else []
+    if not sem_init and _disco_igual_ao_stage(ctx, sufixos):
         return ctx.raiz
     destino = Path(pasta) / "stage"
     destino.mkdir()
     git(ctx.raiz, "checkout-index", "-z", "--stdin", f"--prefix={destino}/", entrada="\0".join(caminhos).encode())
+    for sem in sem_init:
+        (destino / sem / "__init__.py").touch()
     return destino
 
 

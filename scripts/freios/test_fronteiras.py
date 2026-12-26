@@ -38,6 +38,7 @@ class ComRepositorio(unittest.TestCase):
         self.addCleanup(pasta.cleanup)
         self.raiz = Path(pasta.name)
         self.git("init", "-q")
+        self.a_caminho = {"entrada": [], "ciclo": []}
         self.da_main = {**VAZIA, "entradas": ENTRADAS}
         self.guardar({**LOJA, LISTA: json.dumps(self.da_main)})
         self.git(*QUEM, "commit", "-q", "--no-verify", "-m", "base")
@@ -57,7 +58,8 @@ class ComRepositorio(unittest.TestCase):
         self.git("add", "--", *arquivos)
 
     def conferir(self, modo="tudo", base=None):
-        with mock.patch.object(fronteiras_mapa, "carregar_json", return_value=self.da_main):
+        listas = {"fronteiras.json": self.da_main, fronteiras_mapa.A_CAMINHO: self.a_caminho}
+        with mock.patch.object(fronteiras_mapa, "carregar_json", side_effect=listas.get):
             self.ctx = montar_contexto(self.raiz, modo, base)
             return fronteiras.verificar(self.ctx)
 
@@ -66,6 +68,29 @@ class TesteDePython(ComRepositorio):
     def test_pela_entrada_passa(self):
         self.assertEqual(self.conferir(), [])
         self.assertEqual(self.ctx.avisos, [])
+
+    def test_import_que_ja_vinha_numa_pr_aberta_passa_e_outro_nao(self):
+        self.a_caminho["entrada"] = ["scripts.caixa.conta -> scripts.loja.estoque"]
+        self.assertEqual(self.conferir(), [])
+        self.guardar(
+            {
+                "scripts/caixa/conta.py": "from scripts.loja import estoque\n",
+                "scripts/caixa/nova.py": "from scripts.loja import estoque\n",
+            }
+        )
+        [achado] = self.conferir()
+        self.assertEqual(achado.caminho, "scripts/caixa/nova.py")
+
+    def test_pasta_sem_init_tambem_e_modulo(self):
+        self.guardar(
+            {
+                "scripts/solta/peca.py": "TOTAL = 1\n",
+                "scripts/caixa/conta.py": "from scripts.solta import peca\n",
+            }
+        )
+        for modo in ("tudo", "commit"):
+            [achado] = self.conferir(modo)
+            self.assertIn("scripts.solta.peca", achado.detalhe)
 
     def test_por_dentro_reprova_e_diz_a_entrada(self):
         self.guardar({"scripts/caixa/conta.py": "from scripts.loja import estoque\n"})

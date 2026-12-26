@@ -1,10 +1,12 @@
 import json
 import posixpath
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 
 from scripts.freios.contexto import carregar_json
 
 LISTA = "scripts/freios/fronteiras.json"
+A_CAMINHO = "fronteiras_a_caminho.json"
 RAIZ_PYTHON = "scripts"
 JS = (".js", ".mjs", ".cjs", ".ts", ".mts", ".tsx", ".jsx")
 
@@ -18,12 +20,19 @@ class Modulo:
 
 def ler_listas(ctx):
     dona = carregar_json("fronteiras.json")
+    chegando = carregar_json(A_CAMINHO)
+    dona = {**dona, "toleradas": {tipo: linhas + chegando[tipo] for tipo, linhas in dona["conhecidas"].items()}}
     proposta = json.loads(ctx.ler(ctx.arquivos[LISTA]).decode("utf-8"))
     return dona, proposta
 
 
 def nome_python(caminho):
     return caminho.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+
+
+def pastas_sem_init(caminhos):
+    pastas = {pasta.as_posix() for caminho in caminhos for pasta in PurePosixPath(caminho).parents}
+    return sorted(p for p in pastas if p != "." and f"{p}/__init__.py" not in caminhos)
 
 
 def eh_teste(caminho):
