@@ -20,7 +20,7 @@ CARGA_MAXIMA = 12.0
 MEMORIA_LIVRE_PARALELA_MB = 6 * 1024
 ABERTAS_EM_PARALELO = 3
 COM_PRIORIDADE = ("merge", "review")
-OPCIONAIS = ("frente", "revisa", "triagem", "etapa", "pr", "outra_revisao_do_dono")
+OPCIONAIS = ("chefe", "urgente", "frente", "revisa", "triagem", "etapa", "pr", "outra_revisao_do_dono")
 LEITURA_VELHA_MINUTOS = 10
 ACORDA_APOS_MINUTOS = 15
 OCIOSO_MINUTOS = 60
@@ -215,16 +215,26 @@ def escolher(a, repo, tipo, liberada=False):
     return None, "VPS: %s; PC: %s" % (na_vps, no_pc)
 
 
-def prioridade(tarefa):
-    return (bool(tarefa.get("abrindo")), tarefa["tipo"] not in COM_PRIORIDADE, tarefa["t"])
+def gerente():
+    return crew.module("crew_gerente")
+
+
+def classe(tarefa):
+    return (bool(tarefa.get("abrindo")), tarefa["tipo"] not in COM_PRIORIDADE, tarefa["pedido"].get("urgente") not in gerente().URGENTES)
+
+
+def em_ordem(tarefas):
+    return gerente().em_ordem(tarefas, classe)
 
 
 def entrar(a, name, request, espera):
-    resposta = dict(ok=True, queued=True, name=name, espera=espera, frente=getattr(a, "frente", None))
+    chefe = gerente().frente_do_pedido(a)
+    resposta = dict(ok=True, queued=True, name=name, espera=espera, frente=getattr(a, "frente", None), chefe=chefe)
     if a.dry_run:
         return dict(resposta, dry_run=True)
     pedido = dict(repo=a.repo, task=a.task, type=a.type, model=a.model, request=request, done=a.done, context=a.context, host=a.host,
                   start_timeout=a.start_timeout, prompt_timeout=a.prompt_timeout, **{campo: getattr(a, campo, None) for campo in OPCIONAIS})
+    pedido["chefe"] = chefe
     tipo = a.type or crew.load("model_routing.json").get("default")
     reservas = {"reservas": a.reserva_de_revisao} if getattr(a, "reserva_de_revisao", None) else {}
     with trava():
@@ -308,7 +318,7 @@ def rodada():
 
 def andar():
     abridor = crew.module("crew_fila_abrir")
-    tarefas = sorted(abridor.por_abrir(ler_com_trava()), key=prioridade)
+    tarefas = em_ordem(abridor.por_abrir(ler_com_trava()))
     saiu, motivos, quedas = False, [], {}
     for tarefa in tarefas:
         host, motivo = decidir(tarefa)
@@ -322,14 +332,16 @@ def andar():
             avisar_se_demorou(tarefa)
         else:
             saiu = True
+            gerente().abriu(tarefa)
     anotar_a_rodada(tarefas)
+    gerente().excecoes([t for t in tarefas if t.get("espera")], saiu, leitura_de(maquina_de("local")))
     if not saiu and motivos:
         fechar_o_mais_antigo(motivos)
 
 
 def quadro(tarefa):
     fixa = tarefa["pedido"].get("host")
-    return dict(name=tarefa["name"], tipo=tarefa["tipo"], maquina=maquina_de(fixa) if fixa else None, frente=tarefa["pedido"].get("frente"),
+    return dict(name=tarefa["name"], tipo=tarefa["tipo"], chefe=gerente().frente_de(tarefa), maquina=maquina_de(fixa) if fixa else None, frente=tarefa["pedido"].get("frente"),
                 espera=tarefa.get("espera"), desde=tarefa["desde"], liberada=bool(tarefa.get("liberada")))
 
 
@@ -344,9 +356,15 @@ def comando(a):
             gravar(tarefas)
     if getattr(a, "tirar", None):
         crew.module("crew_fila_abrir").desistir(a.tirar, getattr(a, "motivo", None))
+    primeiro, frente_nova = getattr(a, "primeiro", None), getattr(a, "frente_de", None)
+    if primeiro or frente_nova:
+        with trava():
+            tarefas = ler()
+            gerente().arrumar(tarefas, primeiro, frente_nova)
+            gravar(tarefas)
     if a.andar:
         rodada()
-    return dict(ok=True, fila=[quadro(tarefa) for tarefa in sorted(ler_com_trava(), key=prioridade)])
+    return dict(ok=True, fila=[quadro(tarefa) for tarefa in gerente().so_as_minhas(em_ordem(ler_com_trava()))])
 
 
 def registrar(sub):
@@ -355,4 +373,6 @@ def registrar(sub):
     s.add_argument("--andar", action="store_true", help="run one round of the Fila now, as the watcher does")
     s.add_argument("--tirar", metavar="NAME", help="take this Tarefa out of the Fila for good; needs --motivo, which is kept in the event log")
     s.add_argument("--motivo", help="why the Tarefa leaves the Fila")
+    s.add_argument("--primeiro", metavar="NAME", help="move this Tarefa to the head of its front's queue")
+    s.add_argument("--frente-de", nargs=2, metavar=("NAME", "CHEFE"), help="say which front a queued Tarefa belongs to")
     s.set_defaults(fn=comando)

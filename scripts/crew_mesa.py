@@ -150,7 +150,10 @@ def texto_para_o_chief(item, nota):
 
 def entregar(chief, item):
     nota = responder(item) if item["origem"] == "mesa" and item["marca"] == "decisao" else None
-    crew.tell_chief(chief, texto_para_o_chief(item, nota))
+    chefes = crew.module("crew_chefes")
+    quem = crew.decisions().get(item["id"].upper(), {}).get("worker") if item.get("marca") == "decisao" else None
+    caixa = chefes.caixa_de(quem) if quem else chefes.caixa_viva(crew.module("crew_gerente").GERENTE)
+    crew.tell_chief(chief, texto_para_o_chief(item, nota), caixa)
     gravar_entrada(dict(n=item["n"], entregue=True))
 
 

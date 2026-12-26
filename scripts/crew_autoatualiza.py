@@ -190,7 +190,10 @@ def avisar(onde, pr, achado, estado):
     if resultado == "conflito":
         etiquetar(onde[1], pr)
     textos = para_o_chief(chave, resultado, arquivos)
-    return [] if textos is None else [dict(repo=onde[0], pr=pr["number"], arquivos=textos)]
+    if textos is None:
+        return []
+    dono = next((m["name"] for m in reversed(crew.workers(True)) if m["repo"] == onde[0] and m["branch"] == pr.get("headRefName")), None)
+    return [dict(repo=onde[0], pr=pr["number"], arquivos=textos, **(dict(worker=dono) if dono else {}))]
 
 
 def tratar(onde, enviar, estado):

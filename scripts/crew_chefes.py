@@ -13,9 +13,10 @@ FRENTES = {FABRICA: ("home-repo",), "chief-x": (), "chief-youtube": (), "chief-g
 TROCAS_MINIMAS = 3
 PRONTA = "pr_ready_merge"
 PRONTA_PARA_REVISAO = "PRONTA PARA REVISÃO:"
-DA_FABRICA = {PRONTA, "pr_ready_review", "revisao_auto", "rascunhos_prontos", "merged", "pr_conflito", "pr_orfa"}
+DA_FABRICA = {PRONTA, "pr_ready_review", "revisao_auto", "rascunhos_prontos", "merged", "pr_orfa"}
 SERVICOS = {
     "chief-x": ("x-posts:", "[x-posts]", "x-celular:", "relógio dos posts:"),
+    "chief-youtube": ("vídeo agendado:",),
     "chief-coletor": ("[whatsapp", "[coletor", "[voz diária", "[voz-diaria", "coletor-audio:"),
 }
 SEM_RECIBO_MINUTOS = 5
@@ -105,6 +106,8 @@ def caixa_de_quem_pediu(chefe):
 
 
 def caixa_do_aviso(item):
+    if isinstance(item, dict) and item.get("kind") in crew.module("crew_gerente").EXCECOES:
+        return caixa_viva(crew.module("crew_gerente").GERENTE)
     if not isinstance(item, dict) or item.get("kind") in DA_FABRICA or (item.get("worker") == SUPERIOR and item.get("kind") != "decision_needed"):
         return caixa_viva(FABRICA)
     return caixa_de(item.get("worker"), item.get("repo"))
@@ -120,6 +123,10 @@ def caixas_do_aviso(item):
 def separar(itens):
     grupos = {}
     for item in itens:
+        if isinstance(item, dict) and item.get("kind") == "pr_conflito" and item.get("prs"):
+            for caixa, parte in crew.module("crew_gerente").conflito_por_frente(item).items():
+                grupos.setdefault(caixa, []).append(parte)
+            continue
         for caixa in caixas_do_aviso(item):
             grupos.setdefault(caixa, []).append(item)
     return grupos
@@ -198,7 +205,7 @@ def rodar(a, fn):
     crew.module("crew_chefes_portao").conferir(a, eu)
     feito = fn(a)
     if a.cmd == "spawn" and feito.get("name") and not a.dry_run:
-        anotar("chefes.jsonl", dict(at=crew.now(), worker=feito["name"], chefe=eu))
+        anotar("chefes.jsonl", dict(at=crew.now(), worker=feito["name"], chefe=getattr(a, "chefe", None) or eu))
     return feito
 
 

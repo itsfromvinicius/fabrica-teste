@@ -338,8 +338,9 @@ def ao_agente(d, texto, aviso=False):
         return "not delivered: %s" % (getattr(e, "error", None) or e)
 
 
-def ao_chief(texto):
-    crew.tell_chief(crew.module("crew_conversa").chief_pane(), texto)
+def ao_chief(texto, d):
+    chefes = crew.module("crew_chefes")
+    chefes.escrever(chefes.caixa_de(d["worker"]), texto)
 
 
 def curta(ident, texto):
@@ -357,7 +358,7 @@ def gravar_se(ident, campo, valor, **campos):
 def entregar_desfeita(d):
     texto = "o dono DESFEZ a resposta «%s». Pare o que começou por causa dela e espere a nova." % d["desfeita"][:AVISO_MAX]
     nota = ao_agente(d, texto, aviso=True)
-    ao_chief("[mesa] %s (%s, %s): %s%s" % (d["id"], titulo_de(d), d["worker"], texto, " [%s]" % nota if nota else ""))
+    ao_chief("[mesa] %s (%s, %s): %s%s" % (d["id"], titulo_de(d), d["worker"], texto, " [%s]" % nota if nota else ""), d)
     gravar_se(d["id"], "desfeita", d["desfeita"], desfeita=None)
 
 

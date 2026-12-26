@@ -946,6 +946,8 @@ def main():
     s.add_argument("--done", help="the checkable condition that makes the task finished (required)")
     s.add_argument("--context", action="append", help="a file, issue or commit the worker must read first; repeatable")
     s.add_argument("--frente", help="the Frente this Tarefa belongs to, as its issue (e.g. #66 or repo#66); without it the Tarefa is avulsa")
+    s.add_argument("--chefe", help="the front chief whose queue this Tarefa waits in (default: whoever spawns it)")
+    s.add_argument("--urgente", choices=["dono", "hora"], help="goes first in the Fila: the owner asked, or it has a set time")
     s.add_argument("--host", help="ssh host to run the worker on, which pins the Tarefa to it (default: the repo's `host` in repos.json, else the VPS if it has Folga and the repo, else this machine; `local` pins this machine)")
     s.add_argument("--start-timeout", type=int, default=90, help="seconds to wait for Pi to be ready")
     s.add_argument("--prompt-timeout", type=int, default=20, help="seconds to wait, after each send, for Pi to start on the brief")

@@ -72,7 +72,7 @@ def argv_do_spawn(a):
         with open(a.request_file, encoding="utf-8") as f:
             pedido = f.read()
     argv = ["spawn", "--host=local", "--start-timeout=%s" % a.start_timeout, "--prompt-timeout=%s" % a.prompt_timeout]
-    for opcao, valor in (("--type", a.type), ("--model", a.model), ("--request", pedido), ("--done", a.done), ("--frente", a.frente)):
+    for opcao, valor in (("--type", a.type), ("--model", a.model), ("--request", pedido), ("--done", a.done), ("--frente", a.frente), ("--chefe", getattr(a, "chefe", None)), ("--urgente", getattr(a, "urgente", None))):
         argv += ["%s=%s" % (opcao, valor)] if valor else []
     argv += ["--context=%s" % item for item in a.context or []] + da_revisao(a)
     return argv + (["--dry-run"] if a.dry_run else []) + ["--", a.repo, a.task]

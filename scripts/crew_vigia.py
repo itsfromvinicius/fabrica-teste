@@ -15,14 +15,13 @@ ACORDAM = {
     "parou": {"stopped"},
     "máquina muda": {"maquina_muda"},
     "máquina de volta": {"maquina_voltou", "maquina_reiniciada"},
-    "pedido": {"decision_needed", "question_for_chief"},
+    "pedido": {"question_for_chief"},
     "resposta do firstmate": {"firstmate_reply"},
     "PR pronta para revisão": {"pr_ready_review"},
     "Revisão automática": {"revisao_auto"},
     "PR pronta para merge": {"pr_ready_merge"},
     "Rascunho que passou nas conferências": {"rascunhos_prontos"},
-    "branch mesclada": {"merged"},
-    "Tarefa esperando Folga": {"fila_espera"},
+    "exceção da Fila": {"fila_parada", "maquina_cheia"},
     "Retomada sem sucesso": {"retomada_esgotada"},
     "ATRASO NO LEAD": {"atraso_no_lead"},
     "handoff": {"handoff"},
@@ -53,6 +52,8 @@ RESUMO = {
     "report_written": ("relatório de worker com PR ou de revisão de PR", "relatórios de worker com PR ou de revisão de PR"),
 }
 TEXTOS_COM_DADOS = {
+    "fila_parada": lambda e: e.get("texto"),
+    "maquina_cheia": lambda e: e.get("texto"),
     "closed": lambda e: "%s: %s" % (e["worker"], e.get("motivo")),
     "stalled": lambda e: "%s: %s" % (e["worker"], "não progride: a tela e os commits não mudam há tempo demais" if not e.get("sem_relatorio") else
                                      "encerrou a vez há mais de %d min sem relatório, sem PR e sem pergunta aberta; %s" % (
@@ -194,7 +195,7 @@ PREFIXO = "[time] aviso automático: "
 
 
 def aviso(evento, mensagem):
-    dados = {k: evento[k] for k in ("kind", "worker", "repo", "number", "head", "cause", "maquina", "item") if k in evento}
+    dados = {k: evento[k] for k in ("kind", "worker", "repo", "number", "head", "cause", "maquina", "item", "prs") if k in evento}
     if evento["kind"] in PEDIDOS and evento.get("id"):
         dados["pedido"] = [evento["id"][0], evento["id"][1:]]
     return dict(dados, texto=mensagem)
@@ -234,6 +235,8 @@ def chave(e):
         return e["id"]
     if e["kind"] in PRS_PRONTAS | {"pr_orfa"}:
         return e["repo"], e["number"], e.get("head")
+    if e.get("prs"):
+        return e["kind"], ",".join("%s#%s" % (p["repo"], p["pr"]) for p in e["prs"])
     return e["worker"], e.get("item", e["kind"])
 
 
@@ -246,10 +249,12 @@ def juntar(antes, e):
 
 def entregar(linhas):
     ciclo = ciclo_de_vida(crew.read_events())
-    itens = {}
+    itens, iguais = {}, {}
     for i, linha in enumerate(linhas):
         if not linha.startswith(PREFIXO + "[{"):
-            itens[i] = linha.rstrip("\r\n")
+            texto_da_linha = linha.rstrip("\r\n")
+            iguais[texto_da_linha] = iguais.get(texto_da_linha, 0) + 1
+            itens.setdefault(texto_da_linha, texto_da_linha)
             continue
         for e in json.loads(linha[len(PREFIXO):]):
             k = chave(e)
@@ -263,6 +268,9 @@ def entregar(linhas):
             if len(pares) == 1:
                 itens[pares[0]]["texto"] += " | " + itens.pop(k)["texto"]
                 itens[pares[0]]["com_pedido"] = True
+    for linha, vezes in iguais.items():
+        if vezes > 1 and linha in itens:
+            itens[linha] += " (%d vezes)" % vezes
     return crew.module("crew_rotina").montar(list(itens.values()), formatar)
 
 
