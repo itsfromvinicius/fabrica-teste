@@ -51,6 +51,26 @@ class NoAr(unittest.TestCase):
         self.por("repo/scripts/posts/app.py", "try:\n    import scripts.video.extra\nexcept ImportError:\n    pass\n")
         self.assertIn("scripts/video/extra.py", self.vivos(["scripts.posts.app"], ["scripts/video/extra.py"]))
 
+    def test_arquivo_chamado_pelo_nome_solto(self):
+        for texto in ('Path(__file__).with_name("solto.py")\n', 'os.path.join(PASTA, "solto.py")\n', 'f"{PASTA}/video/solto.py"\n',
+                      'RODA = "python3 solto.py --ja"\n', 'x = "../video/solto.py"\n', "x = './solto.py'\n"):
+            with self.subTest(texto=texto):
+                self.por("repo/scripts/video/luz.py", texto)
+                self.assertIn("scripts/video/solto.py", self.vivos(["scripts.posts.app"]))
+
+    def test_nome_parecido_nao_prende(self):
+        self.por("repo/scripts/video/luz.py", 'x = "solto.py"\n')
+        self.por("repo/scripts/video/muito_solto.py")
+        self.assertNotIn("scripts/video/muito_solto.py", self.vivos(["scripts.posts.app"]))
+
+    def test_arquivo_novo_com_nome_de_biblioteca_usada(self):
+        self.por("repo/scripts/posts/app.py", "import cv2\nfrom numpy import array\nimport scripts.video.cor\n")
+        lista = {"medida": "2026-12-20", "usa": ["scripts.posts.app"]}
+        for nome, qual in (("cv2.py", porta.SEM_VOLTA), ("numpy.py", porta.SEM_VOLTA), ("json.py", porta.SEM_VOLTA), ("nova.py", porta.IDA_E_VOLTA)):
+            with self.subTest(nome=nome):
+                bruto = f":000000 100644 {'0' * 40} {'b' * 40} A\0scripts/video/tela/{nome}\0"
+                self.assertEqual(porta.decidir_na_main(self.raiz, porta.Pedido(bruto, CORPO, "BAIXA"), lista, HOJE)[0], qual)
+
     def test_le_o_servico_pelo_modulo_pelo_caminho_e_por_script_de_fora(self):
         self.assertIn("scripts.posts.app", self.servico("ExecStart=/usr/bin/python3 -m scripts.posts.app --porta 1\n"))
         self.assertIn("scripts/posts/app.py", self.servico(f"ExecStart=/usr/bin/python3 {self.raiz}/scripts/posts/app.py\n"))
@@ -90,6 +110,7 @@ class NoAr(unittest.TestCase):
         vivos = no_ar.no_ar(raiz, json.loads(no_ar.LISTA.read_text(encoding="utf-8")))
         self.assertIn("scripts/coletor/__main__.py", vivos)
         self.assertIn("scripts/crew.py", vivos)
+        self.assertLessEqual({"scripts/video/vigia_da_etapa.py", "scripts/video/tela/ler.py"}, vivos)
 
 
 if __name__ == "__main__":

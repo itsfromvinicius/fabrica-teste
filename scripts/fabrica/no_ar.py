@@ -12,6 +12,7 @@ VALE_DIAS = 14
 SEMPRE = re.compile(r"scripts/(crew|secondmate)\w*\.py|\.pi/.+\.(ts|js|mjs)")
 CITADO = re.compile(r"\bscripts(?:[./][\w-]+)+")
 CODIGO = (".py", ".sh", ".mjs", ".js", ".ts")
+SOLTO = re.compile(r"[\w./-]*\w\.(?:py|sh|mjs|js)\b")
 DE_FORA = re.compile(r"/[^\s\"';]+\.(?:py|sh|mjs|js)\b")
 
 
@@ -58,9 +59,17 @@ def ler(caminho):
     return caminho.read_text(encoding="utf-8", errors="replace")
 
 
-def nomes_em(raiz, caminho):
+def soltos(texto, arquivos):
+    finais = tuple("/" + nome.rpartition("../")[2].lstrip("./") for nome in set(SOLTO.findall(texto)))
+    return {arquivo for arquivo in arquivos if arquivo.endswith(finais)} if finais else set()
+
+
+def usados_por(raiz, caminho, arquivos):
     arquivo = raiz / caminho
-    return citados(caminho, ler(arquivo)) if caminho.endswith(CODIGO) and arquivo.is_file() else set()
+    if not caminho.endswith(CODIGO) or not arquivo.is_file():
+        return set()
+    texto = ler(arquivo)
+    return soltos(texto, arquivos).union(*(resolver(nome, arquivos) for nome in citados(caminho, texto)))
 
 
 def alcance(raiz, sementes, novos=()):
@@ -71,8 +80,16 @@ def alcance(raiz, sementes, novos=()):
         atual = fila.pop()
         if atual not in vistos:
             vistos.add(atual)
-            fila += [a for nome in nomes_em(raiz, atual) for a in resolver(nome, arquivos)]
+            fila += usados_por(raiz, atual, arquivos)
     return vistos
+
+
+def bibliotecas(raiz):
+    nomes = set(sys.stdlib_module_names)
+    for caminho in arquivos_de(raiz):
+        if caminho.endswith(".py"):
+            nomes |= set(re.findall(r"(?m)^\s*(?:import|from)\s+(\w+)", ler(raiz / caminho)))
+    return nomes - {"scripts"}
 
 
 def no_ar(raiz, lista, novos=()):

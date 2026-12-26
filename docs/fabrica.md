@@ -34,4 +34,7 @@ O agente por etiqueta está desligado. Para ligar faltam o workflow no repositó
 - O revisor pode subir o risco, nunca baixar.
 - Arquivo que um serviço ligado usa espera o dono, mesmo dentro da lista. `scripts/fabrica/no-ar.json` guarda esses nomes.
 - A lista vence em 14 dias, e vencida fecha a porta para tudo. Para medir de novo, na VPS: `python3 -m scripts.fabrica.no_ar --gravar`, e abra uma PR.
-- A medida lê os serviços do systemd e segue os `import` e os nomes `scripts.x` escritos no código. Não vê nome montado na hora nem processo aberto à mão.
+- A medida lê `~/.config/systemd/user/*.service` e segue os `import`, os nomes `scripts.x` e qualquer nome de arquivo de código escrito num arquivo que está no ar.
+- A medida não vê: nome montado na hora, processo aberto à mão, drop-in (`*.service.d/*.conf`), unit transitória, comando com caminho relativo e crontab. Em 26/12, nenhum arquivo da lista escapava por drop-in ou por unit transitória.
+- Arquivo novo com nome de biblioteca do Python, ou de pacote que o repositório importa, espera o dono: ele entraria no lugar da biblioteca. Não vê o nome de pacote que só outro pacote importa.
+- Lista de mudanças cortada fecha a porta.

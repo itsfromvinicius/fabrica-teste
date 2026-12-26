@@ -68,6 +68,19 @@ class Porta(unittest.TestCase):
     def test_sem_mudanca_nao_passa(self):
         self.assertIn("não há mudança", self.presa(""))
 
+    def test_lista_cortada_nao_passa(self):
+        inteira = bruto(("M", LIVRES[0]), ("M", LIVRES[1]))
+        self.assertEqual(self.decidir(inteira)[0], porta.IDA_E_VOLTA)
+        cabecalho = f":100644 100644 {'a' * 40} {'b' * 40} M"
+        for ruim in (inteira + cabecalho, inteira + cabecalho + "\0", inteira[:-1], inteira + "\0", inteira + cabecalho + "\0\0", inteira + ":100644\0docs/adr/x.md\0"):
+            with self.subTest(fim=ruim[-20:]):
+                self.assertIn("cortada", self.presa(ruim))
+
+    def test_arquivo_novo_com_nome_de_biblioteca(self):
+        for caminho in ("scripts/video/tela/json.py", "scripts/video/json/x.py"):
+            self.assertIn("nome de biblioteca", self.presa(bruto(("A", caminho))))
+        self.assertEqual(self.decidir(bruto(("M", "scripts/video/tela/json.py")))[0], porta.IDA_E_VOLTA)
+
     def test_lista_longa_mostra_so_o_comeco(self):
         self.assertIn("e mais 2", self.presa(bruto(*(("A", f"x{n}") for n in range(7)))))
 
