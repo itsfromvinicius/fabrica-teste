@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 from unittest import mock
@@ -63,6 +64,13 @@ class Medidor(MedidorCase):
         with mock.patch.object(self.crew, "load", return_value=config):
             self.assertGreater(self.medidor.rodada()["ritmo_pct"], 3)
         self.assertEqual(self.entregues, [])
+
+
+    def test_primeira_volta_sem_a_pasta_nao_quebra_o_vigia(self):
+        shutil.rmtree(os.path.join(self.state, "_chief"))
+        config = dict(quota_semanal_usd=1000, meta_pct=3, sessoes=self.sessoes)
+        with mock.patch.object(self.crew, "load", return_value=config):
+            self.assertEqual(self.medidor.rodada()["dias"], [])
 
 
 class LigarEVoltar(MedidorCase):

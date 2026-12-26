@@ -96,6 +96,7 @@ def rodada(forcar=False):
     medida = dict(calcular(config, agora), t=agora, alertado=antes.get("alertado"))
     if ligado and medida["ritmo_pct"] > medida["meta_pct"] and medida["alertado"] != medida["em"][:10] and alertar(config, medida):
         medida["alertado"] = medida["em"][:10]
+    os.makedirs(os.path.dirname(caminho), exist_ok=True)
     crew.write_text(caminho, json.dumps(medida))
     return medida
 
