@@ -6,7 +6,7 @@ from pathlib import Path
 from scripts.freios import fronteiras_js, fronteiras_python
 from scripts.freios.contexto import Achado
 from scripts.freios.fronteiras_mapa import JS, LISTA, RAIZ_PYTHON, ler_listas, nome_python
-from scripts.freios.git import git
+from scripts.freios.git import caminhos_na_ref, git, ponto_de_comparacao
 
 ID = "fronteiras"
 TITULO = "Módulo importa o outro só pela entrada, e sem ciclo"
@@ -122,9 +122,16 @@ def _texto_js(destino, regra, entradas):
     return f"importa {destino}, que é de dentro de {regra}: {_por_onde(entradas.get(regra, []))}"
 
 
+def _lista_apagada(ctx):
+    ponto = ponto_de_comparacao(ctx.raiz, ctx.base)
+    if ponto and caminhos_na_ref(ctx.raiz, ponto, LISTA):
+        return [Achado(ID, LISTA, "a main tem esta lista e a branch a apagou: traga de volta")]
+    return []
+
+
 def verificar(ctx):
     if LISTA not in ctx.arquivos:
-        return []
+        return _lista_apagada(ctx)
     listas = ler_listas(ctx)
     with ThreadPoolExecutor(2) as linhas:
         partes = [linhas.submit(parte, ctx, listas) for parte in (_conferir_python, _conferir_js)]

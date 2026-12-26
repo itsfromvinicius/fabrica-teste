@@ -54,9 +54,9 @@ class ComRepositorio(unittest.TestCase):
         self.escrever(arquivos)
         self.git("add", "--", *arquivos)
 
-    def conferir(self, modo="tudo"):
+    def conferir(self, modo="tudo", base=None):
         with mock.patch.object(fronteiras_mapa, "carregar_json", return_value=self.da_main):
-            self.ctx = montar_contexto(self.raiz, modo, None)
+            self.ctx = montar_contexto(self.raiz, modo, base)
             return fronteiras.verificar(self.ctx)
 
 
@@ -102,6 +102,16 @@ class TesteDePython(ComRepositorio):
         [achado] = self.conferir("commit")
         self.assertIn("de dentro de scripts/crew", achado.detalhe)
         self.assertEqual(achado.arquivo, "scripts/caixa/conta.py")
+
+    def test_a_branch_nao_abre_o_crew_tirando_o_prefixo(self):
+        self.guardar(
+            {
+                LISTA: json.dumps({**self.da_main, "prefixos": {}}),
+                "scripts/crew_fila.py": "",
+                "scripts/caixa/conta.py": "from scripts import crew_fila\n",
+            }
+        )
+        self.assertEqual(len(self.conferir()), 1)
 
     def test_ciclo_entre_modulos_reprova(self):
         self.guardar({"scripts/loja/venda.py": "from scripts.caixa import conta\n"})
@@ -211,6 +221,11 @@ class TesteDoCommit(ComRepositorio):
     def test_roda_no_commit_e_no_ci(self):
         self.assertIn(fronteiras, principal.NO_COMMIT)
         self.assertIn(fronteiras, principal.DO_REPOSITORIO)
+
+    def test_apagar_a_lista_reprova(self):
+        self.git("rm", "-q", LISTA)
+        [achado] = self.conferir(base="HEAD")
+        self.assertIn("traga de volta", achado.detalhe)
 
     def test_repositorio_sem_a_lista_nao_e_cobrado(self):
         self.git("rm", "-q", LISTA)
