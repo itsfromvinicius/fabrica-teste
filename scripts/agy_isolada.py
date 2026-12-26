@@ -1,5 +1,7 @@
+import base64
 import json
 import os
+import re
 import select
 import shutil
 import socket
@@ -18,6 +20,8 @@ CHAVES = (".gemini/antigravity-cli/antigravity-oauth-token-unified", ".gemini/an
 MARCAS_DE_SESSAO = (".gemini/antigravity-cli/antigravity-oauth-token-unified-session", ".gemini/antigravity-unified-session")
 DESTINOS = {"oauth2.googleapis.com", "daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "aicode.googleapis.com"}
 SO_NA_ABERTURA = "www.googleapis.com"
+PEDACO = 12
+COMECO_DE_CHAVE = re.compile(r"ya29\.|1//0|GOCSPX-|AIza[\w-]{20}|eWEyOS|MS8vM")
 TRAVA = Path(__file__).with_name("agy_trava.py")
 
 
@@ -84,14 +88,14 @@ def saida_so_para_o_google():
         escuta.close()
 
 
-def preso(comando, casa, porta, **opcoes):
+def preso(comando, casa, porta, ler=(), **opcoes):
     trabalho, temporarios = Path(casa, "trabalho"), Path(casa, "tmp")
     trabalho.mkdir(exist_ok=True)
     temporarios.mkdir(exist_ok=True)
     intermediario = f"http://127.0.0.1:{porta}"
     ambiente = {"HOME": str(casa), "TMPDIR": str(temporarios), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "SSH_CONNECTION": "1"}
     ambiente |= dict.fromkeys(("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"), intermediario)
-    trava = [sys.executable, "-I", "-B", str(TRAVA), json.dumps({"escrever": [str(casa)], "ler": [comando[0]], "porta": porta})]
+    trava = [sys.executable, "-I", "-B", str(TRAVA), json.dumps({"escrever": [str(casa)], "ler": [comando[0], *map(str, ler)], "porta": porta})]
     return subprocess.run([*trava, *comando], cwd=trabalho, env=ambiente, capture_output=True, text=True, encoding="utf-8", check=False, **opcoes)
 
 
@@ -108,6 +112,40 @@ def casa_nova(pasta, conta):
     return Path(pasta)
 
 
+def segredos(*casas):
+    achados = set()
+    for casa in casas:
+        with suppress(OSError, ValueError):
+            token = json.loads(Path(casa, CHAVES[0]).read_text(encoding="utf-8")).get("token") or {}
+            achados |= {valor for nome, valor in token.items() if nome.endswith("token") and isinstance(valor, str)}
+    return achados
+
+
+def _so_letras(texto):
+    return re.sub(r"[\W_]", "", texto).lower()
+
+
+def _formas(segredo):
+    cru = segredo.encode()
+    yield segredo
+    yield segredo[::-1]
+    yield cru.hex()
+    for sobra in range(3):
+        yield base64.b64encode(cru[sobra:]).decode().rstrip("=")
+        yield base64.urlsafe_b64encode(cru[sobra:]).decode().rstrip("=")
+
+
+def _pedacos(texto):
+    return {texto[n : n + PEDACO] for n in range(len(texto) - PEDACO + 1)}
+
+
+def traz_chave(texto, chaves):
+    if COMECO_DE_CHAVE.search(re.sub(r"\s", "", texto)):
+        return True
+    visto = _pedacos(_so_letras(texto))
+    return any(visto & _pedacos(_so_letras(forma)) for chave in chaves for forma in _formas(chave))
+
+
 def perguntar(modelo, pedido, extras=()):
     if len(pedido.encode()) > neon.BYTES_DO_PEDIDO:
         raise neon.ErroDoNeon(f"{modelo}: o pedido passa de {neon.BYTES_DO_PEDIDO} bytes; revise o texto em partes")
@@ -117,7 +155,12 @@ def perguntar(modelo, pedido, extras=()):
         entrada = json.dumps({"event": "user", "message": {"content": pedido}}) + "\n"
         with tempfile.TemporaryDirectory() as pasta, saida_so_para_o_google() as (porta, recusados):
             feito = preso(comando, casa_nova(pasta, conta), porta, input=entrada, timeout=neon.PRAZO_S)
+            chaves = segredos(conta, pasta)
+        if not chaves:
+            raise neon.ErroDoNeon(f"{modelo}: não li a chave da conta, então não há como conferir a resposta")
         resposta, erro = neon._ler(feito)
+        if traz_chave(f"{resposta or ''}\n{erro}", chaves):
+            raise neon.ErroDoNeon(f"{modelo}: resposta recusada inteira: trouxe pedaço da chave")
         if resposta is None and recusados:
             erro += f"\nrecusados pelo isolamento: {sorted(set(map(str, recusados)))}"
         return (resposta, erro), erro

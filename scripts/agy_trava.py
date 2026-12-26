@@ -11,6 +11,31 @@ EXECUTAR, ESCREVER, LER, LISTAR, TRUNCAR = 1, 2, 4, 8, 1 << 14
 TUDO_EM_ARQUIVOS = (1 << 15) - 1
 SO_DE_ARQUIVO = EXECUTAR | ESCREVER | LER | TRUNCAR
 ABRIR_PORTA, CONECTAR = 1, 2
+PORTA_SORTEADA = 0
+TUDO = 0xFFFFFFFF
+SEM_AS_OPCOES = TUDO & ~(0x800 | 0x80000)
+ABERTURA_RAPIDA = 0x20000000
+NEGADAS = {
+    "ver ou mexer em outro processo": (101, 310, 311, 312, 438, 440, 256, 279),
+    "sinal": (62, 200, 129, 297, 424),
+    "prioridade de outro": (141, 142, 144, 314, 251),
+    "io_uring": (425, 426, 427),
+    "memória e filas comuns": (29, 30, 31, 64, 65, 66, 67, 68, 69, 70, 71, 220, 240, 241),
+    "chaveiro do kernel": (248, 249, 250),
+}
+SETSOCKOPT, FCNTL, IOCTL = 54, 72, 16
+MENOS = {SETSOCKOPT: (2, (23, 30)), FCNTL: (1, (8, 10, 15)), IOCTL: (1, (0x8901, 0x8902))}
+SOCKET, SOCKETPAIR, SENDTO, SENDMSG, SENDMMSG, TGKILL, PRLIMIT, AFINIDADE = 41, 53, 44, 46, 307, 234, 302, 203
+SO_COM = {
+    SOCKET: ((0, TUDO, (2, 10)), (1, SEM_AS_OPCOES, (1,)), (2, TUDO, (0, 6))),
+    SOCKETPAIR: ((0, TUDO, (1,)), (1, SEM_AS_OPCOES, (1,))),
+    SENDTO: ((3, ABERTURA_RAPIDA, (0,)),),
+    SENDMSG: ((2, ABERTURA_RAPIDA, (0,)),),
+    SENDMMSG: ((3, ABERTURA_RAPIDA, (0,)),),
+    TGKILL: ((2, TUDO, (0, 23)),),
+    PRLIMIT: ((0, TUDO, (0,)),),
+    AFINIDADE: ((0, TUDO, (0,)),),
+}
 
 
 class Bpf(ctypes.Structure):
@@ -49,22 +74,32 @@ def _travar_arquivos_e_portas(libc, ler, escrever, porta):
     for caminho in (*escrever, "/dev/null"):
         _regra(libc, conjunto, caminho, TUDO_EM_ARQUIVOS)
     _regra(libc, conjunto, "/dev/urandom", LER)
-    if porta:
-        dados = ctypes.create_string_buffer(struct.pack("=QQ", CONECTAR, porta))
+    for direito, numero in ((ABRIR_PORTA, PORTA_SORTEADA), (CONECTAR, porta)):
+        dados = ctypes.create_string_buffer(struct.pack("=QQ", direito, numero))
         _conferir(libc.syscall(445, conjunto, 2, dados, 0), "porta")
     _conferir(libc.syscall(446, conjunto, 0), "aplicar")
 
 
 def _filtro():
     carregar, igual, maior_ou_igual, e_bits, devolver = 0x20, 0x15, 0x35, 0x54, 0x06
-    liberar, negar, matar = 0x7FFF0000, 0x00050000 | 1, 0x80000000
-    linhas = [(carregar, 0, 0, 4), (igual, 1, 0, 0xC000003E), (devolver, 0, 0, matar), (carregar, 0, 0, 0)]
-    linhas += [(maior_ou_igual, 0, 1, 0x40000000), (devolver, 0, 0, negar)]
-    for proibida in (101, 310, 311, 425, 438):
-        linhas += [(igual, 0, 1, proibida), (devolver, 0, 0, negar)]
-    linhas += [(igual, 1, 0, 41), (devolver, 0, 0, liberar), (carregar, 0, 0, 16)]
-    linhas += [(igual, 1, 0, 2), (igual, 0, 3, 10), (carregar, 0, 0, 24), (e_bits, 0, 0, 0xF), (igual, 1, 0, 1)]
-    linhas += [(devolver, 0, 0, negar), (devolver, 0, 0, liberar)]
+    liberar, negar, matar = (devolver, 0, 0, 0x7FFF0000), (devolver, 0, 0, 0x00050000 | 1), (devolver, 0, 0, 0x80000000)
+    linhas = [(carregar, 0, 0, 4), (igual, 1, 0, 0xC000003E), matar, (carregar, 0, 0, 0)]
+    linhas += [(maior_ou_igual, 0, 1, 0x40000000), negar]
+    for proibida in (numero for numeros in NEGADAS.values() for numero in numeros):
+        linhas += [(igual, 0, 1, proibida), negar]
+    for chamada, (argumento, recusados) in MENOS.items():
+        corpo = [(carregar, 0, 0, 16 + 8 * argumento)]
+        for valor in recusados:
+            corpo += [(igual, 0, 1, valor), negar]
+        linhas += [(igual, 0, len(corpo) + 1, chamada), *corpo, liberar]
+    for chamada, condicoes in SO_COM.items():
+        corpo = []
+        for argumento, mascara, aceitos in condicoes:
+            corpo += [(carregar, 0, 0, 16 + 8 * argumento), (e_bits, 0, 0, mascara)]
+            corpo += [(igual, len(aceitos) - n, 0, valor) for n, valor in enumerate(aceitos)]
+            corpo.append(negar)
+        linhas += [(igual, 0, len(corpo) + 1, chamada), *corpo, liberar]
+    linhas.append(liberar)
     return (Bpf * len(linhas))(*(Bpf(*linha) for linha in linhas))
 
 
