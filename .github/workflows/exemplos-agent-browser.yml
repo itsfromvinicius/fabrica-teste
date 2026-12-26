@@ -37,5 +37,13 @@ jobs:
           r errors
           r screenshot /tmp/foto.png
           r click '#naoexiste'
-          r open http://127.0.0.1:9/
+          r open http://127.0.0.1:8199/
+          r open http://127.0.0.1:8123/form.html
+          r get value "#nome"
+          r is visible "#saida"
+          r doctor
           r close
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foto
+          path: /tmp/foto.png
