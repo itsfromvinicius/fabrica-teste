@@ -4,10 +4,9 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from scripts.fabrica import no_ar, porta
+from scripts.fabrica import no_ar
 
 HOJE = datetime.date(2026, 12, 26)
-CORPO = "Door: two-way"
 
 
 class NoAr(unittest.TestCase):
@@ -63,14 +62,6 @@ class NoAr(unittest.TestCase):
         self.por("repo/scripts/video/muito_solto.py")
         self.assertNotIn("scripts/video/muito_solto.py", self.vivos(["scripts.posts.app"]))
 
-    def test_arquivo_novo_com_nome_de_biblioteca_usada(self):
-        self.por("repo/scripts/posts/app.py", "import cv2\nfrom numpy import array\nimport scripts.video.cor\n")
-        lista = {"medida": "2026-12-20", "usa": ["scripts.posts.app"]}
-        for nome, qual in (("cv2.py", porta.SEM_VOLTA), ("numpy.py", porta.SEM_VOLTA), ("json.py", porta.SEM_VOLTA), ("nova.py", porta.IDA_E_VOLTA)):
-            with self.subTest(nome=nome):
-                bruto = f":000000 100644 {'0' * 40} {'b' * 40} A\0scripts/video/tela/{nome}\0"
-                self.assertEqual(porta.decidir_na_main(self.raiz, porta.Pedido(bruto, CORPO, "BAIXA"), lista, HOJE)[0], qual)
-
     def test_le_o_servico_pelo_modulo_pelo_caminho_e_por_script_de_fora(self):
         self.assertIn("scripts.posts.app", self.servico("ExecStart=/usr/bin/python3 -m scripts.posts.app --porta 1\n"))
         self.assertIn("scripts/posts/app.py", self.servico(f"ExecStart=/usr/bin/python3 {self.raiz}/scripts/posts/app.py\n"))
@@ -88,22 +79,13 @@ class NoAr(unittest.TestCase):
         self.assertTrue(no_ar.preso("scripts/video/limiares.json", vivos))
         self.assertFalse(no_ar.preso("scripts/video/solto.py", vivos))
 
-    def test_lista_vencida_sem_data_ou_vazia_fecha_a_porta(self):
-        bruto = f":100644 100644 {'a' * 40} {'b' * 40} M\0scripts/video/solto.py\0"
-        def decide(lista):
-            return porta.decidir_na_main(self.raiz, porta.Pedido(bruto, CORPO, "BAIXA"), lista, HOJE)[0]
+    def test_o_aviso_diz_o_que_um_servico_usa_e_se_a_lista_venceu(self):
         boa = {"medida": "2026-12-20", "usa": ["scripts.posts.app"]}
-        self.assertEqual(decide(boa), porta.IDA_E_VOLTA)
-        for ruim in ({}, {**boa, "medida": "2026-12-01"}, {**boa, "medida": "2027-01-01"}, {**boa, "medida": "ontem"}, {**boa, "usa": []},
-                     {**boa, "usa": ["scripts.video.solto"]}):
+        caminhos = ["scripts/video/cor.py", "scripts/video/solto.py"]
+        self.assertEqual(no_ar.avisos(self.raiz, boa, caminhos, HOJE), ["um serviço ligado usa scripts/video/cor.py"])
+        for ruim in ({}, {**boa, "medida": "2026-12-01"}, {**boa, "medida": "2027-01-01"}, {**boa, "medida": "ontem"}, {**boa, "usa": []}):
             with self.subTest(lista=ruim):
-                self.assertEqual(decide(ruim), porta.SEM_VOLTA)
-
-    def test_a_porta_ve_o_arquivo_novo_que_o_servico_espera(self):
-        self.por("repo/scripts/posts/app.py", "try:\n    import scripts.video.extra\nexcept ImportError:\n    pass\n")
-        bruto = f":000000 100644 {'0' * 40} {'b' * 40} A\0scripts/video/extra.py\0"
-        lista = {"medida": "2026-12-20", "usa": ["scripts.posts.app"]}
-        self.assertEqual(porta.decidir_na_main(self.raiz, porta.Pedido(bruto, CORPO, "BAIXA"), lista, HOJE)[0], porta.SEM_VOLTA)
+                self.assertIn("a lista do que está no ar", no_ar.avisos(self.raiz, ruim, caminhos, HOJE)[0])
 
     def test_a_lista_do_repositorio_prende_o_coletor_e_o_crew(self):
         raiz = no_ar.LISTA.parents[2]

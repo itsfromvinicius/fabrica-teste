@@ -29,12 +29,22 @@ O agente por etiqueta está desligado. Para ligar faltam o workflow no repositó
 
 ## Porta da Fábrica (em construção, nada usa ainda)
 
-`scripts/fabrica/porta.py` decide se uma PR pode ser mesclada sem o dono. Só entra sozinho o que está na lista `LIVRES`; todo o resto espera o sim dele.
+`scripts/fabrica/porta.py` decide se uma PR pode ser mesclada sem o dono. Quem diz a porta é a própria PR; o revisor confirma; o código só veta.
 
-- O revisor pode subir o risco, nunca baixar.
-- Arquivo que um serviço ligado usa espera o dono, mesmo dentro da lista. `scripts/fabrica/no-ar.json` guarda esses nomes.
-- A lista vence em 14 dias, e vencida fecha a porta para tudo. Para medir de novo, na VPS: `python3 -m scripts.fabrica.no_ar --gravar`, e abra uma PR.
+| Quem | O que diz | Se faltar ou discordar |
+|---|---|---|
+| Autor | uma única linha `Door: two-way` no corpo, só com a palavra; a explicação vai na linha de baixo | sem linha limpa: a Fábrica pede a linha ao autor, não ao dono |
+| Revisor | se a mudança é barata de voltar atrás, lendo o diff sem ver a linha do autor | `sem_volta`, `nao_sei` ou resposta que se contradiz: espera o dono |
+| Código | a lista curta de veto (`VETOS`) | qualquer arquivo nela espera o dono, mesmo com two-way |
+
+- `Door: one-way` espera o dono. Falar de "one-way", "sem volta" ou "irreversível" em outra linha do corpo anula o two-way.
+- Contam só as linhas que aparecem como texto: comentário HTML, citação, cerca e bloco de código com 4 espaços não contam.
+- Vetos: a Fábrica, os workflows, os freios e as travas; segredo e login; código que publica ou apaga na conta do dono; licença; link simbólico e submódulo; lista de mudanças cortada; repositório fora de `NAO_PUBLICAM_DA_MAIN`.
+- O veto olha só o caminho do arquivo. Arquivo novo que publica ou apaga, com nome comum, não é visto pelo código: quem o prende é a resposta do revisor.
+- Arquivo que um serviço ligado usa não prende mais. Vira aviso ao revisor, que confere se reverter o commit basta.
+
+### O aviso do que está no ar
+
+- `scripts/fabrica/no-ar.json` guarda os nomes. Vence em 14 dias, e vencida o aviso diz isso. Para medir de novo, na VPS: `python3 -m scripts.fabrica.no_ar --gravar`, e abra uma PR.
 - A medida lê `~/.config/systemd/user/*.service` e segue os `import`, os nomes `scripts.x` e qualquer nome de arquivo de código escrito num arquivo que está no ar.
-- A medida não vê: nome montado na hora, processo aberto à mão, drop-in (`*.service.d/*.conf`), unit transitória, comando com caminho relativo e crontab. Em 26/12, nenhum arquivo da lista escapava por drop-in ou por unit transitória.
-- Arquivo novo com nome de biblioteca do Python, ou de pacote que o repositório importa, espera o dono: ele entraria no lugar da biblioteca. Não vê o nome de pacote que só outro pacote importa.
-- Lista de mudanças cortada fecha a porta.
+- A medida não vê: nome montado na hora (`scripts/video/montar/comando.py` faz isso), processo aberto à mão, drop-in (`*.service.d/*.conf`), unit transitória, comando com caminho relativo e crontab.

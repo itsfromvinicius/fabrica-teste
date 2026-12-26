@@ -1,30 +1,38 @@
+import hashlib
 import re
-import sys
 from typing import NamedTuple
 
-from scripts.fabrica.agente import proibidos
-from scripts.fabrica.no_ar import bibliotecas, falta_da_lista, no_ar, preso
+from scripts.fabrica.agente import MODOS_DE_LIGACAO
 from scripts.freios.registro_texto import (
     linhas_que_valem,
     sem_caixa_nem_acento,
     valores_de,
 )
 
-IDA_E_VOLTA, SEM_VOLTA = "ida e volta", "sem volta"
-LIVRES = (
-    re.compile(r"docs/(adr|research)/[^/]+\.md"),
-    re.compile(r"scripts/(aprender|coletor)/([\w-]+/)*test_\w+\.py"),
-    re.compile(r"scripts/(pesquisa|video)/([\w-]+/)*\w+\.py"),
-)
-DE_IDA_E_VOLTA = ("two-way", "ida e volta")
-RISCOS_LIVRES = ("BAIXA", "MÉDIA")
+IDA_E_VOLTA, SEM_VOLTA, SEM_LINHA = "ida e volta", "sem volta", "falta a linha Door"
+DE_IDA_E_VOLTA = ("two-way", "two way", "ida e volta")
+DE_SEM_VOLTA = ("one-way", "one way", "sem volta")
+RESSALVA = re.compile(r"one[- ]way|sem volta|irreversivel|nao (tem|ha) volta")
+RESPOSTAS = ("ida_e_volta", "sem_volta", "nao_sei")
+PERIGOS = {"muda_dado_gravado": "muda dado gravado", "efeito_para_fora": "tem efeito para fora", "publica_ou_apaga_na_conta": "publica ou apaga na conta do dono"}
+VETOS = {
+    "a Fábrica, os workflows, os freios e as travas": re.compile(
+        r"\.github/(workflows|actions)/|scripts/(fabrica|freios)/|\.githooks/|\.pi/|\.claude/|\.agents/skills/|\.git(modules|attributes)$|(.*/)?(agents|claude)\.md$"
+        r"|(model_routing|repos)\.json$|scripts/(crew_(mesclar|uma_revisao|autopull|autoatualiza|pronto|revisor_auto|triagem\w*)|secondmate_regras|\w+_trava)\.py$"),
+    "segredo e login": re.compile(r"(.*/)?(test_)?(segredos?|logins?|acessos?|senhas?|tokens?|credenciais|credentials)(_\w+)?(\.\w+|/.*)$|(.*/)?\.env(\..+)?$"),
+    "código que publica ou apaga na conta do dono": re.compile(r"(.*/)?(publicar|posts?_\w+|hostinger\w*)(/.+|\.\w+)$"),
+    "licença": re.compile(r"(.*/)?(licen[cs]e|licenca|copying|notice)([-.].*)?$"),
+}
+NAO_PUBLICAM_DA_MAIN = ("itsfromvinicius/home-repo", "itsfromvinicius/fabrica-teste")
+CABECALHO = re.compile(r":\d{6} \d{6} [0-9a-f]+ [0-9a-f]+ [A-Z]\d*")
 MOSTRA = 5
 
 
 class Pedido(NamedTuple):
+    repo: str
     bruto: str
     corpo: str
-    risco: str
+    revisor: dict
 
 
 def mudancas(bruto):
@@ -34,27 +42,8 @@ def mudancas(bruto):
 
 def cortada(bruto):
     campos = bruto.split("\0")
-    inteira = all(re.fullmatch(r":\d{6} \d{6} [0-9a-f]+ [0-9a-f]+ [A-Z]\d*", cabecalho) for cabecalho in campos[:-1:2])
-    return campos[-1] != "" or len(campos) % 2 == 0 or not inteira or not all(campos[1:-1:2])
-
-
-def sombras(bruto, nomes):
-    return [caminho for estado, caminho in mudancas(bruto)
-            if estado == "A" and any(parte.partition(".")[0] in nomes for parte in caminho.split("/")[2:])]
-
-
-def presos(bruto):
-    ruins = set(proibidos(bruto))
-    return [caminho for estado, caminho in mudancas(bruto)
-            if caminho in ruins or estado not in ("A", "M") or not any(livre.fullmatch(caminho) for livre in LIVRES)]
-
-
-def falta_no_corpo(corpo):
-    ditas = valores_de([linha.texto for linha in linhas_que_valem(corpo)], "Door")
-    if len(ditas) != 1:
-        return "o corpo não diz uma única porta na linha Door"
-    dita = sem_caixa_nem_acento(ditas[0])
-    return None if dita in DE_IDA_E_VOLTA else f"o corpo não diz só que a porta é de ida e volta: {ditas[0][:80]}"
+    inteira = all(CABECALHO.fullmatch(cabecalho) for cabecalho in campos[:-1:2]) and all(campos[1:-1:2])
+    return len(campos) < 3 or campos[-1] != "" or len(campos) % 2 == 0 or not inteira
 
 
 def lista_curta(caminhos):
@@ -62,32 +51,66 @@ def lista_curta(caminhos):
     return ", ".join(caminhos[:MOSTRA]) + resto
 
 
-def decidir(pedido, vivos, nomes=sys.stdlib_module_names):
-    bruto, corpo, risco = pedido
-    motivos = []
-    if not mudancas(bruto):
-        motivos.append("não há mudança para conferir")
+def ligacoes(bruto):
+    campos = bruto.split("\0")
+    return [caminho for cabecalho, caminho in zip(campos[::2], campos[1::2], strict=False)
+            if set(cabecalho.lstrip(":").split(" ")[:2]) & set(MODOS_DE_LIGACAO)]
+
+
+def vetos(repo, bruto):
+    caminhos = [caminho for _, caminho in mudancas(bruto)]
+    achados = {nome: [c for c in caminhos if regra.match(sem_caixa_nem_acento(c))] for nome, regra in VETOS.items()}
+    achados["link simbólico ou submódulo"] = ligacoes(bruto)
+    motivos = [f"mexe em {nome}: {lista_curta(ruins)}" for nome, ruins in achados.items() if ruins]
     if cortada(bruto):
-        motivos.append("a lista de mudanças veio cortada")
-    fora = presos(bruto)
-    if fora:
-        motivos.append("fora da lista do que entra sozinho: " + lista_curta(fora))
-    ligados = [caminho for _, caminho in mudancas(bruto) if caminho not in fora and preso(caminho, vivos)]
-    if ligados:
-        motivos.append("um serviço ligado usa: " + lista_curta(ligados))
-    iguais = sombras(bruto, nomes)
-    if iguais:
-        motivos.append("arquivo novo com nome de biblioteca: " + lista_curta(iguais))
-    if risco not in RISCOS_LIVRES:
-        motivos.append(f"o revisor viu risco {risco or 'nenhum'}")
-    motivos.append(falta_no_corpo(corpo))
-    motivos = [motivo for motivo in motivos if motivo]
-    return (SEM_VOLTA if motivos else IDA_E_VOLTA), motivos
+        motivos.append("a lista de mudanças veio vazia ou cortada")
+    if repo.lower() not in NAO_PUBLICAM_DA_MAIN:
+        motivos.append("este repositório não está entre os que sabidamente não publicam a partir da main")
+    return motivos
 
 
-def decidir_na_main(raiz, pedido, lista, hoje):
-    vencida = falta_da_lista(lista, hoje)
-    if vencida:
-        return SEM_VOLTA, [vencida]
-    vivos = no_ar(raiz, lista, [caminho for _, caminho in mudancas(pedido.bruto)])
-    return decidir(pedido, vivos, bibliotecas(raiz))
+def visiveis(corpo):
+    return [linha.texto for linha in linhas_que_valem(corpo) if not re.match(r" {4}|\t", linha.crua)]
+
+
+def porta_do_autor(corpo):
+    textos = visiveis(corpo)
+    ditas = [sem_caixa_nem_acento(dita) for dita in valores_de(textos, "Door")]
+    if len(ditas) != 1:
+        return SEM_LINHA, "o corpo precisa de uma única linha «Door: two-way» ou «Door: one-way»"
+    if ditas[0].startswith(DE_SEM_VOLTA):
+        return SEM_VOLTA, "o autor diz que é sem volta"
+    if ditas[0] not in DE_IDA_E_VOLTA:
+        return SEM_LINHA, f"a linha Door leva só a palavra; a explicação vai na linha de baixo: {ditas[0][:80]}"
+    if any(RESSALVA.search(sem_caixa_nem_acento(texto)) for texto in textos):
+        return SEM_LINHA, "o corpo diz two-way na linha Door e fala de sem volta em outra linha"
+    return IDA_E_VOLTA, None
+
+
+def falta_do_revisor(dita):
+    if dita["qual"] != "ida_e_volta":
+        return f"o revisor não confirma a volta ({dita['qual']}): {dita['motivo']}"
+    ruins = [nome for campo, nome in PERIGOS.items() if dita[campo]]
+    if not dita["revert_basta"]:
+        ruins.append("o revert não basta")
+    return f"o revisor diz ida e volta, mas aponta: {', '.join(ruins)}" if ruins else None
+
+
+def decidir(pedido):
+    motivos = vetos(pedido.repo, pedido.bruto)
+    contra = falta_do_revisor(pedido.revisor)
+    if contra:
+        motivos.append(contra)
+    dita, falta = porta_do_autor(pedido.corpo)
+    if dita == SEM_VOLTA or motivos:
+        return SEM_VOLTA, motivos + ([falta] if falta else [])
+    return dita, [falta] if falta else []
+
+
+def sem_a_porta(corpo):
+    return "\n".join(linha for linha in (corpo or "").splitlines()
+                     if not re.search(r"\b(door|porta|two[- ]way|one[- ]way|ida e volta|sem volta)\b", sem_caixa_nem_acento(linha)))
+
+
+def marca_do_corpo(corpo):
+    return hashlib.sha256((corpo or "").replace("\r\n", "\n").encode()).hexdigest()

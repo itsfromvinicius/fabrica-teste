@@ -84,17 +84,9 @@ def alcance(raiz, sementes, novos=()):
     return vistos
 
 
-def bibliotecas(raiz):
-    nomes = set(sys.stdlib_module_names)
-    for caminho in arquivos_de(raiz):
-        if caminho.endswith(".py"):
-            nomes |= set(re.findall(r"(?m)^\s*(?:import|from)\s+(\w+)", ler(raiz / caminho)))
-    return nomes - {"scripts"}
-
-
 def no_ar(raiz, lista, novos=()):
     fixos = {a for a in arquivos_de(raiz) if SEMPRE.fullmatch(a) and "/test_" not in a}
-    return alcance(raiz, set(lista["usa"]) | fixos, novos)
+    return alcance(raiz, set(lista.get("usa") or ()) | fixos, novos)
 
 
 def preso(caminho, vivos):
@@ -112,6 +104,13 @@ def falta_da_lista(lista, hoje):
         return "a lista do que está no ar não tem data"
     idade = (hoje - medida).days
     return None if 0 <= idade <= VALE_DIAS and lista.get("usa") else f"a lista do que está no ar tem {idade} dias; meça de novo na VPS"
+
+
+def avisos(raiz, lista, caminhos, hoje):
+    vivos = no_ar(raiz, lista, caminhos)
+    ligados = [caminho for caminho in caminhos if preso(caminho, vivos)]
+    vencida = falta_da_lista(lista, hoje)
+    return ([vencida] if vencida else []) + [f"um serviço ligado usa {caminho}" for caminho in ligados]
 
 
 def sementes_do_servico(texto, casa):

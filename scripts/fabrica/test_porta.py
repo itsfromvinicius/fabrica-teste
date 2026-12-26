@@ -5,84 +5,91 @@ from tempfile import TemporaryDirectory
 
 from scripts.fabrica import porta
 
-CORPO = "## Merge Danger\n\n**Door:** Two-way.\n\n**Atenção:** BAIXA\n"
-LIVRES = ("docs/adr/0004-x.md", "docs/research/cota.md", "scripts/video/montar/test_corte.py", "scripts/coletor/test_x.py",
-          "scripts/video/cor.py", "scripts/pesquisa/folha.py")
+REPO = "itsfromvinicius/home-repo"
+CORPO = "## Merge Danger\n\n**Door:** Two-way.\n\nReverter o commit desfaz.\n\n**Atenção:** BAIXA\n"
+CONFIRMA = {"qual": "ida_e_volta", "motivo": "reverter basta", "muda_dado_gravado": False, "efeito_para_fora": False, "publica_ou_apaga_na_conta": False, "revert_basta": True}
 
 
 def bruto(*mudancas, modo="100644"):
     return "".join(f":100644 {modo} {'a' * 40} {'b' * 40} {estado}\0{caminho}\0" for estado, caminho in mudancas)
 
 
-class Porta(unittest.TestCase):
-    def decidir(self, mudou, corpo=CORPO, risco="BAIXA", vivos=()):
-        return porta.decidir(porta.Pedido(mudou, corpo, risco), vivos)
+BOA = bruto(("M", "scripts/video/cor.py"))
 
-    def presa(self, *args, **kwargs):
-        saida, motivos = self.decidir(*args, **kwargs)
+
+class Porta(unittest.TestCase):
+    def decidir(self, mudou=BOA, corpo=CORPO, revisor=CONFIRMA, repo=REPO):
+        return porta.decidir(porta.Pedido(repo, mudou, corpo, revisor))
+
+    def presa(self, **args):
+        saida, motivos = self.decidir(**args)
         self.assertEqual(saida, porta.SEM_VOLTA)
-        self.assertTrue(motivos)
         return " | ".join(motivos)
 
-    def test_o_que_esta_na_lista_entra_sozinho(self):
-        for risco in ("BAIXA", "MÉDIA"):
-            for estado in "AM":
-                self.assertEqual(self.decidir(bruto(*((estado, c) for c in LIVRES)), risco=risco), (porta.IDA_E_VOLTA, []))
+    def test_autor_e_revisor_dizem_ida_e_volta(self):
+        for caminho in ("scripts/video/cor.py", "scripts/crew_prs.py", "docs/adr/a.md", "package.json", "scripts/coletor/__main__.py", "scripts/video/tokenizar.py"):
+            for estado in "AMD":
+                self.assertEqual(self.decidir(bruto((estado, caminho))), (porta.IDA_E_VOLTA, []))
 
-    def test_o_que_a_vps_ou_os_agentes_usam_nao_entra_sozinho(self):
-        for caminho in ("scripts/posts_x/publicar.py", "scripts/coletor/x.py", "scripts/crew_prs.py", "scripts/test_crew.py",
-                        "scripts/freios/test_freios.py", "scripts/fabrica/test_porta.py", "scripts/fabrica/porta.py", "AGENTS.md",
-                        "docs/adr/CLAUDE.md", "docs/video/estilo.md", "docs/video/regras/a.json", "docs/pagina-de-voto.md", "docs/adr/x.py",
-                        "docs/adr/sub/x.md", ".github/workflows/x.yml", ".agents/skills/x/SKILL.md", "repos.json", "package.json", "LICENSE",
-                        "scripts/video/test_dados.json", "scripts/pesquisa/requirements.txt", "scripts/video/../posts_x/test_a.py",
-                        "xdocs/adr/a.md", "docs/adr/a.md\n", "scripts/nova/test_a.py"):
-            with self.subTest(caminho=caminho):
-                self.assertIn("fora da lista", self.presa(bruto(("M", LIVRES[0]), ("M", caminho))))
+    def test_o_revisor_que_discorda_ou_nao_sabe_prende(self):
+        for qual in ("sem_volta", "nao_sei"):
+            self.assertIn("não confirma", self.presa(revisor={**CONFIRMA, "qual": qual}))
 
-    def test_apagar_trocar_tipo_e_link_simbolico_pedem_o_dono(self):
-        for estado in "DTRCUX":
-            self.presa(bruto((estado, LIVRES[0])))
-        self.presa(bruto(("M", LIVRES[0]), modo="120000"))
-        self.presa(bruto(("A", LIVRES[0]), modo="160000"))
+    def test_o_revisor_que_se_contradiz_prende(self):
+        for campo in (*porta.PERIGOS, "revert_basta"):
+            with self.subTest(campo=campo):
+                self.assertIn("mas aponta", self.presa(revisor={**CONFIRMA, campo: not CONFIRMA[campo]}))
 
-    def test_o_revisor_sobe_o_risco_e_sem_risco_nao_passa(self):
-        for risco in ("ALTA", "", None, "baixa", "NENHUM"):
-            self.assertIn("risco", self.presa(bruto(("M", LIVRES[0])), risco=risco))
+    def test_one_way_vai_ao_dono(self):
+        for dita in ("one-way", "One-way: mexe em x", "sem volta"):
+            self.assertIn("o autor diz", self.presa(corpo=f"**Door:** {dita}"))
 
-    def test_risco_baixo_nao_abre_caminho_preso(self):
-        self.presa(bruto(("M", "scripts/crew.py")), risco="BAIXA")
-
-    def test_a_porta_dita_no_corpo_tambem_segura(self):
-        for corpo in ("", "Door: One-way", "Door: two-way\nDoor: one-way", "Door: two-way, mas publica um post", "> Door: two-way",
-                      "<!-- Door: two-way -->", "Door:"):
+    def test_sem_linha_limpa_pede_ao_autor_e_nao_ao_dono(self):
+        for corpo in ("", "nada", "Door:", "Door: two-way, menos o envio", "Door: two-way: `x desligar` desfaz", "Door: duas vias", "Door: `git revert`",
+                      "Door: two-way\nDoor: two-way", "Door: two-way\nDoor: one-way", "Door: twо-way", "    Door: two-way", "\tDoor: two-way", "> Door: two-way",
+                      "```\nDoor: two-way\n```", "<!-- Door: two-way -->", "Door: two-way\nPorta: sem volta", "Door: two-way\n\nO envio é one-way.",
+                      "Door: two-way\n\n| Door | one-way |", "Door: two-way\n\nIsso é irreversível."):
             with self.subTest(corpo=corpo):
-                self.assertIn("corpo", self.presa(bruto(("M", LIVRES[0])), corpo=corpo))
-        self.assertEqual(self.decidir(bruto(("M", LIVRES[0])), corpo="Door: ida e volta")[0], porta.IDA_E_VOLTA)
+                saida, motivos = self.decidir(corpo=corpo)
+                self.assertEqual(saida, porta.SEM_LINHA)
+                self.assertEqual(len(motivos), 1)
 
-    def test_o_que_um_servico_ligado_usa_pede_o_dono(self):
-        vivos = {"scripts/video/cor.py"}
-        self.assertIn("serviço ligado", self.presa(bruto(("M", "scripts/video/cor.py")), vivos=vivos))
-        self.assertIn("serviço ligado", self.presa(bruto(("A", "scripts/video/cor/__init__.py")), vivos=vivos))
-        self.assertEqual(self.decidir(bruto(("M", "scripts/video/luz.py")), vivos=vivos)[0], porta.IDA_E_VOLTA)
+    def test_a_linha_da_skill_vale_com_a_explicacao_embaixo(self):
+        for corpo in ("**Door:** two-way\n\nReverter basta.", "- **Door:** two-way", "Door: ida e volta", "Door: `two-way`"):
+            self.assertEqual(self.decidir(corpo=corpo)[0], porta.IDA_E_VOLTA)
 
-    def test_sem_mudanca_nao_passa(self):
-        self.assertIn("não há mudança", self.presa(""))
+    def test_a_lista_curta_de_veto_vale_mesmo_com_two_way(self):
+        casos = {"travas": (".github/workflows/x.yml", "scripts/fabrica/porta.py", "scripts/freios/test_x.py", ".githooks/pre-push", ".pi/x.ts", ".claude/settings.json",
+                            ".agents/skills/x/SKILL.md", "AGENTS.md", "docs/adr/CLAUDE.md", "scripts/crew_mesclar.py", "scripts/crew_triagem_pedido.py", "scripts/pessoal_trava.py",
+                            ".gitattributes", "repos.json", ".GitHub/workflows/x.yml"),
+                 "segredo e login": ("scripts/logins.py", "scripts/test_logins_freio.py", "config/logins.json", "scripts/coletor/segredo.py", ".env", ".env.local", "x/acesso.py"),
+                 "publica ou apaga": ("scripts/video/publicar/envio.py", "scripts/posts_x/telas/a.js", "scripts/hostinger/dns.py"),
+                 "licença": ("LICENSE", "docs/COPYING", "x/LICENSE-kenney.txt", "licença.md")}
+        for nome, caminhos in casos.items():
+            for caminho in caminhos:
+                for estado in "AMD":
+                    with self.subTest(caminho=caminho, estado=estado):
+                        self.assertIn(nome, self.presa(mudou=bruto(("M", "docs/a.md"), (estado, caminho))))
 
-    def test_lista_cortada_nao_passa(self):
-        inteira = bruto(("M", LIVRES[0]), ("M", LIVRES[1]))
-        self.assertEqual(self.decidir(inteira)[0], porta.IDA_E_VOLTA)
+    def test_repositorio_que_publica_da_main_ou_desconhecido(self):
+        self.assertIn("publicam a partir da main", self.presa(repo="itsfromvinicius/PerpetualMiner"))
+
+    def test_ligacao_e_submodulo(self):
+        for modo in ("120000", "160000"):
+            self.assertIn("link simbólico", self.presa(mudou=bruto(("A", "docs/a"), modo=modo)))
+
+    def test_lista_vazia_ou_cortada_nao_passa(self):
         cabecalho = f":100644 100644 {'a' * 40} {'b' * 40} M"
-        for ruim in (inteira + cabecalho, inteira + cabecalho + "\0", inteira[:-1], inteira + "\0", inteira + cabecalho + "\0\0", inteira + ":100644\0docs/adr/x.md\0"):
+        for ruim in ("", BOA + cabecalho, BOA + cabecalho + "\0", BOA[:-1], BOA + "\0", BOA + cabecalho + "\0\0", BOA + ":100644\0docs/x.md\0"):
             with self.subTest(fim=ruim[-20:]):
-                self.assertIn("cortada", self.presa(ruim))
+                self.assertIn("cortada", self.presa(mudou=ruim))
 
-    def test_arquivo_novo_com_nome_de_biblioteca(self):
-        for caminho in ("scripts/video/tela/json.py", "scripts/video/json/x.py"):
-            self.assertIn("nome de biblioteca", self.presa(bruto(("A", caminho))))
-        self.assertEqual(self.decidir(bruto(("M", "scripts/video/tela/json.py")))[0], porta.IDA_E_VOLTA)
+    def test_o_revisor_nao_ve_a_porta_do_autor(self):
+        visto = porta.sem_a_porta("Muda a cor.\n**Door:** two-way\nA porta é de ida e volta\nImporta o módulo.\nÉ ONE WAY")
+        self.assertEqual(visto, "Muda a cor.\nImporta o módulo.")
 
     def test_lista_longa_mostra_so_o_comeco(self):
-        self.assertIn("e mais 2", self.presa(bruto(*(("A", f"x{n}") for n in range(7)))))
+        self.assertIn("e mais 2", self.presa(mudou=bruto(*(("A", f"scripts/fabrica/x{n}") for n in range(7)))))
 
 
 class ComGitDeVerdade(unittest.TestCase):
@@ -104,14 +111,17 @@ class ComGitDeVerdade(unittest.TestCase):
 
     def decisao(self):
         self.commit()
-        return porta.decidir(porta.Pedido(self.git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", "HEAD~1", "HEAD"), CORPO, "BAIXA"), ())[0]
+        return porta.decidir(porta.Pedido(REPO, self.git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", "HEAD~1", "HEAD"), CORPO, CONFIRMA))[0]
 
     def test_texto_com_acento_no_nome(self):
         (self.pasta / "docs/adr/decisão nova.md").write_text("y\n", encoding="utf-8")
         self.assertEqual(self.decisao(), porta.IDA_E_VOLTA)
 
-    def test_mover_para_fora_da_lista_e_visto_como_apagar(self):
-        (self.pasta / "docs/adr/a.md").rename(self.pasta / "a.md")
+    def test_mover_da_fabrica_para_fora_e_visto_como_apagar(self):
+        (self.pasta / "scripts/fabrica").mkdir(parents=True)
+        (self.pasta / "scripts/fabrica/x.py").write_text("x = 1\n", encoding="utf-8")
+        self.commit()
+        (self.pasta / "scripts/fabrica/x.py").rename(self.pasta / "x.py")
         self.assertEqual(self.decisao(), porta.SEM_VOLTA)
 
     def test_link_simbolico(self):
