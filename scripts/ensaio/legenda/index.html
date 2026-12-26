@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Legenda do corte</title>
+<style>
+body { margin: 0; font: 20px/1.4 sans-serif; color: #1b1b1b; }
+main { padding: 32px; }
+label { display: block; margin-bottom: 8px; }
+input { font: inherit; padding: 8px; width: 320px; max-width: 100%; box-sizing: border-box; }
+button { font: inherit; margin-top: 16px; padding: 8px 16px; }
+.previa { position: relative; margin-top: 24px; height: 180px; width: 320px; max-width: 100%; background: #202833; overflow: hidden; }
+.previa p { position: absolute; left: 16px; right: 16px; top: 196px; margin: 0; color: #fff; }
+</style>
+</head>
+<body>
+<main>
+<h1>Legenda do corte</h1>
+<label for="texto">Texto da legenda</label>
+<input id="texto" value="O corte começa aqui">
+<div><button id="mostrar" type="button">Mostrar na prévia</button></div>
+<div class="previa"><p id="legenda"></p></div>
+</main>
+<script>
+const texto = document.getElementById("texto");
+const legenda = document.getElementById("legenda");
+document.getElementById("mostrar").addEventListener("click", () => {
+  legenda.textContent = texto.value;
+});
+</script>
+</body>
+</html>
