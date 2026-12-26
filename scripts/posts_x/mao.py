@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -18,6 +19,7 @@ ARQUIVO = "na-mao.json"
 VERSOES = "na-mao-versoes.json"
 PORTA = 4489
 CREW = Path.home() / "home-repo/scripts/crew.py"
+SESSAO = {"CREW_HERDR_SESSION": "crew"}
 CABECALHO = "X-Na-Mao"
 PROCURAR_LINK = 1800
 NA_REDE = re.compile(r"([a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net):849[01]")
@@ -32,7 +34,7 @@ def avisar(mensagem, para="chief"):
         return False
     comando = [sys.executable, str(CREW), "tell", para, mensagem]
     try:
-        return subprocess.run(comando, capture_output=True, timeout=120, check=False).returncode == 0
+        return subprocess.run(comando, env=SESSAO | os.environ, capture_output=True, timeout=120, check=False).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 

@@ -206,7 +206,7 @@ class DoBotao(ComVps):
     def saiu_pela_vps(self):
         robo_pc.rodar(self.pasta, "a", intervalo=0)
         robo = self.dados()["robo"]
-        self.assertEqual((robo["estado"], len(robo["links"]), len(self.falso.envios)), ("saiu", len(self.falso.no_ar), 1))
+        self.assertEqual((robo["estado"], len(robo["links"]), len(self.falso.envios)), ("saiu", len(self.falso.no_ar), 1), robo["frase"])
 
     def test_postar_agora_sai_pela_vps_sem_perguntar_ao_pc(self):
         self.post(("one", 1), ("two", 1))
