@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from scripts.crew_pasta import sem_o_time
+from scripts.crew_pasta import pasta_temporaria, sem_o_time
 
 ROOT = Path(__file__).resolve().parent.parent
 HARNESS = """
@@ -22,7 +22,7 @@ for (const evento of JSON.parse(chamadas)) {
 console.log(JSON.stringify(saida));
 """
 ESPERAS = {
-    "laço do CI (19/12, 06:19)": "cd ~/home-repo; for i in $(seq 1 60); do s=$(gh pr checks 257 | awk '{print $2}'); echo \"$s\" | grep -q pending || break; sleep 30; done; echo \"$s\"",
+    "laço do CI (19/12, 06:19)": 'cd ~/home-repo; for i in $(seq 1 60); do s=$(gh pr checks 257 | awk \'{print $2}\'); echo "$s" | grep -q pending || break; sleep 30; done; echo "$s"',
     "sleep solto": "sleep 40; python3 scripts/crew.py read home-x",
     "sleeps somados": "sleep 15; date; sleep 10",
     "sleep em minutos": "sleep 2m",
@@ -34,7 +34,7 @@ ESPERAS = {
     "tail --pid": "tail --pid=123 -f /dev/null",
     "mescla.sh": "bash /tmp/chief-scr/mescla.sh 403 1e60b3f",
     "escondido no bash -c": "bash -c 'while ! test -f /tmp/x; do sleep 10; done'",
-    "escondido no ssh": "ssh vps \"sleep 60; uptime\"",
+    "escondido no ssh": 'ssh vps "sleep 60; uptime"',
     "escondido no heredoc do bash": "bash <<'E'\nsleep 60\nE",
     "depois do avise": "python3 scripts/crew.py avise -- gh run watch 5; sleep 60",
     "fundo e depois espera": "sleep 5 & sleep 30",
@@ -42,7 +42,9 @@ ESPERAS = {
     "gh run watch com -R": "gh run -R dono/repo watch 5",
     "fundo e wait": "pytest > /tmp/x 2>&1 & wait",
     "sleep no limite": "sleep 20",
+    "sleep depois de um laço interno": "while true; do for f in a b; do date; done; sleep 2; done",
     "laço de sleep 5": "for i in 1 2 3; do date; sleep 5; done",
+    "laço de sleeps curtos": "for k in 1 2 3; do tmux send-keys -t tui Tab; sleep 0.5; done",
     "escondido no heredoc do ssh": "ssh vps <<'E'\nsleep 60\nE",
     "timeout longo": "timeout 90 tail -f /tmp/x.log",
     "systemd-run que segura": "systemd-run --user --scope bash -c 'sleep 60'",
@@ -50,15 +52,14 @@ ESPERAS = {
 LIVRES = {
     "comando comum": "git status --short | head",
     "sleep curto": "tmux send-keys -t tui Tab; sleep 1; tmux capture-pane -p -t tui",
-    "laço de sleeps curtos": "for k in 1 2 3; do tmux send-keys -t tui Tab; sleep 0.5; done",
     "avise com laço": "python3 scripts/crew.py avise --nome 'CI da #257' -- bash -c 'until gh pr checks 257; do sleep 30; done'",
-    "avise com o caminho entre aspas": "python \"/x/scripts/crew.py\" avise --nome \"merge\" -- bash /tmp/mescla.sh 257 abc; git log -1",
+    "avise com o caminho entre aspas": 'python "/x/scripts/crew.py" avise --nome "merge" -- bash /tmp/mescla.sh 257 abc; git log -1',
     "avise com redirecionamento": "python3 scripts/crew.py avise -- gh run watch 5 2>&1",
     "segundo plano": "(for i in $(seq 9); do sleep 30; done; echo fim) > /tmp/x.log 2>&1 &\necho ok",
     "nohup com mescla.sh": "for n in 1 2; do (setsid nohup /tmp/mescla.sh $n $(cat /tmp/h$n) > /tmp/m$n.log 2>&1 &); done",
     "nohup com bash -c": "(setsid nohup bash -c 'bash /tmp/mescla.sh 1 a; sleep 90' > /tmp/x 2>&1 &)\nsed -n 1,20p x.py",
     "systemd-run solto": "systemd-run --user -q bash -c 'while true; do sleep 10; done'",
-    "texto que fala de sleep": "python3 scripts/crew.py tell home-x \"troque o sleep 30 por um evento; nada de gh run watch\"",
+    "texto que fala de sleep": 'python3 scripts/crew.py tell home-x "troque o sleep 30 por um evento; nada de gh run watch"',
     "nota no heredoc": "cat >> notas.md <<'E'\no laço for x; do sleep 30; done prendeu o chief\nE",
     "matar um sleep": "for p in $(pgrep x); do pkill -P $p sleep 2>/dev/null; kill $p; done",
     "sleep logo abaixo do limite": "sleep 19",
@@ -105,8 +106,14 @@ class TravaDoChief(unittest.TestCase):
         env.update(HERDR_ENV="1", HERDR_PANE_ID="w3:p3")
         if worker:
             env["CREW_STATE_FILE"] = "/tmp/worker.json"
-        feito = subprocess.run(["node", "--input-type=module", "-e", HARNESS, str(ROOT), conversa, json.dumps(eventos)],
-                               capture_output=True, text=True, env=env, encoding="utf-8", timeout=60)
+        feito = subprocess.run(
+            ["node", "--input-type=module", "-e", HARNESS, str(ROOT), conversa, json.dumps(eventos)],
+            capture_output=True,
+            text=True,
+            env=env,
+            encoding="utf-8",
+            timeout=60,
+        )
         self.assertEqual(feito.returncode, 0, feito.stderr)
         return json.loads(feito.stdout)
 
@@ -137,7 +144,10 @@ class TravaDoChief(unittest.TestCase):
                 self.assertIsNone(saida["feito"])
 
     def test_corta_em_dois_minutos_e_respeita_teto_menor(self):
-        eventos = [dict(toolName="bash", input=dict(command="date", **extra)) for extra in ({}, dict(timeout=900), dict(timeout=30))]
+        eventos = [
+            dict(toolName="bash", input=dict(command="date", **extra))
+            for extra in ({}, dict(timeout=900), dict(timeout=30))
+        ]
         self.assertEqual([s["input"]["timeout"] for s in self.rodar(eventos)], [120, 120, 30])
 
     def test_nao_mexe_em_worker_nem_em_conversa_solta_nem_em_outra_ferramenta(self):
@@ -146,10 +156,18 @@ class TravaDoChief(unittest.TestCase):
                 saida = self.bash("sleep 600", **opcoes)[0]
                 self.assertIsNone(saida["feito"])
                 self.assertNotIn("timeout", saida["input"])
-        self.assertEqual(self.rodar([dict(toolName="read", input=dict(path="sleep 600"))])[0], dict(feito=None, input=dict(path="sleep 600")))
+        self.assertEqual(
+            self.rodar([dict(toolName="read", input=dict(path="sleep 600"))])[0],
+            dict(feito=None, input=dict(path="sleep 600")),
+        )
 
     def test_comando_cortado_ensina_a_saida(self):
-        cortado = dict(tipo="tool_result", toolName="bash", isError=True, content=[dict(type="text", text="Command timed out after 120 seconds")])
+        cortado = dict(
+            tipo="tool_result",
+            toolName="bash",
+            isError=True,
+            content=[dict(type="text", text="Command timed out after 120 seconds")],
+        )
         outro = dict(cortado, content=[dict(type="text", text="exit 1")])
         certo = dict(cortado, isError=False)
         com, sem, bom = self.rodar([cortado, outro, certo])
@@ -158,6 +176,73 @@ class TravaDoChief(unittest.TestCase):
         self.assertIn("crew.py avise", com["feito"]["content"][-1]["text"])
         self.assertEqual(com["feito"]["content"][0], cortado["content"][0])
         self.assertIsNone(sem["feito"])
+
+
+ESPERAS_DO_AGENTE = {
+    "laço de for": "for i in 1 2 3; do date; sleep 1; done",
+    "laço de while em linhas": "while pgrep -f render\ndo\n  sleep 5\ndone",
+    "laço de until no bash -c": "bash -c 'until test -f /tmp/x; do sleep 3; done'",
+    "laço dentro de laço": "while true; do for f in a b; do echo done; done; sleep 2; done",
+    "sleep acima de 30": "sleep 31; date",
+    "sleep em minutos": "cd /tmp && sleep 2m",
+    "sleep longo no ssh": "ssh vps 'sleep 60; uptime'",
+}
+LIVRES_DO_AGENTE = {
+    "sleep no limite": "sleep 30",
+    "sleeps curtos somando mais": "sleep 20; date; sleep 20",
+    "sleep de variável solto": "sleep $T; date",
+    "teste do repo": "python3 -m unittest scripts.test_crew_trava",
+    "script do repo": "bash scripts/vps-ponte.sh",
+    "escrever um teste com espera": "cat > t.sh <<'E'\nfor i in 1 2; do sleep 60; done\nE",
+    "laço sem sleep e sleep depois": "for f in a b; do echo $f; done; sleep 5",
+    "a palavra for num texto": "echo waiting for it; sleep 5; echo done",
+    "procurar no código": "grep -rn 'while true; do sleep 60; done' scripts",
+    "laço com limite curto": "timeout 10 bash -c 'until test -f /tmp/x; do sleep 1; done'",
+}
+HARNESS_DO_AGENTE = (
+    HARNESS.replace("crew-trava.ts", "crew-state.ts")
+    .replace(
+        "const ctx =",
+        'await handlers.session_start({}, { mode: "tui", cwd: "/", sessionManager: { getSessionId: () => conversa } });\nconst ctx =',
+    )
+    .replace("console.log(JSON.stringify(saida));", "console.log(JSON.stringify(saida));\nprocess.exit(0);")
+)
+
+
+@unittest.skipUnless(shutil.which("node"), "node não está instalado")
+class TravaDoWorker(unittest.TestCase):
+    def bash(self, comandos):
+        env = {k: v for k, v in sem_o_time(os.environ).items() if not k.startswith(("CREW_", "TIME_", "HERDR_"))}
+        env["CREW_STATE_FILE"] = os.path.join(pasta_temporaria(self, "crew-trava-"), "state.json")
+        eventos = [dict(toolName="bash", input=dict(command=c)) for c in comandos]
+        feito = subprocess.run(
+            ["node", "--input-type=module", "-e", HARNESS_DO_AGENTE, str(ROOT), "worker", json.dumps(eventos)],
+            capture_output=True,
+            text=True,
+            env=env,
+            encoding="utf-8",
+            timeout=60,
+        )
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        return [s["feito"] for s in json.loads(feito.stdout.strip().splitlines()[-1])]
+
+    def test_recusa_espera_do_worker_e_diz_o_que_rodar(self):
+        for nome, feito in zip(ESPERAS_DO_AGENTE, self.bash(ESPERAS_DO_AGENTE.values()), strict=True):
+            with self.subTest(nome):
+                self.assertTrue((feito or {}).get("block"))
+                for saida in (
+                    "gh run watch",
+                    "crew.py pronto --pr",
+                    "até 20 min",
+                    "timeout 20m",
+                    "`crew.py avise` é só do chief",
+                ):
+                    self.assertIn(saida, feito["reason"])
+
+    def test_deixa_passar_sleep_curto_e_o_que_e_do_repo(self):
+        for nome, feito in zip(LIVRES_DO_AGENTE, self.bash(LIVRES_DO_AGENTE.values()), strict=True):
+            with self.subTest(nome):
+                self.assertIsNone(feito)
 
 
 if __name__ == "__main__":
