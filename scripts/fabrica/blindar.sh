@@ -1,5 +1,5 @@
 set -euo pipefail
-sudo apt-get install -y -q bubblewrap
+sudo apt-get install -y -q bubblewrap socat
 if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
   sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 fi
