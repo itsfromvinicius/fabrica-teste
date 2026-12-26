@@ -1,5 +1,5 @@
 from scripts.coletor import guarda
-from scripts.posts_x import fila, marcar, revisar, robo_pc, toque
+from scripts.posts_x import destino, fila, marcar, revisar, robo_pc, toque
 
 CAMINHOS = ("api", "site", "pc", "mao")
 NOMES = {
@@ -34,7 +34,7 @@ def lista(pasta):
     itens = []
     for caminho in CAMINHOS:
         motivo = _motivo(pasta, caminho)
-        item = {"id": caminho, "nome": NOMES[caminho], "pronto": not motivo, "motivo": motivo}
+        item = {"id": caminho, "nome": NOMES[caminho], "pronto": not motivo, "motivo": motivo, "onde": destino.agora(pasta)}
         itens.append(item | {"agenda": caminho in ("api", "site", "pc"), "aviso": toque.RISCO if caminho == "site" else ""})
     return itens
 

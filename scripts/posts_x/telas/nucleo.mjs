@@ -96,6 +96,7 @@ export function ocupada(p, dia, hora) {
 }
 export function alvo(p) {
   if (situacao(p) === 'marcado') return { dia: p.agenda.dia, hora: p.agenda.hora };
+  if (p.sugestao && !ocupada(p, p.sugestao.dia, p.sugestao.hora)) return p.sugestao;
   const hora = S.dados.sugestao_hora;
   let dia = hoje();
   while (doDia(dia).length || ocupada(p, dia, hora)) dia = mais(dia, 1);

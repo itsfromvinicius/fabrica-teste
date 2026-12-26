@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from scripts.posts_x import app, fila, marcar, marcas_do_robo, publicar, revisar, robo_pc, saiu, site, sonda_pc
+from scripts.posts_x import app, destino, fila, marcar, marcas_do_robo, publicar, revisar, robo_pc, saiu, site, sonda_pc
 from scripts.posts_x.test_caminhos_e_checks import DoApp
 from scripts.posts_x.veredito_do_robo import NADA_FEITO
 
@@ -143,7 +143,7 @@ class CancelarEMarcar(ComRobo):
 
 class RoboPeloApp(ComRobo):
     def test_marcar_guarda_o_sim_e_nada_dispara_nem_entra_na_fila(self):
-        self.assertEqual(self.marcar_robo()["aviso"], robo_pc.RESERVADO)
+        self.assertEqual(self.marcar_robo()["aviso"], destino.FRASES[destino.PC]["reservado"])
         post = self.dados()
         ficha = post["agenda"]
         self.assertEqual((ficha["estado"], ficha["hora"], ficha["sai_sozinho"], post["caminho"]), ("marcado", "12:00", True, "site"))
@@ -202,7 +202,7 @@ class RoboPeloApp(ComRobo):
         self.assertEqual((self.rodar()["estado"], len(self.chamadas())), ("saiu", 1))
 
     def test_post_ja_aprovado_vai_ao_pc_e_nada_entra_na_fila_nem_na_api(self):
-        self.assertEqual(self.tocar()["aviso"], robo_pc.LARGUE)
+        self.assertEqual(self.tocar()["aviso"], destino.FRASES[destino.PC]["largue"])
         self.assertEqual((self.dados()["robo"]["andando"], self.chamadas()), (True, []))
         robo = self.rodar()
         self.assertEqual((robo["estado"], robo["links"], self.chamadas()), ("saiu", PARTES, ["a selo-do-robo"]))
@@ -226,7 +226,7 @@ class RoboPeloApp(ComRobo):
 
     def test_demora_demais_e_duvida(self):
         self.tocar()
-        with mock.patch.object(robo_pc, "LIMITE_DA_CHAMADA", 0.001):
+        with mock.patch.dict(destino.LIMITE_DA_CHAMADA, {destino.PC: 0.001}):
             self.assertEqual(self.rodar()["estado"], "duvida")
 
     def test_robo_morto_no_meio_e_duvida_e_antes_de_chegar_ao_pc_nao_saiu(self):
@@ -279,7 +279,7 @@ class RoboPeloApp(ComRobo):
             return RUN(comando, **mais)
 
         with mock.patch.object(robo_pc, "lancar", LANCAR), mock.patch.object(robo_pc.subprocess, "run", demora):
-            self.assertEqual(self.tocar()["aviso"], robo_pc.LARGUE)
+            self.assertEqual(self.tocar()["aviso"], destino.FRASES[destino.PC]["largue"])
         self.assertEqual(self.dados()["robo"]["estado"], "esperando")
 
     def test_robo_que_nasce_tarde_nao_posta_depois_de_a_tela_dizer_que_nao_saiu(self):
