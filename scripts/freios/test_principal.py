@@ -46,10 +46,10 @@ class TesteDoPrincipal(unittest.TestCase):
         self.assertEqual(codigo, 1)
         self.assertIn("grande.md", saida)
 
-    def test_commit_roda_tamanho_comentarios_e_pasta_pessoal(self):
+    def test_commit_roda_tamanho_comentarios_e_dados_que_nao_podem_sair(self):
         _, saida = self.rodar("--commit")
         self.assertEqual(
-            [linha[2:] for linha in saida.splitlines() if linha.startswith(("✓", "✗"))], ["tamanho", "comentarios", "pasta_pessoal"]
+            [linha[2:] for linha in saida.splitlines() if linha.startswith(("✓", "✗"))], ["tamanho", "comentarios", "segredo", "dados_pessoais", "pasta_pessoal"]
         )
 
     def test_tudo_roda_todas_as_verificacoes(self):

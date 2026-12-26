@@ -10,13 +10,13 @@ from scripts.freios.de_fora import configuracao_de_fora
 from scripts.freios.git import montar_contexto, raiz_do_repositorio
 
 POR_ARQUIVO = [tamanho, funcoes, comentarios, sintaxe, segredo, binario, dados_pessoais, depuracao, externos, pasta_pessoal]
-NO_COMMIT = [tamanho, comentarios, pasta_pessoal]
+NO_COMMIT = [tamanho, comentarios, segredo, dados_pessoais, pasta_pessoal]
 NO_PUSH = POR_ARQUIVO + [autoria, rapidos]
 DO_REPOSITORIO = [skills, links, orcamento, autoria, testes]
 USO = """Os freios do repositório: tetos de tamanho, sem comentário, sintaxe, segredo, dados pessoais, print() esquecido,
 skills, links, orçamento de contexto e autoria dos commits.
 
---commit confere o tamanho e os comentários dos arquivos que estão no commit e recusa arquivo pessoal (gancho pre-commit).
+--commit confere tamanho, comentários, segredo e dados pessoais dos arquivos que estão no commit e recusa arquivo pessoal (gancho pre-commit).
 --push confere só os arquivos que mudaram contra --base e roda os testes rápidos de scripts/freios/rapidos.json (gancho pre-push, até 5 s).
 --tudo confere o índice inteiro, sem arquivo não rastreado, e os commits da branch contra --base (CI).
 Tamanho, comentários, dados pessoais e print() têm como teto a medida do arquivo na main (o ponto em que a branch saiu de --base): encolher passa, crescer reprova e arquivo novo nasce dentro dos limites.
