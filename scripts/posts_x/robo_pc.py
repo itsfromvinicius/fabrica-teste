@@ -401,6 +401,8 @@ def _conferir_post(pasta, numero, pedido):
     if post["estado"] not in ("aprovado", "para revisar"):
         raise revisar.Recusa("este post não está aprovado, ou já saiu")
     marcar._conferir_tela(pasta, post["versoes"][-1], pedido["selo"])
+    if len(marcar.partes_de(post["versoes"][-1])) > 1 and not (pasta / destino.PROVA_DE_THREAD).exists():
+        raise revisar.Recusa(destino.SEM_THREAD)
     checks.barrar(pasta, numero, pedido.get("ciente") is True)
     return post
 

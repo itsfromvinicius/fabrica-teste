@@ -77,7 +77,8 @@ class Lista(ComRascunhos):
         pasta.mkdir()
         (pasta / "0123456789ab.jpg").write_bytes(b"jpg")
         self.assertEqual(responder.imagem(self.pasta, "0123456789ab.jpg"), ("image/jpeg", b"jpg"))
-        self.assertIsNone(responder.imagem(self.pasta, "../retorno.jsonl"))
+        (pasta.parent / "fora.jpg").write_bytes(b"fora")
+        self.assertIsNone(responder.imagem(self.pasta, "../fora.jpg"))
 
     def test_o_aviso_junta_so_os_novos_que_ainda_estao_na_lista(self):
         self.escrever(self.item("1", 1), self.item("2", 2), self.item("3", 30))

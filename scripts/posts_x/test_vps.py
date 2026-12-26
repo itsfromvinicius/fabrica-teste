@@ -188,6 +188,7 @@ class PelaVps(ComVps):
 class DoBotao(ComVps):
     def setUp(self):
         super().setUp()
+        (self.pasta / destino.PROVA_DE_THREAD).touch()
         simulado = self.pasta / destino.SIMULADO
         simulado.mkdir(exist_ok=True)
         (simulado / "partes.py").write_text(f"{ROBO}print(vps_partes.selo(vps_partes.ler(pasta, sys.argv[1])))\n", encoding="utf-8")

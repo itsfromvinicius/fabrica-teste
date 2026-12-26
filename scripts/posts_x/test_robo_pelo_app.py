@@ -27,6 +27,7 @@ print(respostas[min(feitas, len(respostas)) - 1])
 class ComRobo(DoApp):
     def setUp(self):
         super().setUp()
+        (self.pasta / destino.PROVA_DE_THREAD).touch()
         self.robo = self.pasta / robo_pc.SIMULADO
         (self.robo / "postar.py").write_text(FALSO, encoding="utf-8")
         (self.robo / "partes.py").write_text('print("selo-do-robo []")\n', encoding="utf-8")
@@ -142,6 +143,13 @@ class CancelarEMarcar(ComRobo):
 
 
 class RoboPeloApp(ComRobo):
+    def test_sem_prova_o_robo_recusa_thread_e_diz_por_que(self):
+        (self.pasta / destino.PROVA_DE_THREAD).unlink()
+        for tentar in (self.tocar, self.marcar_robo):
+            with self.assertRaisesRegex(revisar.Recusa, "ainda não posta thread"):
+                tentar()
+        self.assertEqual(marcas_do_robo.ler(self.pasta), {})
+
     def test_a_unica_opcao_de_robo_e_a_vps(self):
         self.assertEqual(robo_pc._robo(robo_pc.fila.PASTA), destino.CODIGO)
         nomes = [c["nome"] for c in app.dados(self.pasta)["caminhos"]]
