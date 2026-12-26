@@ -13,10 +13,15 @@ function recusa(comando: string, pasta: string): Promise<string> {
   });
 }
 
-async function barrar(event: any, ctx: any) {
-  if (event.toolName !== "bash" || process.env.CREW_CHIEF_AQUI !== "1") return;
+function pedeConferencia(event: any): string {
+  if (event.toolName !== "bash" || process.env.CREW_CHIEF_AQUI !== "1") return "";
   const comando = String(event.input?.command ?? "");
-  if (!PARECE_SUITE.test(comando)) return;
+  return PARECE_SUITE.test(comando) ? comando : "";
+}
+
+async function barrar(event: any, ctx: any) {
+  const comando = pedeConferencia(event);
+  if (!comando) return;
   const motivo = await recusa(comando, ctx?.cwd ?? process.cwd()).catch(() => "");
   if (motivo) return { block: true, reason: motivo };
 }
