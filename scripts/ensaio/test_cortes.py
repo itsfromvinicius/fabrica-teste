@@ -1,0 +1,12 @@
+import unittest
+
+from scripts.ensaio.cortes import duracao_media
+
+
+class TestDuracaoMedia(unittest.TestCase):
+    def test_media_exata(self):
+        self.assertEqual(duracao_media([(0, 2), (2, 6)]), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
