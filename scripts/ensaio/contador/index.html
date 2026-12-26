@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contador de cortes</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: system-ui, sans-serif;
+    background: #f4f4f2;
+    color: #1b1b1b;
+  }
+  main {
+    width: min(100% - 2rem, 28rem);
+    padding: 2rem 1.5rem;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
+    text-align: center;
+  }
+  h1 { margin: 0 0 1rem; font-size: 1.75rem; overflow-wrap: anywhere; }
+  #cortes { margin: 0 0 1.5rem; font-size: 2.5rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .botoes { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: center; }
+  button {
+    flex: 1 1 9rem;
+    padding: 0.75rem 1rem;
+    font: inherit;
+    font-weight: 600;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  #somar { background: #1f5fbf; color: #fff; }
+  #zerar { background: #e3e3e0; color: #1b1b1b; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button:focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Contador de cortes</h1>
+  <p id="cortes" aria-live="polite">Cortes: 0</p>
+  <div class="botoes">
+    <button type="button" id="somar">Somar corte</button>
+    <button type="button" id="zerar" disabled>Zerar</button>
+  </div>
+</main>
+<script>
+  (function () {
+    var visor = document.getElementById("cortes");
+    var somar = document.getElementById("somar");
+    var zerar = document.getElementById("zerar");
+    var cortes = 0;
+
+    function mostrar() {
+      visor.textContent = "Cortes: " + cortes;
+      zerar.disabled = cortes === 0;
+    }
+
+    somar.addEventListener("click", function () {
+      cortes += 1;
+      mostrar();
+    });
+    zerar.addEventListener("click", function () {
+      cortes = 0;
+      mostrar();
+    });
+    mostrar();
+  })();
+</script>
+</body>
+</html>
