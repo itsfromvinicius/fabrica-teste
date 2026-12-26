@@ -20,6 +20,7 @@ from scripts.freios import (
     orcamento,
     pasta_pessoal,
     segredo,
+    sequencia,
     sintaxe,
     skills,
     tamanho,
@@ -41,6 +42,7 @@ POR_ARQUIVO = [
     pasta_pessoal,
 ]
 NO_COMMIT = POR_ARQUIVO + [autoria]
+NA_SEQUENCIA = [segredo, dados_pessoais]
 DO_REPOSITORIO = [formatacao, skills, links, orcamento, autoria, testes]
 USO = """Os freios do repositório: tetos de tamanho, sem comentário, sintaxe, segredo, dados pessoais, print() esquecido,
 skills, links, orçamento de contexto e autoria dos commits.
@@ -48,6 +50,8 @@ skills, links, orçamento de contexto e autoria dos commits.
 --commit confere só os arquivos que estão no commit e quem o assina (gancho pre-commit, até 3 s); o ESLint fica no CI.
 Antes de conferir, --commit formata o que está no stage (ruff format e oxfmt); com mudança fora do stage, só o índice.
 --mensagem recusa Co-authored-by na mensagem do commit (gancho commit-msg).
+--sequencia confere segredo e dado pessoal no commit de merge, rebase e cherry-pick (ganchos prepare-commit-msg e
+pre-applypatch); no merge, só o que difere dos dois lados.
 --tudo confere o índice inteiro, sem arquivo não rastreado, e os commits da branch contra --base (CI).
 Tamanho, comentários, dados pessoais e print() têm como teto a medida do arquivo na main (o ponto em que a branch saiu de --base): encolher passa, crescer reprova e arquivo novo nasce dentro dos limites.
 Sai com 0 quando tudo passa e com 1 quando alguma verificação falha."""
@@ -61,6 +65,7 @@ def ler_argumentos(argv):
     modo = analisador.add_mutually_exclusive_group(required=True)
     modo.add_argument("--commit", action="store_const", dest="modo", const="commit")
     modo.add_argument("--mensagem", metavar="ARQUIVO", help="confere o arquivo com a mensagem do commit")
+    modo.add_argument("--sequencia", action="store_const", dest="modo", const="sequencia")
     modo.add_argument("--tudo", action="store_const", dest="modo", const="tudo")
     analisador.add_argument("--base", default="origin/main", help="ref contra a qual os commits são conferidos")
     analisador.add_argument("--so", action="append", default=[], metavar="ID", help="roda só esta verificação")
@@ -180,6 +185,30 @@ def conferir_mensagem(caminho):
     return 1 if achados else 0
 
 
+def conferir_sequencia(raiz, base):
+    if sequencia.ja_conferido(raiz):
+        return 0
+    ctx = montar_contexto(raiz, "commit", base)
+    caminhos = sequencia.caminhos_para_conferir(raiz)
+    ctx.alvos = [e for e in ctx.alvos if e.caminho in caminhos]
+    falhou = False
+    for verificacao in NA_SEQUENCIA:
+        achados, _ = verificar_com_catraca(ctx, verificacao)
+        if achados:
+            falhou = True
+            imprimir_falha(verificacao, achados, False)
+    for aviso in ctx.avisos:
+        print(f"aviso: {aviso}")
+    if falhou:
+        print("\n" + sequencia.como_seguir(raiz))
+    return 1 if falhou else 0
+
+
+def marcar_o_conferido(args, raiz):
+    if args.modo == "commit" and not args.so:
+        sequencia.marcar(raiz)
+
+
 def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -190,6 +219,8 @@ def main(argv=None):
     if desconhecidos:
         print(f"verificação desconhecida: {', '.join(desconhecidos)}", file=sys.stderr)
         return 2
+    if args.modo == "sequencia":
+        return conferir_sequencia(Path(args.raiz) if args.raiz else raiz_do_repositorio(Path.cwd()), args.base)
     raiz, ctx = montar_e_formatar(args)
     falhas = executar(ctx, verificacoes_do_modo(args), args.completo)
     if not args.repo and ganchos.desligados(raiz):
@@ -199,6 +230,7 @@ def main(argv=None):
     if falhas:
         print(f"\n{len(falhas)} verificação(ões) falharam: {', '.join(v.ID for v in falhas)}")
         return 1
+    marcar_o_conferido(args, raiz)
     faltou = ", ".join(ctx.sem_conferir.values())
     print(f"\nnada reprovou, mas NÃO conferi {faltou}" if faltou else "\ntudo certo")
     return 0
