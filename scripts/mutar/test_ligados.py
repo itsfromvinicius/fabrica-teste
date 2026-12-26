@@ -24,6 +24,11 @@ class Ligados(Repo):
         achados = self.ligar("scripts/p/alvo.py", **PACOTE, **testes)["scripts/p/alvo.py"]
         self.assertEqual(achados, [f"scripts/p/test_{n}.py" for n in ("de", "modulo", "nome", "ponto", "relativo", "solto")])
 
+    def test_nome_solto_so_vale_de_quem_esta_acima(self):
+        testes = {"scripts__test_cima": "A = 'alvo.py'\n", "scripts__q__test_lado": "A = 'alvo.py'\n"}
+        arquivos = PACOTE | testes
+        self.assertEqual(self.ligar("scripts/p/alvo.py", **arquivos)["scripts/p/alvo.py"], ["scripts/test_cima.py"])
+
     def test_apoio_de_teste_conta_e_o_modulo_do_meio_nao(self):
         arquivos = {
             "scripts__p__apoio_de_teste": "from scripts.p import alvo\n",

@@ -34,7 +34,8 @@ def _por_caminho(texto, pasta, arquivos):
         caminho = posixpath.normpath(posixpath.join(base, texto))
         if caminho in arquivos:
             return [caminho]
-    iguais = [c for c in arquivos if posixpath.basename(c) == texto]
+    abaixo = f"{pasta}/" if pasta else ""
+    iguais = [c for c in arquivos if posixpath.basename(c) == texto and c.startswith(abaixo)]
     return iguais if len(iguais) == 1 else []
 
 
