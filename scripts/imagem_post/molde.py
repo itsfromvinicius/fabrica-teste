@@ -3,6 +3,7 @@ import html
 from pathlib import Path
 
 PASTA = Path(__file__).parent
+BARRA_CURTA = 0.25
 TRACO = '<svg viewBox="0 0 48 48"><path d="M9 25 C13 29 17 34 20 39 C25 26 33 14 44 6" pathLength=1 /></svg>'
 
 
@@ -19,8 +20,10 @@ def barras(dados):
     linhas = []
     for nome, valor, *destaque in dados["linhas"]:
         numero = f"<span class=n>{_e(valor)}</span>"
-        cheio = f'<div class=cheio style="width:{100 * valor / dados["total"]}%">{numero}</div>'
-        linhas.append(_linha(nome, cheio if valor else numero, destaque))
+        parte = valor / dados["total"]
+        dentro, fora = ("", numero) if parte < BARRA_CURTA else (numero, "")
+        cheio = f'<div class=cheio style="width:{100 * parte}%">{dentro}</div>' if valor else ""
+        linhas.append(_linha(nome, cheio + fora, destaque))
     return "".join(linhas)
 
 

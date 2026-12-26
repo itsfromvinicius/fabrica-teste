@@ -1,6 +1,7 @@
 import io
 import re
 from datetime import datetime
+from itertools import combinations
 
 import numpy as np
 from PIL import Image
@@ -24,9 +25,12 @@ MEDIR = """() => {
     const faixa = document.createRange(); faixa.selectNodeContents(no)
     if (pai.closest('h1')) [...faixa.getClientRects()].forEach(r => titulo.add(Math.round(r.bottom)))
     const r = faixa.getBoundingClientRect(), caixa = pai.getBoundingClientRect()
+    const barra = pai.closest('.cheio, .trilho')?.getBoundingClientRect() ?? caixa
     textos.push({
       texto: no.textContent.trim(), px: parseFloat(getComputedStyle(pai).fontSize), rodape: !!pai.closest('.rodape'),
-      fora: r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || r.right > caixa.right + 1,
+      fora: r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || r.right > caixa.right + 1 ||
+        r.left < barra.left - 1 || r.right > barra.right + 1,
+      caixa: [r.left, r.top + r.height * 0.2, r.right, r.bottom - r.height * 0.2],
     })
   }
   return {linhas_do_titulo: titulo.size, textos}
@@ -62,6 +66,16 @@ def da_pagina(medida):
             achados.append(f"letra de {texto['px']:g} px, o mínimo é {minimo}: {texto['texto']}")
         if texto["fora"]:
             achados.append(f"texto passa da área dele: {texto['texto']}")
+    return achados + _um_sobre_o_outro(medida["textos"])
+
+
+def _um_sobre_o_outro(textos):
+    achados = []
+    for (a, um), (b, outro) in combinations([(t["texto"], t["caixa"]) for t in textos], 2):
+        largura = min(um[2], outro[2]) - max(um[0], outro[0])
+        altura = min(um[3], outro[3]) - max(um[1], outro[1])
+        if largura > 1 and altura > 1:
+            achados.append(f"texto em cima de texto: {a} / {b}")
     return achados
 
 

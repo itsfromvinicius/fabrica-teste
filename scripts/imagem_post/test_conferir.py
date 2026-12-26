@@ -1,6 +1,7 @@
 import copy
 import io
 import unittest
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
@@ -34,8 +35,9 @@ def png(tamanho=(1080, 1350), fundo="white", cores=(VERDE,)):
     return saida.getvalue()
 
 
-def medida(linhas=1, px=28, rodape=False, fora=False):
-    return {"linhas_do_titulo": linhas, "textos": [{"texto": "Topic 1", "px": px, "rodape": rodape, "fora": fora}]}
+def medida(linhas=1, px=28, rodape=False, fora=False, caixas=((0, 0, 90, 30),)):
+    texto = {"texto": "Topic 1", "px": px, "rodape": rodape, "fora": fora}
+    return {"linhas_do_titulo": linhas, "textos": [texto | {"caixa": caixa} for caixa in caixas]}
 
 
 class Dados(unittest.TestCase):
@@ -70,6 +72,11 @@ class Pagina(unittest.TestCase):
 
     def test_texto_que_passa_da_area_reprova(self):
         self.assertIn("passa da área", conferir.da_pagina(medida(fora=True))[0])
+
+    def test_texto_em_cima_de_texto_reprova(self):
+        em_cima, encostado = ((0, 0, 90, 30), (50, 20, 200, 60)), ((0, 0, 90, 30), (0, 30, 90, 60))
+        self.assertIn("em cima de texto", conferir.da_pagina(medida(caixas=em_cima))[0])
+        self.assertEqual(conferir.da_pagina(medida(caixas=encostado)), [])
 
 
 class Imagem(unittest.TestCase):
@@ -114,3 +121,9 @@ class NoNavegador(unittest.TestCase):
 
     def test_titulo_comprido_demais_reprova(self):
         self.assertTrue(any("passa da área" in a for a in self.desenhar(titulo=["A blind vote " * 6])))
+
+    def test_numero_da_barra_curta_fica_fora_dela(self):
+        barras = {"tipo": "barras", "total": 319, "linhas": [["High", 280, 1], ["Medium", 39], ["Low", 0]]}
+        self.assertEqual(self.desenhar(**barras), [])
+        with patch("scripts.imagem_post.molde.BARRA_CURTA", 0):
+            self.assertTrue(any("passa da área" in a for a in self.desenhar(**barras)))
