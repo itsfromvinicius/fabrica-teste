@@ -148,7 +148,7 @@ def entregar(ident, notas):
     for n in dizer:
         marcar([n], entrega="indo", lote=lote, dita=" ".join(n["texto"].split())[:DITA_MAX])
     nota = decisoes.ao_agente(d, texto, aviso=True)
-    decisoes.ao_chief("[mesa] %s (%s): %s (%s)%s" % (d["id"], d["worker"], texto, recibo.marca(lote), " [%s]" % nota if nota else ""))
+    decisoes.ao_chief("[mesa] %s (%s): %s (%s)%s" % (d["id"], d["worker"], texto, recibo.marca(lote), " [%s]" % nota if nota else ""), d)
     marcar(dizer, entrega="feita")
 
 
