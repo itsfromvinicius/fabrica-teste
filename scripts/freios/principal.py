@@ -81,6 +81,13 @@ def verificar_com_catraca(ctx, verificacao):
     return achados, 0
 
 
+def linha_de_quem_passou(ctx, verificacao, divida):
+    no_teto = f" ({divida} no teto da main)" if divida else ""
+    if verificacao.ID in ctx.sem_conferir:
+        return f"! {verificacao.ID}{no_teto}: passou só em parte, NÃO conferi {ctx.sem_conferir[verificacao.ID]}"
+    return f"✓ {verificacao.ID}{no_teto}"
+
+
 def executar(ctx, verificacoes, completo):
     falhas = []
     for verificacao in verificacoes:
@@ -89,7 +96,7 @@ def executar(ctx, verificacoes, completo):
             falhas.append(verificacao)
             imprimir_falha(verificacao, achados, completo)
         else:
-            print(f"✓ {verificacao.ID}" + (f" ({divida} no teto da main)" if divida else ""))
+            print(linha_de_quem_passou(ctx, verificacao, divida))
     return falhas
 
 
@@ -112,5 +119,6 @@ def main(argv=None):
     if falhas:
         print(f"\n{len(falhas)} verificação(ões) falharam: {', '.join(v.ID for v in falhas)}")
         return 1
-    print("\ntudo certo")
+    faltou = ", ".join(ctx.sem_conferir.values())
+    print(f"\nnada reprovou, mas NÃO conferi {faltou}" if faltou else "\ntudo certo")
     return 0

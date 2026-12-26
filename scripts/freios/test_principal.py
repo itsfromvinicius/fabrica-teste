@@ -1,6 +1,8 @@
 import contextlib
 import io
+import os
 import unittest
+from unittest import mock
 
 from scripts.freios import principal
 from scripts.freios.apoio_de_teste import RepositorioTemporario
@@ -10,6 +12,10 @@ class TesteDoPrincipal(unittest.TestCase):
     def setUp(self):
         self.repo = RepositorioTemporario()
         self.addCleanup(self.repo.limpar)
+        self.repo.escrever(".git/nomes.txt", "Fulana Inventada\n")
+        lista = mock.patch.dict(os.environ, {"FREIOS_NOMES": str(self.repo.raiz / ".git" / "nomes.txt")})
+        lista.start()
+        self.addCleanup(lista.stop)
 
     def rodar(self, *argumentos):
         saida = io.StringIO()

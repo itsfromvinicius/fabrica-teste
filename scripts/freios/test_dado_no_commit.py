@@ -60,9 +60,20 @@ class DadoQueOGanchoBarra(unittest.TestCase):
         self.assertFalse(entrou, saida)
         self.assertIn("✗ segredo", saida)
 
-    def test_texto_comum_entra(self):
+    def test_com_a_lista_o_texto_comum_entra_com_tudo_certo(self):
+        (self.casa / "nomes.txt").write_text("Fulana Inventada\n", encoding="utf-8")
         entrou, saida = self.tentar("nada demais, escreva para nome@example.com\n")
         self.assertTrue(entrou, saida)
+        self.assertIn("✓ dados_pessoais", saida)
+        self.assertIn("tudo certo", saida)
+
+    def test_sem_a_lista_o_commit_entra_mas_diz_que_nao_conferiu_os_nomes(self):
+        entrou, saida = self.tentar("nada demais\n")
+        self.assertTrue(entrou, saida)
+        self.assertIn("! dados_pessoais: passou só em parte, NÃO conferi nomes de pessoa", saida)
+        self.assertIn("nada reprovou, mas NÃO conferi nomes de pessoa", saida)
+        self.assertNotIn("✓ dados_pessoais", saida)
+        self.assertNotIn("tudo certo", saida)
 
 
 if __name__ == "__main__":
