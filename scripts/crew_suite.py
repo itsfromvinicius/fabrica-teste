@@ -27,28 +27,31 @@ def sem_heredoc(texto):
     return HEREDOC.sub(trocar, texto)
 
 
-def comandos(texto):
+def partes(texto):
     texto = sem_heredoc(texto.replace("\\\n", " "))
     texto = re.sub(r"(?m)^[ \t]*#.*$|(?<=[ \t])#[^'\"\n]*$", "", texto)
     leitor = shlex.shlex(texto, posix=True, punctuation_chars="();<>|&\n")
     leitor.whitespace = " \t\r"
     leitor.commenters = ""
     leitor.whitespace_split = True
+    return leitor
+
+
+def comandos(texto):
     atual, pular = [], False
-    for parte in leitor:
+    for parte in partes(texto):
         if pular:
             pular = False
-        elif parte and set(parte) <= set("();<>|&\n"):
-            if "<" in parte or ">" in parte:
-                if atual and atual[-1].isdigit():
-                    atual.pop()
-                pular = True
-                continue
+        elif not parte or not set(parte) <= set("();<>|&\n"):
+            atual.append(parte)
+        elif "<" in parte or ">" in parte:
+            if atual and atual[-1].isdigit():
+                atual.pop()
+            pular = True
+        else:
             yield atual
             atual = []
             yield from ([marca] for marca in parte if marca in "()")
-        else:
-            atual.append(parte)
     yield atual
 
 
@@ -113,19 +116,23 @@ def no_argv(argv, pasta, env):
 
 
 def do_python(argv, pasta, env):
-    while argv and argv[0].startswith("-") and argv[0] != "-m":
-        if argv[0] == "-c":
-            return
+    while argv and argv[0].startswith("-") and argv[0] not in ("-m", "-c"):
         argv = argv[2 if argv[0] in ("-X", "-W") else 1:]
-    if not argv:
-        return
-    if argv[0] == "-m":
-        modulo, resto = (argv[1], argv[2:]) if len(argv) > 1 else ("", [])
-        if modulo == "unittest":
-            yield from do_unittest(resto, pasta, env)
-        elif modulo in ("scripts.freios.freios", "scripts.freios.principal", "freios"):
-            yield from dos_freios(resto, pasta, env)
-        return
+    if argv[:1] == ["-m"]:
+        yield from do_modulo(argv[1:], pasta, env)
+    elif argv and argv[0] != "-c":
+        yield from do_script(argv, pasta, env)
+
+
+def do_modulo(argv, pasta, env):
+    modulo, resto = argv[0] if argv else "", argv[1:]
+    if modulo == "unittest":
+        yield from do_unittest(resto, pasta, env)
+    elif modulo in ("scripts.freios.freios", "scripts.freios.principal", "freios"):
+        yield from dos_freios(resto, pasta, env)
+
+
+def do_script(argv, pasta, env):
     nome, resto = os.path.basename(argv[0]), argv[1:]
     if nome == "freios.py":
         yield from dos_freios(resto, pasta, env)
@@ -224,9 +231,8 @@ def a_pedido(raiz, branch):
             "e acompanhe com `gh run watch <id da lista>`.")
 
 
-def registrar_saida(estado, onde, raiz, motivo, comando, env):
-    linha = dict(at=datetime.datetime.now().astimezone().isoformat(timespec="seconds"), worker=env.get("CREW_AGENT_NAME") or "chief",
-                 onde=onde, pasta=raiz, motivo=motivo, comando=comando[:500])
+def registrar_saida(estado, **campos):
+    linha = dict(at=datetime.datetime.now().astimezone().isoformat(timespec="seconds"), **campos)
     os.makedirs(os.path.join(estado, "_log"), exist_ok=True)
     with open(os.path.join(estado, "_log", "suite-aqui.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(linha, ensure_ascii=False) + "\n")
@@ -241,7 +247,7 @@ def julgar(achadas, comando, onde, estado):
             continue
         motivo = env.get(SAIDA, "").strip()
         if motivo:
-            registrar_saida(estado, onde, raiz, motivo, comando, env)
+            registrar_saida(estado, worker=env.get("CREW_AGENT_NAME") or "chief", onde=onde, pasta=raiz, motivo=motivo, comando=comando[:500])
             continue
         caminho = onde_rodar(raiz)
         if caminho:

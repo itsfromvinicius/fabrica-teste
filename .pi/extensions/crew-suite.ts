@@ -13,12 +13,14 @@ function recusa(comando: string, pasta: string): Promise<string> {
   });
 }
 
+async function barrar(event: any, ctx: any) {
+  if (event.toolName !== "bash" || process.env.CREW_CHIEF_AQUI !== "1") return;
+  const comando = String(event.input?.command ?? "");
+  if (!PARECE_SUITE.test(comando)) return;
+  const motivo = await recusa(comando, ctx?.cwd ?? process.cwd()).catch(() => "");
+  if (motivo) return { block: true, reason: motivo };
+}
+
 export default function (pi: any) {
-  pi.on("tool_call", async (event: any, ctx: any) => {
-    if (event.toolName !== "bash" || process.env.CREW_CHIEF_AQUI !== "1") return;
-    const comando = String(event.input?.command ?? "");
-    if (!PARECE_SUITE.test(comando)) return;
-    const motivo = await recusa(comando, ctx?.cwd ?? process.cwd()).catch(() => "");
-    if (motivo) return { block: true, reason: motivo };
-  });
+  pi.on("tool_call", barrar);
 }
