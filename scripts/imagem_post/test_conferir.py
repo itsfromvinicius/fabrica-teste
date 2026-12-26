@@ -35,9 +35,9 @@ def png(tamanho=(1080, 1350), fundo="white", cores=(VERDE,)):
     return saida.getvalue()
 
 
-def medida(linhas=1, px=28, rodape=False, fora=False, caixas=((0, 0, 90, 30),)):
-    texto = {"texto": "Topic 1", "px": px, "rodape": rodape, "fora": fora}
-    return {"linhas_do_titulo": linhas, "textos": [texto | {"caixa": caixa} for caixa in caixas]}
+def medida(linhas=1, px=28, **troca):
+    texto = {"texto": "Topic 1", "px": px, "rodape": False, "fora": False, "caixa": (0, 0, 90, 30)}
+    return {"linhas_do_titulo": linhas, "textos": [texto | troca]}
 
 
 class Dados(unittest.TestCase):
@@ -74,9 +74,9 @@ class Pagina(unittest.TestCase):
         self.assertIn("passa da área", conferir.da_pagina(medida(fora=True))[0])
 
     def test_texto_em_cima_de_texto_reprova(self):
-        em_cima, encostado = ((0, 0, 90, 30), (50, 20, 200, 60)), ((0, 0, 90, 30), (0, 30, 90, 60))
-        self.assertIn("em cima de texto", conferir.da_pagina(medida(caixas=em_cima))[0])
-        self.assertEqual(conferir.da_pagina(medida(caixas=encostado)), [])
+        for caixa, reprova in (((50, 20, 200, 60), True), ((0, 30, 90, 60), False)):
+            juntos = medida() | {"textos": medida()["textos"] + medida(caixa=caixa)["textos"]}
+            self.assertEqual(any("em cima de texto" in a for a in conferir.da_pagina(juntos)), reprova, caixa)
 
 
 class Imagem(unittest.TestCase):
