@@ -37,15 +37,15 @@ def ler_pagina():
         return arquivo.read()
 
 
-def roteiro_da_pagina(html=None):
-    [roteiro] = re.findall(r"<script>(.*?)</script>", html or ler_pagina(), re.S)
+def roteiro_da_pagina():
+    [roteiro] = re.findall(r"<script>(.*?)</script>", ler_pagina(), re.S)
     return roteiro
 
 
-def clicar(cliques, html=None):
+def clicar(cliques):
     node = shutil.which("node")
     if not node:
         raise SemNode("node não está no PATH")
-    programa = DOM_FALSO + roteiro_da_pagina(html) + RODAR % json.dumps(list(cliques))
+    programa = DOM_FALSO + roteiro_da_pagina() + RODAR % json.dumps(list(cliques))
     saida = subprocess.run([node, "-e", programa], capture_output=True, text=True, check=True, timeout=30)
     return json.loads(saida.stdout)
