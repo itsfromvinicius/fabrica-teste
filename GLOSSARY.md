@@ -92,3 +92,9 @@ _Avoid_: janela cheia, contexto grande
 **Dumb zone**:
 O contexto além da Smart zone, onde o raciocínio do modelo decai.
 _Avoid_: contexto estourado
+
+## Vídeo
+
+**Corte**:
+Um par `(inicio, fim)` em segundos de um vídeo. A duração dele é `fim - inicio`.
+_Avoid_: trecho, take, recorte (em `docs/video/lista-de-cortes.md`, `trecho` é a entrada da lista e `cortar` é o recorte por dentro de um take, que são outras coisas)
