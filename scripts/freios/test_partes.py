@@ -68,8 +68,8 @@ class OComando(unittest.TestCase):
         self.assertEqual(self.codigos(), [0, 0])
         registro = "".join(self.rodar(f"{n}/2").stderr for n in (1, 2))
         novas = partes.regravar(registro, {"medido_em": "x", "modulos": {"test_a": 9.0, "test_z": 1.0}})
-        self.assertEqual(sorted(novas["modulos"]), ["test_a", "test_b", "test_z"])
-        self.assertLess(novas["modulos"]["test_a"], 9.0)
+        self.assertEqual(novas["modulos"], {"test_z": 1.0})
+        self.assertEqual(partes.regravar("..tempo-de-modulo test_a 3.50", novas)["modulos"], {"test_a": 3.5, "test_z": 1.0})
         with self.assertRaises(ValueError):
             partes.regravar("Ran 2 tests", novas)
 

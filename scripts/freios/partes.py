@@ -10,7 +10,8 @@ from pathlib import Path
 
 from scripts.freios.contexto import carregar_json
 
-SEGUNDOS_POR_TESTE = 0.2
+SEGUNDOS_POR_TESTE = 0.01
+CORTE = 0.5
 MARCA = "tempo-de-modulo"
 MEDIDO = re.compile(rf"{MARCA} (\S+) (\d+\.\d+)")
 TEMPOS = Path(__file__).with_name("tempos.json")
@@ -32,7 +33,8 @@ def regravar(registro, medidas):
     medidos = {nome: float(segundos) for nome, segundos in MEDIDO.findall(registro)}
     if not medidos:
         raise ValueError(f"nenhuma linha '{MARCA}' no registro: passe o de uma rodada dos testes do CI")
-    return medidas | {"modulos": dict(sorted((medidas["modulos"] | medidos).items()))}
+    juntos = medidas["modulos"] | medidos
+    return medidas | {"modulos": {nome: juntos[nome] for nome in sorted(juntos) if juntos[nome] >= CORTE}}
 
 
 def achatar(suite):
