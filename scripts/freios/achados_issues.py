@@ -19,7 +19,7 @@ def marca(tipo, texto):
 def issues_com_etiqueta(cliente):
     pagina = 1
     while True:
-        lote = cliente.pedir("GET", f"issues?labels=bug%20P3&state=all&per_page=100&page={pagina}")
+        lote = cliente.pedir("GET", f"issues?labels=bug%20P3&state=all&sort=created&direction=asc&per_page=100&page={pagina}")
         yield from lote
         if len(lote) < 100:
             return
