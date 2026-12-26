@@ -66,3 +66,5 @@ mark.meu { background: var(--marca); border-radius: 0; }
 .citado { max-height: 104px; overflow: auto; padding: 8px 12px; border-left: 6px solid var(--marca); background: var(--marca-leve); white-space: pre-line; overflow-wrap: anywhere; } #folha #escrever { grid-template-columns: 1fr; } #escrever .marcar:disabled { background: #EFEFEF; color: var(--apoio); }
 #marcado { position: fixed; z-index: 6; left: 14px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); margin: auto; max-width: 460px; min-height: 60px; font-size: 19px; font-weight: 800; border: 2px solid var(--tinta); box-shadow: 0 6px 24px #0004; -webkit-user-select: none; user-select: none; } #marcado[hidden] { display: none; }
 .pes.notas .trio { grid-template-columns: 1fr 1fr 1fr; } .pes.notas .trio > :first-child { border-left: 0; }
+.x .filme { display: block; width: 100%; height: auto; max-height: 60vh; object-fit: contain; margin-top: 12px; border-radius: 16px; border: 1px solid #CFD9DE; background: #000; }
+.mini.filme-mini { display: grid; place-items: center; font-size: 12px; font-weight: 700; font-style: normal; }

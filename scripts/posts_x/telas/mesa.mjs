@@ -9,6 +9,7 @@ import { fila } from './envio.mjs';
 import { notasDe } from './notas.mjs';
 import { notasSoltas, xPost } from './post.mjs';
 import { ajustarImagens, proximos, rolarFila } from './pc.mjs';
+import { guardarVideos } from './video.mjs';
 
 export function atual() {
   const visto = post(S.foco);
@@ -170,7 +171,9 @@ export function pintar() {
   if (!S.dados) return;
   const papel = $('.papel');
   const antes = papel && { id: papel.dataset.rola, y: papel.scrollTop, aberto: Boolean($('details.recado')?.open) };
+  const devolver = guardarVideos();
   $('#app').innerHTML = desenhar();
+  devolver();
   ajustarImagens();
   rolarFila();
   if (antes) voltarAoLugar(antes);

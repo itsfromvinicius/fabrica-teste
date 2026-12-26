@@ -1,6 +1,6 @@
 const VERSAO = 'casca';
 const ESPERA = 2500;
-const CASCA = ['./', 'base.css', 'app.css', 'pc.css', 'nucleo.mjs', 'notas.mjs', 'post.mjs', 'selecao.mjs', 'envio.mjs', 'folhas.mjs', 'mesa.mjs', 'pc.mjs', 'app.mjs', 'bricolage.woff2', 'franklin.woff2', 'icone.png', 'manifest.webmanifest'];
+const CASCA = ['./', 'base.css', 'app.css', 'pc.css', 'nucleo.mjs', 'notas.mjs', 'post.mjs', 'selecao.mjs', 'envio.mjs', 'folhas.mjs', 'mesa.mjs', 'video.mjs', 'pc.mjs', 'app.mjs', 'bricolage.woff2', 'franklin.woff2', 'icone.png', 'manifest.webmanifest'];
 const IMAGENS = 'imagens';
 const MAXIMO_DE_IMAGENS = 60;
 const { caches, clients, registration } = globalThis;
@@ -48,6 +48,7 @@ globalThis.addEventListener('fetch', e => {
   const { request } = e;
   if (request.method !== 'GET' || !request.url.startsWith(raiz)) return;
   const nome = request.url.slice(raiz.length).split('?')[0];
+  if (nome.endsWith('.mp4')) return;
   if (nome.startsWith('img/')) e.respondWith(imagem(request));
   else if (!nome || CASCA.includes(nome)) e.respondWith(casca(request));
 });

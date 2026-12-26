@@ -1,5 +1,5 @@
 import {
-  $, S, limpo, lembrar, lembrado, aparelho, nomeDaImagem, nomeDia, situacao, post, posts, parado, decidir,
+  $, S, ehVideo, limpo, lembrar, lembrado, aparelho, nomeDaImagem, nomeDia, situacao, post, posts, parado, decidir,
   pedeCiencia,
 } from './nucleo.mjs';
 import {
@@ -53,7 +53,7 @@ function contarEnvio({ recusas, foram, erro }) {
 }
 function guardarParaDepois() {
   if (!navigator.serviceWorker?.controller || S.semRede) return;
-  posts().filter(p => situacao(p) !== 'saiu').flatMap(p => p.partes).filter(t => t.imagem && !baixadas.has(t.imagem)).forEach(t => {
+  posts().filter(p => situacao(p) !== 'saiu').flatMap(p => p.partes).filter(t => t.imagem && !ehVideo(t.imagem) && !baixadas.has(t.imagem)).forEach(t => {
     baixadas.add(t.imagem);
     fetch(t.imagem).then(r => r.ok || baixadas.delete(t.imagem), () => baixadas.delete(t.imagem));
   });
@@ -369,7 +369,7 @@ $('#folha').addEventListener('cancel', e => { if (S.enviando) e.preventDefault()
 $('#folha').addEventListener('click', e => { if (e.target.id === 'folha' && !$('#folha').classList.contains('conta')) fecharFolha(); });
 
 let toque;
-document.addEventListener('touchstart', e => { toque = e.target.closest('.papel') && { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+document.addEventListener('touchstart', e => { toque = !e.target.closest('video') && e.target.closest('.papel') && { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
 document.addEventListener('touchend', e => {
   if (!toque || trechoMarcado() || decidir().length < 2) return;
   const { clientX, clientY } = e.changedTouches[0];
@@ -378,7 +378,7 @@ document.addEventListener('touchend', e => {
 }, { passive: true });
 
 const LADOS = { ArrowLeft: -1, ArrowRight: 1 };
-const ocupado = e => folhaAberta() || $('#app').inert || e.target.closest('input, textarea, select');
+const ocupado = e => folhaAberta() || $('#app').inert || e.target.closest('input, textarea, select, video');
 const comTecla = e => e.altKey || e.ctrlKey || e.metaKey;
 document.addEventListener('keydown', e => {
   if (['Enter', ' '].includes(e.key) && e.target.matches('.linha')) { e.preventDefault(); e.target.click(); return; }

@@ -1,4 +1,4 @@
-import { S, limpo, nomeDaImagem } from './nucleo.mjs';
+import { S, ehVideo, limpo, nomeDaImagem } from './nucleo.mjs';
 import { notasDe } from './notas.mjs';
 
 const MEIO = 50;
@@ -39,6 +39,7 @@ function linha(p, texto, onde, toca) {
 }
 function imagem(p, url, i, toca) {
   if (!url) return '';
+  if (ehVideo(url)) return `<video class="filme" controls playsinline preload="metadata" src="${limpo(url)}" aria-label="Vídeo da parte ${i + 1}"></video>`;
   const img = `<img src="${limpo(url)}" alt="Imagem da parte ${i + 1}">`;
   if (!toca) return img;
   const notas = notasDe(p.id).filter(n => n.onde === `i${i}` && noLugar(p, n));
