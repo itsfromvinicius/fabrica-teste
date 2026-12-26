@@ -125,6 +125,22 @@ class DivisaoDePython(unittest.TestCase):
         self.assertIn("class TesteDeMoeda vai para test_precos_", texto)
 
 
+class AgrupamentoSemCirculo(unittest.TestCase):
+    def setUp(self):
+        fonte = funcao("par_base", 10) + funcao("meio", 10, ["par_base"]) + funcao("par_topo", 10, ["meio"])
+        self.grupos = divisao.Grupos(divisao_python.blocos(fonte.encode()), (TETO, 1000))
+
+    def test_nao_junta_as_pontas_de_uma_corrente(self):
+        self.assertFalse(self.grupos.juntar(2, 0))
+
+    def test_junta_vizinhos_diretos(self):
+        self.assertTrue(self.grupos.juntar(1, 0))
+
+    def test_comecos_iguais_nao_criam_circulo(self):
+        self.grupos.juntar_os_parecidos()
+        self.assertEqual(sorted(self.grupos.membros), [0, 1, 2])
+
+
 class DivisaoDeMarkdown(unittest.TestCase):
     def setUp(self):
         self.fonte = "# Notas\n\n" + "".join(f"## {t}\n\n{'a' * 9000}\n\n" for t in ("Vídeo", "Voz e som", "Board"))
