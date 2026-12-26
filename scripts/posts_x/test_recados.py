@@ -6,7 +6,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
-from scripts.posts_x import recados, revisar
+from scripts.posts_x import marcar, recados, revisar, toque
+from scripts.posts_x.test_toque import ComToque
 
 PAPEIS = {"escritor": "quem-escreve", "saida": "quem-posta", "chefe": "chief"}
 INICIO = datetime.fromisoformat("2026-01-05T10:00:00+01:00")
@@ -104,11 +105,42 @@ class Recados(unittest.TestCase):
 
     def test_quinze_minutos_sem_versao_nova_avisa_o_chief_uma_vez(self):
         self.anotar("mais curto", "u1")
+        self.minuto()
         self.minuto(14)
         self.assertEqual(self.para("chief"), [])
         for _ in range(4):
             self.minuto()
         self.assertEqual(len(self.para("chief")), 1)
+
+    def test_os_quinze_minutos_contam_da_entrega(self):
+        self.vivos.discard("quem-escreve")
+        self.anotar("mais curto", "u1")
+        self.minuto(20)
+        self.vivos.add("quem-escreve")
+        self.minuto()
+        self.assertEqual((len(self.para("quem-escreve")), self.para("chief")), (1, []))
+
+    def test_resultado_incerto_vai_a_quem_posta_e_ao_chief_uma_vez(self):
+        for frase in ("NÃO SEI se saiu. Confira no X", "Saiu PELA METADE: 1 de 2 no ar", "post a parado (caiu): 1 de 2 no ar. Não repito sozinho."):
+            with self.subTest(frase):
+                self.ditos.clear()
+                self.tocar("agora", aviso=f"x-posts: {frase}")
+                self.minuto()
+                self.minuto()
+                self.assertEqual([frase in m for m in self.para("quem-posta")], [True])
+                self.assertEqual([frase in m for m in self.para("chief")], [True])
+
+    def test_incerto_chega_ao_chief_mesmo_com_quem_posta_fechado(self):
+        self.vivos.discard("quem-posta")
+        self.tocar("agora", aviso="NÃO SEI se saiu")
+        self.minuto()
+        self.assertEqual((self.para("quem-posta"), len(self.para("chief"))), ([], 1))
+
+    def test_o_que_saiu_ou_nem_comecou_nao_vai_ao_chief(self):
+        for frase in ("SAIU: https://x.com/exemplo/1", "post a parado (sem internet): 0 de 2 no ar. Não repito sozinho.", "o dono AGENDOU a para 13:00"):
+            self.tocar("agora", aviso=frase)
+            self.minuto()
+        self.assertEqual((len(self.para("quem-posta")), self.para("chief")), (3, []))
 
     def test_versao_nova_a_tempo_nao_chama_o_chief(self):
         self.anotar("mais curto", "u1")
@@ -151,6 +183,27 @@ class Recados(unittest.TestCase):
             with self.assertRaises(ValueError):
                 recados.rodar(self.pasta, self.estado, (lambda _: True, self.mandar))
         self.assertEqual(len(self.para("chief")), 1)
+
+
+
+class AvisoDeVerdade(ComToque):
+    def ao_chief(self, falhas):
+        self.x.falhas.update(falhas)
+        visto = marcar.selo_da_tela(self.pasta, revisar.ler(self.pasta)["posts"][0]["versoes"][-1])
+        aviso = toque.tocar(self.pasta, {"id": "a", "versao": "1", "selo": visto, "caminho": "api", "hora": ""}, self.caminhos())[1]
+        return bool(recados.PEDE_O_DONO.search(aviso))
+
+    def test_o_x_cai_depois_de_receber(self):
+        self.assertTrue(self.ao_chief({"post": ["cai_depois"]}))
+
+    def test_a_segunda_parte_e_recusada(self):
+        self.assertTrue(self.ao_chief({"post": [None, (403, "no")]}))
+
+    def test_saiu_inteiro(self):
+        self.assertFalse(self.ao_chief({}))
+
+    def test_a_internet_cai_antes_de_publicar(self):
+        self.assertFalse(self.ao_chief({"imagem": ["cai"]}))
 
 
 if __name__ == "__main__":

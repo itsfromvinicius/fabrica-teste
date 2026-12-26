@@ -1,6 +1,7 @@
 import argparse
 import fcntl
 import json
+import re
 import subprocess
 import sys
 import time
@@ -16,6 +17,7 @@ DO_ESCRITOR = ("recusar", "recuperar", "editar", "salvar", "novos")
 DEMORA = timedelta(minutes=15)
 TENTATIVAS = 3
 PARADO = 300
+PEDE_O_DONO = re.compile(r"não sei|dúvida|pela metade|\b[1-9]\d* de \d+ no ar", re.IGNORECASE)
 VIVOS = ("starting", "working", "idle", "blocked", "done")
 O_QUE_FAZER = (
     "Refaça pela nota, sem perguntar ao chief: Neon reescreve, check VOLTA confere, versão nova no app. "
@@ -147,6 +149,9 @@ class Relogio:
         dados = revisar.ler(self.pasta)
         desde = _hora(self.estado["desde"])
         todos = [r for r in [*_notas(dados), *_toques(self.pasta)] if _hora(r["quando"]) > desde]
+        for r in todos:
+            if r["papel"] == "saida" and PEDE_O_DONO.search(r["frase"]):
+                self.ao_chief(f"incerto|{r['chave']}", f"pode pedir ação do dono: {r['quando'][11:16]} {r['frase']}. Foi também a {self.papeis['saida']}.")
         for papel in ("escritor", "saida"):
             novos = [r for r in todos if r["papel"] == papel and r["chave"] not in self.estado["entregues"]]
             if novos:
@@ -175,7 +180,7 @@ class Relogio:
         for post in mudando:
             notas = [r for r in todos if r["post"] == post and r["chave"].startswith("nota|") and r["chave"] in self.estado["entregues"]]
             ultima = max(notas, key=lambda r: _hora(r["quando"]), default=None)
-            if ultima and self.agora - _hora(ultima["quando"]) >= DEMORA:
+            if ultima and self.agora - _hora(self.estado["entregues"][ultima["chave"]]["quando"]) >= DEMORA:
                 self.ao_chief(f"demora|{ultima['chave']}", f"{post} está há 15 min sem versão nova. A nota foi entregue a {self.papeis['escritor']}.")
 
 
