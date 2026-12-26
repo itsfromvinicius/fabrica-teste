@@ -55,7 +55,7 @@ class Fluxos(unittest.TestCase):
     def test_o_que_roda_da_pr_junto_da_chave_tem_revisao_manual(self):
         parte = jobs("review")[1]["review"]
         ate_a_chave = parte[:parte.index("- name: Pack")]
-        lidos = re.findall(r"(?:-r|--prefix|hooksPath|bash|bin/tsx) (\.?[\w-]+[\w./-]*)", ate_a_chave)
+        lidos = re.findall(r"(?:-r|--prefix|config core\.hooksPath|run: bash|bin/tsx) (\.?[\w-]+[\w./-]*)", ate_a_chave)
         esperados = {".githooks", ".sandcastle", "scripts/freios", "scripts/freios/requirements.txt", "scripts/video/requirements-montar.txt",
                      "scripts/fabrica/blindar.sh", ".sandcastle/agent-workflows/review/review.ts"}
         self.assertEqual(esperados, set(lidos))
