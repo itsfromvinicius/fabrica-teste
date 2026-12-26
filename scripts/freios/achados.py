@@ -17,6 +17,10 @@ LINHA = re.compile(
     r"^- Achado \d+: (?P<arquivo>\S+):(?P<linha>\d+) \| (?P<oque>[^|]+?) \| Repetição: (?P<repeticao>\d+) "
     r"\| Perigo: (?P<perigo>\d+) \| Nota: (?P<nota>\d+) \| Prova: (?P<prova>\S.*)$"
 )
+LINHA_ESCONDIDA = re.compile(
+    r"^- Achado \d+: segurança \| Repetição: (?P<repeticao>\d+) \| Perigo: (?P<perigo>\d+) \| Nota: (?P<nota>\d+)$"
+)
+SENSIVEL = re.compile(r"\b(vaza\w*|segredos?|tokens?|senhas?|credenci\w+|chave privada|injec\w+|permiss\w+)\b")
 CABECALHO = re.compile(r"^\W*(veredito|head|autor|revisor|risco|achados)\W*:")
 GRAVIDADE = r"(?:baix[oa]|medi[oa]|grave|bloqueia|segura)[sm]?\b"
 ROTULO_SOLTO = re.compile(
@@ -46,6 +50,17 @@ class Achado(NamedTuple):
     @property
     def conserta(self):
         return self.nota >= CORTE or self.perigo == PERIGO_QUE_SEMPRE_CONSERTA
+
+
+def de_seguranca(achado):
+    return achado.seguranca or bool(SENSIVEL.search(sem_caixa_nem_acento(f"{achado.oque} {achado.prova}")))
+
+
+def linha_publica(posicao, a):
+    conta = f"Repetição: {a.repeticao} | Perigo: {a.perigo} | Nota: {a.nota}"
+    if de_seguranca(a):
+        return f"- Achado {posicao}: segurança | {conta}"
+    return f"- Achado {posicao}: {a.arquivo}:{a.linha} | {a.oque.strip()} | {conta} | Prova: {a.prova.strip()}"
 
 
 def veredito(achados):
@@ -95,28 +110,28 @@ def ler_dados(texto):
 
 
 def linhas_dos_achados(achados):
-    itens = [
-        f"- Achado {posicao}: {a.arquivo}:{a.linha} | {a.oque.strip()} | Repetição: {a.repeticao} | "
-        f"Perigo: {a.perigo} | Nota: {a.nota} | Prova: {a.prova.strip()}"
-        for posicao, a in enumerate(achados, 1)
-    ]
+    itens = [linha_publica(posicao, a) for posicao, a in enumerate(achados, 1)]
     return [f"Achados: {len(achados)}", *([""] if itens else []), *itens]
 
 
 def achado_da_linha(texto):
-    casada = LINHA.match(texto.rstrip())
+    casada = LINHA.match(texto.rstrip()) or LINHA_ESCONDIDA.match(texto.rstrip())
     if not casada:
         return None, f"linha de achado fora do formato: \"{texto.strip()[:80]}\""
     dados = casada.groupdict()
     nota = int(dados.pop("nota"))
-    numeros = {campo: int(dados[campo]) for campo in ("linha", "repeticao", "perigo")}
-    achado = Achado(**{**dados, **numeros})
-    erro = next(filter(None, (falta_do_valor(campo, getattr(achado, campo)) for campo in CAMPOS)), None)
+    escondida = casada.re is LINHA_ESCONDIDA
+    campos = tuple(FAIXAS) if escondida else CAMPOS
+    numeros = {campo: int(dados[campo]) for campo in ("linha", "repeticao", "perigo") if campo in dados}
+    escondidos = {"arquivo": "", "linha": 0, "oque": "", "prova": "", "seguranca": True} if escondida else {}
+    achado = Achado(**{**escondidos, **dados, **numeros})
+    erro = next(filter(None, (falta_do_valor(campo, getattr(achado, campo)) for campo in campos)), None)
     if erro:
         return None, erro
     if nota != achado.nota:
         conta = f"{achado.repeticao} × {achado.perigo} = {achado.nota}"
-        return None, f"conta errada em {achado.arquivo}:{achado.linha}: {conta}, e o registro diz {nota}"
+        onde = "achado de segurança" if escondida else f"{achado.arquivo}:{achado.linha}"
+        return None, f"conta errada em {onde}: {conta}, e o registro diz {nota}"
     return achado, None
 
 
@@ -166,7 +181,7 @@ def falta_do_rebaixamento(anteriores, corpo):
     antigos = [a for registro in anteriores for a in ler_registro(registro)[1]]
     for novo in ler_registro(corpo)[1]:
         for antigo in antigos:
-            if chave(antigo) == chave(novo) and baixou_sem_prova(antigo, novo):
+            if not novo.seguranca and chave(antigo) == chave(novo) and baixou_sem_prova(antigo, novo):
                 return (
                     f"a nota de {novo.arquivo}:{novo.linha} caiu de {antigo.nota} para {novo.nota} com a mesma prova: "
                     "rebaixar um achado registrado pede prova nova ou conserto"

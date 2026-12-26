@@ -95,6 +95,30 @@ class Registro(unittest.TestCase):
         self.assertIsNone(falta(antigo, registro({"repeticao": 1, "prova": "só com duas threads"})))
 
 
+class Seguranca(unittest.TestCase):
+    def test_o_registro_publico_so_leva_repeticao_perigo_e_nota(self):
+        marcado = {"seguranca": True, "arquivo": "cofre.py", "linha": 91, "oque": "entra sem login", "prova": "curl x"}
+        por_palavra = {"arquivo": "cofre.py", "linha": 91, "oque": "o token vai no log", "prova": "curl x"}
+        for trocas in (marcado, por_palavra):
+            with self.subTest(trocas=trocas):
+                corpo = registro({**trocas, "repeticao": 2, "perigo": 4})
+                for detalhe in ("cofre.py", "91", trocas["oque"], "curl x"):
+                    self.assertNotIn(detalhe, "\n".join(corpo.split("Achados:")[1:]))
+                self.assertIn("- Achado 1: segurança | Repetição: 2 | Perigo: 4 | Nota: 8", corpo)
+                self.assertIsNone(modulo.falta_do_formato(corpo))
+
+    def test_a_conta_vale_tambem_na_linha_escondida(self):
+        item = {"seguranca": True, "repeticao": 3, "perigo": 4}
+        errado = registro(item).replace("Nota: 12", "Nota: 2")
+        self.assertIn("conta errada", modulo.falta_do_formato(errado))
+        self.assertIn("a conta dos achados dá FINDINGS", falta(registro(item, dito="CLEAN")))
+        self.assertIsNone(falta(registro({"seguranca": True})))
+
+    def test_dois_achados_escondidos_nao_contam_como_o_mesmo(self):
+        antigo = registro({"seguranca": True, "repeticao": 3}, head=OUTRO)
+        self.assertIsNone(falta(antigo, registro({"seguranca": True, "repeticao": 1, "oque": "outro"})))
+
+
 class Antigos(unittest.TestCase):
     MAO = f"Veredito: CLEAN\nHead: {HEAD}\nAutor: ana\nRevisor: bia\nRisco: BAIXA"
 

@@ -1,16 +1,11 @@
 import hashlib
 import re
 
+from scripts.freios.achados import de_seguranca
 from scripts.freios.registro_texto import sem_caixa_nem_acento
 
 ETIQUETA = "bug P3"
 PRS_PARA_VIRAR_TRAVA = 3
-SENSIVEL = re.compile(r"\b(vaza\w*|segredos?|tokens?|senhas?|credenci\w+|chave privada|injec\w+|permiss\w+)\b")
-
-
-def de_seguranca(achado):
-    return achado.seguranca or bool(SENSIVEL.search(sem_caixa_nem_acento(f"{achado.oque} {achado.prova}")))
-
 
 def marca(tipo, texto):
     return f"<!-- {tipo}:{hashlib.sha256(sem_caixa_nem_acento(texto).encode()).hexdigest()[:12]} -->"
