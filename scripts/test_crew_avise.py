@@ -278,6 +278,10 @@ class SemWorkerAberto(CrewCase):
         with contextlib.redirect_stdout(io.StringIO()):
             return self.crew.cmd_watch(types.SimpleNamespace(chief=CHIEF, every=700, stall=20, unstarted=4, rounds=2))
 
+    def test_sem_saber_o_painel_do_chief_o_pedido_nao_e_de_outro(self):
+        with mock.patch.object(self.crew.module("crew_conversa"), "chief_pane", lambda: None):
+            self.assertFalse(self.avise.de_outro())
+
     def test_vigia_nao_vai_embora_com_aviso_pendente(self):
         self.avise.fichas = lambda: [dict(id="a1")]
         self.avise.rodada = lambda: None

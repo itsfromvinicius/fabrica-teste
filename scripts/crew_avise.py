@@ -126,8 +126,11 @@ def comando(a):
     ident = uuid.uuid4().hex[:8]
     os.makedirs(pasta(), exist_ok=True)
     os.chmod(pasta(), 0o700)
-    gravar(dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now(), chefe=crew.module("crew_chefes").quem_sou(), de_outro=de_outro()))
-    return dict(ok=True, id=ident, pid=abrir(ident, cmd), log=caminho(ident, "log"), next="siga com o dono; o aviso chega sozinho quando acabar", **vigiar())
+    chefes = crew.module("crew_chefes")
+    chefe, outro = chefes.quem_sou(), de_outro()
+    gravar(dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now(), chefe=chefe, de_outro=outro))
+    depois = "só a falha avisa o chief; se der certo, fica em resumo.md" if outro and chefe == chefes.SUPERIOR else "siga com o dono; o aviso chega sozinho quando acabar"
+    return dict(ok=True, id=ident, pid=abrir(ident, cmd), log=caminho(ident, "log"), next=depois, **vigiar())
 
 
 def de_outro():

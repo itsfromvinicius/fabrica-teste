@@ -27,7 +27,7 @@ class PodeEsperar(unittest.TestCase):
                     self.assertFalse(rotina.pode_esperar("[time] w avisa o chief: " + marca + fala))
 
     def test_so_a_lista_fechada_espera(self):
-        tipos = set().union(*vigia.ACORDAM.values()) | {"report_written", "lembrete", "prazo", "tipo_novo"}
+        tipos = set().union(*vigia.ACORDAM.values()) | {"merged", "report_written", "lembrete", "prazo", "tipo_novo"}
         self.assertEqual({t for t in tipos if rotina.pode_esperar(dict(kind=t, texto="x"))}, {"merged", "main_verde", "handoff", "pr_ready_review", "rascunhos_prontos"})
 
     def test_fila_parada_acorda_por_qualquer_motivo(self):
