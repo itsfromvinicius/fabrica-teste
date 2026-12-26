@@ -64,7 +64,7 @@ const parte = () => {
   const bloco = document.createElement('div')
   bloco.dataset.mediaUploadDropzone = ''
   bloco.anexos = []
-  bloco.innerHTML = '<textarea aria-label="What\'s happening?" rows="4"></textarea><ul></ul>'
+  bloco.innerHTML = '<textarea aria-label="What\'s happening?" rows="4"></textarea><ul></ul><div role="progressbar" aria-label="227 of 280 characters">o</div>'
   const campo = bloco.firstChild
   campo.addEventListener('focus', () => { foco = bloco })
   campo.addEventListener('input', () => {
@@ -87,9 +87,9 @@ arquivo.addEventListener('change', async () => {
   for (const um of falha === 'imagem_some' ? novos.slice(1) : novos) {
     const anexo = await lerAnexo(um)
     bloco.anexos.push(anexo)
-    bloco.lastChild.insertAdjacentHTML('beforeend', `<li data-media-tile="${um.name}"><button aria-label="Retry ${um.name}" ${falha === 'imagem_falhou' ? '' : 'hidden'}>r</button><button aria-label="Remove ${um.name}">x</button></li>`)
+    bloco.querySelector('ul').insertAdjacentHTML('beforeend', `<li data-media-tile="${um.name}"><button aria-label="Retry ${um.name}" ${falha === 'imagem_falhou' ? '' : 'hidden'}>r</button><button aria-label="Remove ${um.name}">x</button></li>`)
     if (ehVideo(anexo)) {
-      bloco.lastChild.lastChild.append(falha === 'video_vira_imagem' ? document.createElement('img') : figura(anexo, 'video_cortado'))
+      bloco.querySelector('ul').lastChild.append(falha === 'video_vira_imagem' ? document.createElement('img') : figura(anexo, 'video_cortado'))
       preparar(bloco)
     }
   }

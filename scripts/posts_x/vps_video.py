@@ -10,7 +10,7 @@ FOLGA = 1.0
 ESPERA_DO_PREPARO_MS = 300_000
 ESPERA_NO_AR = 20
 VOLTAS_NO_AR = 3
-PREPARANDO = "[role=progressbar]:visible"
+PREPARANDO = '[role=progressbar]:not([aria-label$=" characters"]):visible'
 REPETIR = "button[aria-label^=Retry]:visible"
 SEGUNDOS = "videos => videos.map(video => Number.isFinite(video.duration) ? video.duration : 0)"
 
