@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import stat
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 class TestConverter(unittest.TestCase):
     def setUp(self):
         self.pasta = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.pasta)
         self.caminho = os.path.join(self.pasta, "notas.json")
 
     def gravar(self, conteudo):
