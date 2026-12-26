@@ -15,7 +15,6 @@ TRECHOS = """diff --git a/a.py b/a.py
 @@ -20,3 +23,0 @@
 -apagada
 diff --git a/b c.py b/b c.py
---- /dev/null
 +++ b/b c.py\t
 @@ -0,0 +1,3 @@
 """

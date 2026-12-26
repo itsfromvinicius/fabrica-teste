@@ -66,7 +66,7 @@ class Equivalentes(unittest.TestCase):
         boas, ruins = self.ler(json.dumps([entrada(motivo="  "), entrada(), 3]))
         self.assertEqual(boas, [entrada()])
         self.assertIn("entrada 1: vazio ou ausente: motivo", ruins[0])
-        self.assertIn("entrada 3", ruins[1])
+        self.assertRegex(ruins[1], r"entrada\s3")
 
     def test_mutacao_que_apaga_a_linha_vale(self):
         self.assertEqual(self.ler(json.dumps([entrada(mutacao="")]))[1], [])

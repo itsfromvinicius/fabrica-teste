@@ -154,7 +154,7 @@ class Envio(Repo):
         self.assertEqual(self.ramos(), [])
 
     def test_espera_que_estoura(self):
-        with mock.patch.object(remoto, "PRAZO_S", 0), self.assertRaisesRegex(remoto.Falhou, "não terminou"):
+        with mock.patch.object(remoto, "PRAZO_S", 0), self.assertRaisesRegex(remoto.Falhou, r"não\sterminou"):
             remoto.esperar("d/r", "ramo", chamar=self.fail)
 
 

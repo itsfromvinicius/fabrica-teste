@@ -3,8 +3,6 @@ name: mutation-testing
 description: Mutation testing of the lines you changed in this repo, with `python -m scripts.mutar`. Use before reporting a Python, JS or TS change as done, when asked whether the tests would catch a bug, or when reading a surviving mutant.
 ---
 
-# Mutation testing
-
 `python -m scripts.mutar` breaks each changed line in small ways (each break is a **mutant**) and runs the tests that reach that code. A mutant no test notices **survived**: the tests would miss that bug too. A survivor is a verdict on the test, so the fix starts in the test.
 
 ## Run
