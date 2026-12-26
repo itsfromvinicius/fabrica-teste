@@ -6,7 +6,7 @@ from scripts.coletor import guarda
 ARQUIVO = "novidades-exemplo.jsonl"
 
 
-def _momento(linha):
+def _data_com_fuso(linha):
     try:
         quando = datetime.fromisoformat(json.loads(linha.decode("utf-8"))["data"])
     except (ValueError, KeyError, TypeError):
@@ -24,7 +24,7 @@ def limpar(pasta, dias, agora):
     with guarda.tranca(pasta):
         with open(arquivo, "rb") as aberto:
             linhas = list(aberto)
-        ficam = [linha for linha in linhas if (quando := _momento(linha)) is None or agora - quando <= prazo]
+        ficam = [linha for linha in linhas if (quando := _data_com_fuso(linha)) is None or agora - quando <= prazo]
         apagados = len(linhas) - len(ficam)
         if apagados:
             guarda.trocar(arquivo, b"".join(ficam))
