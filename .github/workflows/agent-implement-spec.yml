@@ -435,7 +435,7 @@ jobs:
             why=""
             [ "$WORKFLOW_REFUSED" = "true" ] && why=" **Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed."
             gh issue comment "$TICKET" \
-              --body "The chain could not finish this one (**${{ job.status }}**) — [logs](${RUN_URL}).${why} Left open and labelled for a person. The queue will skip past it. Take \`agent:blocked\` off to put it back in the queue. <!-- factory:status -->"
+              --body "The chain could not finish this one (**${{ job.status }}**) — [logs](${RUN_URL}).${why} Left open and labelled for a person. The queue will skip past it. Take \`agent:blocked\` off and put \`agent:implement-spec\` on #${SPEC} to try again. <!-- factory:status -->"
           fi
 
   chain:

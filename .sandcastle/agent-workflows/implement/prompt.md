@@ -18,7 +18,7 @@ Read CODING_STANDARDS.md and AGENTS.md.
   `core.hooksPath`.
 - Finish with at least one commit and a clean working tree. The workflow
   pushes and opens the pull request.
-- Changing `.github/` is allowed when the ticket asks for it.
+- Leave `.github/` untouched.
 - When the change shows in the UI, save a before and an after screenshot as
   PNGs in /tmp/evidence/.
 
