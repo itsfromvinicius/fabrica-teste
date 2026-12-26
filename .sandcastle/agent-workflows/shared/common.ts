@@ -2,6 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as sandcastle from "@ai-hero/sandcastle";
 
+export const idleTimeoutSeconds = 30 * 60;
+
 export const outputDir = (): string => process.env.OUTPUT_DIR ?? "/tmp";
 
 export const required = (name: string): string => {
