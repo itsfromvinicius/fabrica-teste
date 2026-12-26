@@ -74,7 +74,7 @@ def conferir_canal(api, pacote):
         raise ErroDeEnvio(f"a conta que entrou é do canal {canal['id']}, o pacote pede {pacote.dados['canal']}")
     situacao = canal.get("status", {}).get("longUploadsStatus")
     if situacao != "allowed":
-        raise ErroDeEnvio(f"o canal não está liberado para vídeo longo ({situacao}); confirme o telefone em youtube.com/verify")
+        raise ErroDeEnvio(f"o canal {canal['id']} não está liberado para vídeo longo ({situacao}); confirme o telefone em youtube.com/verify")
     return canal
 
 
