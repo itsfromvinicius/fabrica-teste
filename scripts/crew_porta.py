@@ -44,7 +44,7 @@ def travas(slug, bruto):
 def revisor_confirma(registros, head):
     registro, texto = freios()[1:]
     ditas = [dita for textos in registro.do_head_de(registro.com_veredito(registros), head) for dita in texto.valores_de(textos, "Porta")]
-    return bool(ditas) and all(texto.sem_caixa_nem_acento(dita) in fabrica()[1].DE_IDA_E_VOLTA for dita in ditas)
+    return bool(ditas) and all(fabrica()[1].DE_IDA_E_VOLTA.fullmatch(texto.sem_caixa_nem_acento(dita)) for dita in ditas)
 
 
 def motivos(ficha, dados, bruto):

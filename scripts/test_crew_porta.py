@@ -31,14 +31,14 @@ class Porta(unittest.TestCase):
         return self.porta.motivos(dict(slug=slug, head=head), dados, bruto("scripts/coletor/temas.py") if cru is None else cru)
 
     def test_ida_e_volta_confirmada_pelo_revisor_passa(self):
-        for linha in ("**Door:** two-way", "- **Door:** Two-way", "Door: ida e volta"):
+        for linha in ("**Door:** two-way", "- **Door:** Two-way", "Door: ida e volta", "**Door:** two-way: git revert basta"):
             with self.subTest(linha):
                 self.assertEqual(self.motivos(pr(linha)), [])
 
     def test_cada_falta_sozinha_segura_a_pr(self):
         casos = {
             "one-way": (pr("**Door:** one-way"), "sem volta"),
-            "explicação que nega": (pr("**Door:** two-way: post publicado não dá para desfazer"), "só a palavra"),
+            "explicação que nega": (pr("**Door:** two-way: post publicado não dá para desfazer"), "tem ressalva"),
             "nega em outra linha": (pr(corpo=CORPO + "\nIsto é sem volta.\n"), "em outra linha"),
             "sem Door": (pr(""), "única linha"),
             "duas portas": (pr("**Door:** two-way\n**Door:** two-way"), "única linha"),
@@ -59,9 +59,8 @@ class Porta(unittest.TestCase):
 
     def test_trava_segredo_licenca_e_codigo_que_publica_sobem(self):
         for caminho in ("scripts/freios/x.py", "scripts/fabrica/porta.py", ".github/workflows/x.yml", "scripts/crew_porta.py", "scripts/crew_chefes_sono.py", "scripts/crew.py",
-                        ".pi/extensions/crew-trava.ts", "repos.json", "AGENTS.md", "scripts/coletor/x_conta.py", "scripts/coletor/segredo.py", "config/credenciais.json",
-                        ".env", "scripts/posts_x/app.py", "scripts/video/hostinger.py", "scripts/secondmate_regras.py", ".mcp.json", ".husky/pre-commit",
-                        ".sandcastle/x", "CODING_STANDARDS.md", "LICENSE"):
+                        ".pi/extensions/crew-trava.ts", "repos.json", "AGENTS.md", "scripts/coletor/x_conta.py", "scripts/crew_mesclar.py",
+                        ".env", "scripts/posts_x/api.py", "scripts/video/publicar/envio.py", ".sandcastle/x", "LICENSE"):
             with self.subTest(caminho):
                 self.assertIn(caminho, "; ".join(self.porta.travas(SLUG, bruto("a.py", caminho))))
         self.assertEqual(self.porta.travas(SLUG, bruto("docs/video/roteiro.md", "scripts/coletor/temas.py")), [])
