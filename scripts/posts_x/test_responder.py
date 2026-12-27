@@ -15,7 +15,13 @@ class ComRascunhos(Base):
     def item(self, numero, horas, **mais):
         momento = marcar.agora_no_fuso(self.pasta) - timedelta(hours=horas)
         link = f"https://x.com/exemplo_ana/status/{numero}"
-        cru = {"id": numero, "link": link, "autor": "exemplo_ana", "texto": "Dois agentes travaram.", "publicado_em": momento.isoformat()}
+        cru = {
+            "id": numero,
+            "link": link,
+            "autor": "exemplo_ana",
+            "texto": "Dois agentes travaram.",
+            "publicado_em": momento.isoformat(),
+        }
         return cru | {"reply": "No mesmo passo?", "quote": "Saber onde parou é o difícil."} | mais
 
     def escrever(self, *itens, dias=0):
@@ -60,18 +66,40 @@ class Lista(ComRascunhos):
         with self.assertRaises(revisar.Recusa):
             responder.registrar(self.pasta, {"id": "1", "o_que": "postei", "tipo": "quote"})
         responder.registrar(self.pasta, {"id": "1", "o_que": "postei", "tipo": "reply"})
-        self.assertEqual(list(responder.dados(self.pasta)["itens"][0]["rascunhos"]), ["quote"])
+        self.assertEqual(self.ids(), ["2"])
+        with self.assertRaises(revisar.Recusa):
+            responder.registrar(self.pasta, {"id": "1", "o_que": "nao_serve"})
+        responder.registrar(self.pasta, {"id": "1", "o_que": "desfazer"})
+        self.assertEqual(self.ids(), ["1", "2"])
+        with self.assertRaises(revisar.Recusa):
+            responder.registrar(self.pasta, {"id": "1", "o_que": "desfazer"})
         responder.registrar(self.pasta, {"id": "2", "o_que": "nao_serve"})
         self.assertEqual(self.ids(), ["1"])
-        um, _, dois = self.anotado()
-        self.assertEqual((um["autor"], um["o_que"], um["tipo"], um["texto"]), ("exemplo_ana", "usei", "reply", "Mudei o texto."))
+        with self.assertRaises(revisar.Recusa):
+            responder.registrar(self.pasta, {"id": "2", "o_que": "desfazer"})
+        um, *_, dois = self.anotado()
+        self.assertEqual(
+            (um["autor"], um["o_que"], um["tipo"], um["texto"]), ("exemplo_ana", "usei", "reply", "Mudei o texto.")
+        )
         self.assertEqual(set(dois), {"id", "autor", "o_que", "quando"})
 
     def test_o_post_vai_completo_e_so_com_imagem_guardada_aqui(self):
-        citado = {"autor": "exemplo_bia", "nome": "Bia", "texto": "Antes.\nDepois.", "imagens": ["https://pbs.twimg.com/a.jpg", "../../x.jpg"]}
-        self.escrever(self.item("1", 1, nome="Ana", foto="0123456789ab.jpg", citado=citado, acima="torto", resposta_a="exemplo_caio"))
+        citado = {
+            "autor": "exemplo_bia",
+            "nome": "Bia",
+            "texto": "Antes.\nDepois.",
+            "imagens": ["https://pbs.twimg.com/a.jpg", "../../x.jpg"],
+        }
+        self.escrever(
+            self.item(
+                "1", 1, nome="Ana", foto="0123456789ab.jpg", citado=citado, acima="torto", resposta_a="exemplo_caio"
+            )
+        )
         [item] = responder.dados(self.pasta)["itens"]
-        self.assertEqual((item["nome"], item["foto"], item["resposta_a"], item["acima"]), ("Ana", "0123456789ab.jpg", "exemplo_caio", None))
+        self.assertEqual(
+            (item["nome"], item["foto"], item["resposta_a"], item["acima"]),
+            ("Ana", "0123456789ab.jpg", "exemplo_caio", None),
+        )
         self.assertEqual((item["citado"]["texto"], item["citado"]["imagens"]), ("Antes.\nDepois.", []))
         pasta = self.pasta.parent / responder.PASTA / "img"
         pasta.mkdir()
@@ -84,14 +112,20 @@ class Lista(ComRascunhos):
         self.escrever(self.item("1", 1), self.item("2", 2), self.item("3", 30))
         arquivo = self.pasta.parent / responder.PASTA / "aviso.json"
         arquivo.write_text(json.dumps({"quando": "q1", "ids": ["1", "2", "3"], "avisados": []}), encoding="utf-8")
-        self.assertEqual(responder.resumo(self.pasta), {"responder": 2, "aviso_responder": {"quando": "q1", "novos": 2}})
+        self.assertEqual(
+            responder.resumo(self.pasta), {"responder": 2, "aviso_responder": {"quando": "q1", "novos": 2}}
+        )
         for numero in ("1", "2"):
             responder.registrar(self.pasta, {"id": numero, "o_que": "nao_serve"})
         self.assertEqual(responder.resumo(self.pasta), {"responder": 0, "aviso_responder": None})
 
     def test_pedido_que_nao_serve_nao_anota_nada(self):
         self.escrever(self.item("1", 1))
-        for pedido in ({"id": "9", "o_que": "nao_serve"}, {"id": "1", "o_que": "curti"}, {"id": "1", "o_que": "usei", "tipo": "reply", "texto": " "}):
+        for pedido in (
+            {"id": "9", "o_que": "nao_serve"},
+            {"id": "1", "o_que": "curti"},
+            {"id": "1", "o_que": "usei", "tipo": "reply", "texto": " "},
+        ):
             with self.assertRaises(revisar.Recusa):
                 responder.registrar(self.pasta, pedido)
         self.assertFalse((self.pasta.parent / responder.PASTA / "retorno.jsonl").exists())
