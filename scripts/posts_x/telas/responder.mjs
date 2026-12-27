@@ -4,7 +4,8 @@ const { document, navigator } = globalThis;
 const NOMES = { reply: "Reply", quote: "Quote" };
 const DE_NOVO = 60e3;
 const escrito = new Map();
-const copias = new Map();
+let copia = null;
+let tentativa = 0;
 let itens = [];
 let falha = false;
 
@@ -24,8 +25,7 @@ const link = (item, tipo, rotulo, classe = "abrir") =>
 const COPIAR = (rotulo) => `<button class="copiar">${rotulo}</button>`;
 function acao(item, tipo) {
   if (tipo !== "quote") return link(item, tipo, "Abrir o reply no X");
-  const copia = copias.get(item.id);
-  if (copia?.texto !== textoDe(item, tipo)) return COPIAR("Copiar o texto") + COMO;
+  if (copia?.id !== item.id || copia.texto !== textoDe(item, tipo)) return COPIAR("Copiar o texto") + COMO;
   if (copia.certo) return link(item, tipo, "Copiado: abrir o post") + COMO;
   return `<p class="falhou" role="alert">Não consegui copiar. Selecione e copie o texto acima.</p>${COPIAR("Tentar copiar")}${link(item, tipo, "Já copiei: abrir o post")}${COMO}`;
 }
@@ -104,25 +104,39 @@ async function postei(id, tipo) {
 function repintarAcao(item, caixa) {
   $(".acao", caixa).innerHTML = acao(item, caixa.dataset.tipo);
 }
+function repintarQuote(id) {
+  const item = itens.find((outro) => outro.id === id);
+  const caixa = document.querySelector(`article[data-id="${id}"] [data-tipo="quote"]`);
+  if (item && caixa) repintarAcao(item, caixa);
+  return caixa;
+}
+function esquecerCopia() {
+  const antes = copia;
+  copia = null;
+  if (antes) repintarQuote(antes.id);
+}
 async function copiar(botao) {
-  const caixa = botao.closest(".rascunho");
-  const item = deQuem(caixa);
+  const item = deQuem(botao);
   const texto = textoDe(item, "quote");
   if (!texto.trim()) {
     avisar("Escreva algo antes de copiar.");
     return;
   }
+  esquecerCopia();
+  const minha = ++tentativa;
   const certo = await Promise.resolve()
     .then(() => navigator.clipboard.writeText(texto))
     .then(
       () => true,
       () => false,
     );
-  copias.set(item.id, { texto, certo });
-  const atual = document.querySelector(`article[data-id="${item.id}"] [data-tipo="quote"]`);
-  if (!atual) return;
-  repintarAcao(item, atual);
-  if (!certo) $("textarea", atual).select();
+  if (minha !== tentativa) {
+    if (certo) esquecerCopia();
+    return;
+  }
+  copia = { id: item.id, texto, certo };
+  const caixa = repintarQuote(item.id);
+  if (caixa && !certo) $("textarea", caixa).select();
 }
 function desfazer(id) {
   $("#aviso").hidden = true;

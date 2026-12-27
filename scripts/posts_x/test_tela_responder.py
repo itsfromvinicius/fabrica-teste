@@ -176,6 +176,24 @@ class Responder(Tela):
         self.pagina.wait_for_selector(f"{caixa} .aberto")
         self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei", "postei", "desfazer"])
 
+    def test_so_o_ultimo_texto_copiado_fica_confirmado(self):
+        self.entrar()
+        self.contexto.grant_permissions(["clipboard-read"])
+        a = 'article[data-id="2006000000000000001"] [data-tipo="quote"]'
+        b = 'article[data-id="2006000000000000002"] [data-tipo="quote"]'
+        self.pagina.fill(f"{a} textarea", "Texto A")
+        self.pagina.fill(f"{b} textarea", "Texto B")
+        for atual, outro, texto in ((a, b, "Texto A"), (b, a, "Texto B"), (a, b, "Texto A")):
+            self.pagina.click(f"{atual} .copiar")
+            self.pagina.wait_for_selector(f"{atual} a")
+            self.assertEqual(self.pagina.locator(f"{outro} a").count(), 0)
+            self.assertEqual(self.pagina.evaluate("navigator.clipboard.readText()"), texto)
+        negada = "{writeText: () => Promise.reject(new Error('negada'))}"
+        self.pagina.evaluate(f"Object.defineProperty(navigator, 'clipboard', {{value: {negada}}})")
+        self.pagina.click(f"{b} .copiar")
+        self.pagina.wait_for_selector(f"{b} .falhou")
+        self.assertEqual(self.pagina.locator(f"{a} a").count(), 0)
+
     def falhar_copia(self, clipboard):
         self.entrar()
         self.pagina.evaluate(f"Object.defineProperty(navigator, 'clipboard', {{value: {clipboard}}})")
