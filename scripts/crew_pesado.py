@@ -143,6 +143,7 @@ def rodar(comando, prioridade, maximo, minimo_gib):
         pid=os.getpid(),
         em=time.time(),
         estado="espera",
+        aceita_leve=True,
         prioridade=prioridade,
         comando=os.path.basename(comando[0]),
         worker=os.environ.get("CREW_AGENT_NAME") or "chief",

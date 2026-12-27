@@ -58,6 +58,19 @@ def entrar(alvo):
         return ficha
 
 
+def conferir_migracao():
+    if not Path(crew.STATE, "leve-v1.ok").is_file():
+        raise Fail("leve", "via desligada até comprovar a migração")
+    with pesado().trava_da_vez():
+        if any(not (f.get("leve") or f.get("aceita_leve")) for f in pesado().fichas()):
+            raise Fail("leve", "ainda há rodada antiga; espere terminar sem remover pedidos")
+
+
+def barrar_sonda_antiga(ficha):
+    barreira = dict(ficha, id=ficha["id"] + "-vez", estado="espera", prioridade="dono", em=0)
+    pesado().gravar(barreira)
+
+
 def reservar(ficha):
     with pesado().trava_da_vez():
         todas = pesado().fichas()
@@ -71,13 +84,17 @@ def reservar(ficha):
             return False
         if livre >= pesado().MEMORIA_GIB and any(x["estado"] == "espera" for x in todas):
             return False
+        if not Path(crew.STATE, "leve-v1.ok").is_file():
+            raise Fail("leve", "via desligada")
+        barrar_sonda_antiga(ficha)
         ficha.update(estado="roda", comeco=time.time())
         pesado().gravar(ficha)
         return True
 
 
 def sair(ficha):
-    Path(pesado().pasta(), ficha["id"] + ".json").unlink(missing_ok=True)
+    for final in (".json", "-vez.json"):
+        Path(pesado().pasta(), ficha["id"] + final).unlink(missing_ok=True)
 
 
 def envolver(alvo, casa):
@@ -138,6 +155,7 @@ def executar(ficha):
     try:
         with tempfile.TemporaryDirectory() as casa, subprocess.Popen(envolver(ficha["alvo"], casa)) as filho:
             ficha["filho"] = filho.pid
+            barrar_sonda_antiga(ficha)
             pesado().gravar(ficha)
             rc = filho.wait()
             rc = 128 - rc if rc < 0 else rc
@@ -150,6 +168,7 @@ def executar(ficha):
 
 def rodar(alvo):
     validar(alvo)
+    conferir_migracao()
     ficha = entrar(alvo)
     try:
         while not reservar(ficha):

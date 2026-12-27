@@ -19,6 +19,7 @@ class Unitarios(unittest.TestCase):
         pasta = tempfile.TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
         self.estado = Path(pasta.name)
+        (self.estado / "leve-v1.ok").touch()
         self.leve = crew.module("crew_leve")
         self.pesado = crew.module("crew_pesado")
         self.livre, self.ocupada = 2304, []
@@ -30,6 +31,39 @@ class Unitarios(unittest.TestCase):
     def pesadas(self, quantas):
         for n in range(quantas):
             self.pesado.gravar(dict(id=str(n), pid=os.getpid(), em=n, prioridade="normal", estado="espera"))
+
+    def test_migracao_exige_liberacao_e_espera_a_antiga_sair_sozinha(self):
+        (self.estado / "leve-v1.ok").unlink()
+        with self.assertRaisesRegex(crew.Fail, "desligada"):
+            self.leve.conferir_migracao()
+        (self.estado / "leve-v1.ok").write_text("ativo")
+        os.makedirs(self.pesado.pasta(), exist_ok=True)
+        self.pesadas(1)
+        with self.assertRaisesRegex(crew.Fail, "antiga"):
+            self.leve.conferir_migracao()
+        (antiga,) = self.pesado.fichas()
+        self.assertEqual(antiga["estado"], "espera")
+        antiga["aceita_leve"] = True
+        self.pesado.gravar(antiga)
+        self.leve.conferir_migracao()
+
+    def test_sonda_antiga_ve_uma_espera_na_frente_mesmo_se_for_do_dono(self):
+        leve = self.leve.entrar(ALVO)
+        self.pesadas(1)
+        antiga = next(f for f in self.pesado.fichas() if f["id"] == "0")
+        antiga.update(prioridade="dono", em=1)
+        self.pesado.gravar(antiga)
+        self.assertTrue(self.leve.reservar(leve))
+        self.livre = 5120
+
+        def primeira():
+            fila = (x for x in self.pesado.fichas() if x["estado"] == "espera")
+            return min(fila, key=self.pesado.ordem)["id"]
+
+        self.assertNotEqual(primeira(), antiga["id"])
+        self.leve.sair(leve)
+        self.assertEqual(primeira(), antiga["id"])
+        self.assertTrue(self.pesado.minha_vez(antiga, 2, 5))
 
     def test_com_13_pesadas_esperando_e_zero_rodando_so_uma_leve_por_vez(self):
         os.makedirs(self.pesado.pasta())
@@ -157,6 +191,8 @@ class Unitarios(unittest.TestCase):
             self.assertEqual(self.pesado.fichas(), [])
             ultima = json.loads((self.estado / "_log/leve.jsonl").read_text().splitlines()[-1])
             self.assertEqual((ultima["alvo"], ultima["pasta"], ultima["rc"]), (ALVO, os.getcwd(), rc))
+            self.assertLess(ultima["espera_s"], 30)
+            self.assertLess(ultima["duracao_s"], 30)
             self.assertEqual("pesado" in saida.getvalue(), bool(rc))
 
     def test_sem_systemd_nao_tenta_rodar_solto(self):
