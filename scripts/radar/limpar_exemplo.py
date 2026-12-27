@@ -9,7 +9,7 @@ from pathlib import Path
 def limpar(pasta, dias, agora):
     if dias < 1:
         raise ValueError("dias precisa ser 1 ou mais")
-    arquivo = pasta / "novidades-exemplo.jsonl"
+    arquivo = (pasta / "novidades-exemplo.jsonl").resolve()
     if not arquivo.exists():
         return 0
     linhas = arquivo.read_bytes().splitlines(keepends=True)

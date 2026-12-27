@@ -33,6 +33,15 @@ class Bordas(unittest.TestCase):
                 self.assertEqual(limpar(self.pasta, 1, agora), 1)
                 self.assertEqual(self.arquivo.read_bytes(), fica)
 
+    def test_atalho_apaga_do_arquivo_de_verdade(self):
+        agora = datetime(2026, 7, 31, tzinfo=timezone.utc)
+        verdadeiro = self.pasta / "verdadeiro.jsonl"
+        verdadeiro.write_bytes(item(agora, timedelta(days=9)))
+        self.arquivo.symlink_to(verdadeiro)
+        self.assertEqual(limpar(self.pasta, 1, agora), 1)
+        self.assertEqual(verdadeiro.read_bytes(), b"")
+        self.assertTrue(self.arquivo.is_symlink())
+
 
 if __name__ == "__main__":
     unittest.main()
