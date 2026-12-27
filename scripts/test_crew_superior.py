@@ -123,6 +123,46 @@ class AberturaDoSuperior(unittest.TestCase):
         base = SESSAO.partition('iniciar("startup");')[0]
         self.assertEqual(self.rodar(base + trecho, EXT.as_uri()), [True] * quantidade)
 
+    def test_superior_explicito_recebe_indice_sem_espacos_nas_pontas(self):
+        (self.pessoal / "preferencias/index.md").write_text(" \t\n  ORBITA  AZUL \n\t ", encoding="utf-8")
+        self.verificar_contexto(
+            """
+            process.env.CREW_CHEFE = process.env.TIME_CHEFE = "chief";
+            iniciar("startup");
+            const texto = turno();
+            console.log(JSON.stringify([texto.endsWith("\\nORBITA  AZUL"), !texto.includes("Sem índice privado")]));
+            """,
+            2,
+        )
+
+    def test_fecha_o_descritor_do_indice_mesmo_com_erro_de_leitura(self):
+        self.verificar_contexto(
+            """
+            const { syncBuiltinESMExports } = await import("node:module");
+            const ler = fs.default.readFileSync;
+            const resultados = [];
+            for (const falha of [false, true]) {
+              let descritor;
+              fs.default.readFileSync = (file, ...args) => {
+                if (typeof file === "number") {
+                  descritor = file;
+                  if (falha) throw new Error("falha simulada");
+                }
+                return ler(file, ...args);
+              };
+              syncBuiltinESMExports();
+              iniciar(falha ? "resume" : "startup");
+              fs.default.readFileSync = ler;
+              syncBuiltinESMExports();
+              let fechado = false;
+              try { fs.fstatSync(descritor); } catch (erro) { fechado = erro.code === "EBADF"; }
+              resultados.push(fechado, turno().includes("CRATERA_47") === !falha);
+            }
+            console.log(JSON.stringify(resultados));
+            """,
+            4,
+        )
+
     def test_painel_de_frente_nao_vira_superior_ao_trocar_sessao(self):
         self.verificar_contexto(
             """
