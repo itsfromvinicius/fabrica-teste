@@ -19,7 +19,7 @@ def ultimas_pecas(P):
     return viol
 
 
-def motion_cheio(P, segs):
+def motion_em_tela_cheia(P, segs):
     fps, teto = P.pd.quadro.fps, P.pd.regras.motion_cheio
     cena, cheio = {}, {}
     for s in segs:
@@ -80,7 +80,7 @@ def regra_pecas(P):
     segs, _ = plano(P)
     rg = P.pd.regras
     v_mapa, (dur, a, b) = mapa_sem_peca(P, segs)
-    v_cheio, partes = motion_cheio(P, segs)
+    v_cheio, partes = motion_em_tela_cheia(P, segs)
     dur = duracao(P, a, b)
     linhas = [f"- Maior espera no mapa com o dono no canto: {dur:.1f} s, de {mmss(saida(P, a))} a {mmss(saida(P, b))} (limite `regras.mapa_sem_peca`: {rg.mapa_sem_peca:.0f} s).",
               f"- Motions: {len(P.motions)}; a última peça de cada um fica pelo menos {rg.ultima_peca:.1f} s em tela (`regras.ultima_peca`).",

@@ -81,18 +81,18 @@ class RitmoDasPecas(unittest.TestCase):
         self.assertIn("0.92 s em tela", ultimas_pecas(_P([_motion(els=[(18.0, 19.0)])]))[0])
 
     def test_motion_em_tela_cheia_tem_teto_por_cena(self):
-        from scripts.video.montar.pecas import motion_cheio
+        from scripts.video.montar.pecas import motion_em_tela_cheia
         P = _P([_motion("cheio"), _motion()])
-        viol, partes = motion_cheio(P, [_seg(0, 0.0, 5, mot=[0]), _seg(0, 5.0, 5, mot=[1]), _seg(0, 10.0, 10, cena=2, mot=[1])])
+        viol, partes = motion_em_tela_cheia(P, [_seg(0, 0.0, 5, mot=[0]), _seg(0, 5.0, 5, mot=[1]), _seg(0, 10.0, 10, cena=2, mot=[1])])
         self.assertEqual(partes, {1: 0.5})
         self.assertIn("cena 1: o motion em tela cheia toma 50% da cena", viol[0])
-        viol, partes = motion_cheio(P, [_seg(0, 0.0, 4, mot=[0]), _seg(0, 4.0, 6)])
+        viol, partes = motion_em_tela_cheia(P, [_seg(0, 0.0, 4, mot=[0]), _seg(0, 4.0, 6)])
         self.assertEqual((viol, partes), ([], {1: 0.4}))
 
     def test_painel_com_o_mapa_de_fundo_nao_conta_como_motion_em_tela_cheia(self):
-        from scripts.video.montar.pecas import motion_cheio
+        from scripts.video.montar.pecas import motion_em_tela_cheia
         P = _P([{**_motion("dono"), "imagem": {"arquivo": "mapa.png"}}])
-        self.assertEqual(motion_cheio(P, [_seg(0, 0.0, 9, mot=[0]), _seg(0, 9.0, 1)]), ([], {}))
+        self.assertEqual(motion_em_tela_cheia(P, [_seg(0, 0.0, 9, mot=[0]), _seg(0, 9.0, 1)]), ([], {}))
 
     def _mapa(self, segs, motions=(), rev=None):
         from scripts.video.montar import pecas
