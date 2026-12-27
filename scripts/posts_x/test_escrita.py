@@ -11,10 +11,11 @@ from scripts.posts_x import __main__, escrita, fila, responder, revisar
 
 def contrato(entrada, cache):
     return {
+        "vencidas": [],
         "pecas": [
             p | {"chave": f"{entrada['versao']}:{p['id']}:{p['texto']}", "avaliacoes": [], "notas": []}
             for p in entrada["pecas"]
-        ]
+        ],
     }
 
 
@@ -91,6 +92,23 @@ class Prova(unittest.TestCase):
         depois = self.ler()
         self.assertIsNone(depois["outras"][1]["pecas"][0]["humana"])
         self.assertEqual(depois["outras"][2]["pecas"][0]["humana"], 4)
+
+    def test_acao_e_resposta_do_dono_nao_alteram_a_agenda(self):
+        dados = self.ler()
+        salvo = self.ler(salvar={"selo": dados["selo"], "acao": "salvos", "atendida": True})
+        self.assertEqual(self.ler()["historico"]["acao"], "salvos")
+        self.assertIs(salvo["atendida"], True)
+        with self.assertRaises(revisar.Recusa):
+            self.ler(salvar={"selo": salvo["selo"], "acao": "aprovar"})
+        self.assertEqual(self.ler(), salvo)
+        self.assertEqual(revisar.ler(self.pasta)["posts"], [self.post])
+
+    def test_arquivo_danificado_nao_e_substituido(self):
+        arquivo = self.pasta / "revisar/escrita.json"
+        arquivo.write_bytes(b"{")
+        with self.assertRaises(revisar.Recusa):
+            self.ler(salvar={"nota": 1})
+        self.assertEqual(arquivo.read_bytes(), b"{")
 
     def test_cli_mostra_mesmo_relatorio(self):
         saida = io.StringIO()

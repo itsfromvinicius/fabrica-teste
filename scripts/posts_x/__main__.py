@@ -17,6 +17,7 @@ from scripts.posts_x import (
     na_tela,
     publicar,
     redes,
+    revisar,
     sininho,
     site,
 )
@@ -160,7 +161,11 @@ def _escrita(args):
     pedido = {"id": args.id, "tipo": args.tipo}
     if args.texto_stdin:
         pedido["texto"] = sys.stdin.read()
-    print(json.dumps(escrita.relatorio(args.pasta, pedido), ensure_ascii=False))
+    try:
+        relatorio = escrita.relatorio(args.pasta, pedido)
+    except revisar.Recusa as erro:
+        sys.exit(str(erro))
+    print(json.dumps(relatorio, ensure_ascii=False))
 
 
 def _argumentos():

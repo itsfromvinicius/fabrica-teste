@@ -83,7 +83,7 @@ function montar(d) {
     ? `<section><b>Pedido na versão anterior</b><p>${limpo(d.pedidos.join("\n"))}</p>
     <label>Foi atendido? <select name="atendida">${opcao("", "—", null)}${opcao("sim", "Sim", d.atendida === true ? "sim" : null)}${opcao("nao", "Não", d.atendida === false ? "nao" : null)}</select></label></section>`
     : "";
-  const vencidas = d.atual.vencidas ?? [];
+  const vencidas = d.atual.vencidas;
   const parecer = {
     ausente: "Sem parecer do revisor para esta versão.",
     vencido: "O parecer anterior venceu.",

@@ -80,6 +80,8 @@ def abrir(pasta, pedido):
         raise revisar.Recusa("Escolha um texto.")
     if tipo in responder.BOTOES:
         return _resposta(pasta, pedido, tipo)
+    if "texto" in pedido:
+        raise revisar.Recusa("Texto avulso só para reply ou quote.")
     if tipo != "post":
         raise revisar.Recusa("Formato desconhecido.")
     return _post(pasta, pedido)
