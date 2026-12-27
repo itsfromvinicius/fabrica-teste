@@ -1,0 +1,48 @@
+import re
+import unicodedata
+
+EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)+")
+TELEFONE = re.compile(
+    r"(?<![\w/])(?:\+\d[\d ()-]{8,}\d|\(\d{2}\)\s?9?\d{4}[ -]?\d{4}|\d{2}\s9\d{4}[ -]?\d{4}"
+    r"|(?:55)?[1-9]\d9\d{4}-?\d{4}|9\d{4}-\d{4})(?!\w)"
+)
+LINK_DE_CONVERSA = re.compile(r"(?i)(wa\.me/|\bphone=)\+?\d{8,15}")
+PERFIL = re.compile(r"(?<![\w@])@\w{1,15}\b")
+LINK_DE_PERFIL = re.compile(r"(?i)\b((?:x|twitter)\.com/)(?!i/)\w{1,15}(?:/status(?:es)?/\d+)?")
+
+
+def dobrar(texto):
+    if texto.isascii():
+        return texto.casefold()
+    decomposto = unicodedata.normalize("NFKD", texto)
+    return "".join(letra for letra in decomposto if not unicodedata.combining(letra)).casefold()
+
+
+LETRAS = {}
+for codigo in (*range(0xC0, 0x530), *range(0x1E00, 0x1F00)):
+    LETRAS[dobrar(chr(codigo))] = LETRAS.get(dobrar(chr(codigo)), "") + chr(codigo)
+
+
+def _letra(letra):
+    return f"[{re.escape(letra)}{LETRAS.get(letra, '')}][\u0300-\u036f]*"
+
+
+def sem_contato(texto):
+    texto = LINK_DE_CONVERSA.sub(r"\1[telefone]", EMAIL.sub("[email]", texto) if "@" in texto else texto)
+    return TELEFONE.sub("[telefone]", texto)
+
+
+def trocador(nomes):
+    nomes = sorted({dobrar(nome.strip()) for nome in nomes if nome.strip()}, key=len, reverse=True)
+    opcoes = "|".join("".join(map(_letra, nome)) for nome in nomes)
+    padrao = re.compile(rf"(?<![^\W_])(?:{opcoes})(?![^\W_])", re.I) if nomes else None
+
+    def trocar(texto):
+        texto = sem_contato(texto)
+        return padrao.sub("[pessoa]", texto) if padrao else texto
+
+    return trocar
+
+
+def sem_perfil(texto):
+    return LINK_DE_PERFIL.sub(r"\1[pessoa]", PERFIL.sub("[pessoa]", texto))
