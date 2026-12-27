@@ -29,7 +29,7 @@ Sai com 0 mesmo com os outros avisos; com 2 quando não consegue ler um arquivo 
 
 def construir_parser():
     parser = argparse.ArgumentParser(
-        prog="python -m scripts.video escrita", description=USO, formatter_class=argparse.RawDescriptionHelpFormatter
+        prog="escrita", description=USO, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("arquivo", help="o texto: .json, .md, .txt ou .html")
     parser.add_argument("--tipo", required=True, choices=conferencia.TIPOS)

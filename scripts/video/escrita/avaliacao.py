@@ -58,7 +58,7 @@ def _validar(item, humano):
         raise ValueError("critério ou origem inválidos")
     nota = item.get("nota")
     if nota is not None and (type(nota) is not int or nota not in range(len(ESCALA))):
-        raise ValueError("nota deve ser inteira de 0 a 5 ou nula")
+        raise ValueError("pontuação inválida: use inteiros entre zero e cinco ou valor nulo")
     if (
         not humano
         and nota is not None
@@ -75,25 +75,118 @@ def _anexar(pecas, item, campo, vencidas):
         vencidas.append(item)
         return
     _validar(item, campo == "notas")
+    if not all(isinstance(item.get(k, ""), str) for k in ("trecho", "justificativa", "alternativa")):
+        raise ValueError("evidência inválida")
     if item.get("trecho") and item["trecho"] not in peca["texto"]:
         raise ValueError("trecho fora da peça")
+    item.setdefault("nota", None)
     peca[campo].append(item)
 
 
-def relatorio(entrada):
+def anotar(entrada, identificador, criterio, nota):
+    selo = chave_peca(entrada, identificador)
+    nova = dict(peca=identificador, criterio=criterio, chave=selo, nota=nota, origem="dono")
+    _validar(nova, True)
+    copia = deepcopy(entrada)
+    anteriores = copia.get("notas", [])
+    copia["notas"] = [n for n in anteriores if (n.get("chave"), n.get("criterio")) != (selo, criterio)] + [nova]
+    return copia
+
+
+def do_codigo(entrada, tipo):
+    from scripts.video.escrita import conferencia, leitura, tabela
+
+    if tipo not in conferencia.TIPOS:
+        raise ValueError("tipo de texto inválido")
+    chaves = _chaves(entrada)
+    textos = {p["id"]: p["texto"] for p in entrada["pecas"]}
+    frases = [f._replace(onde=k) for k, texto in textos.items() for f in leitura.do_texto(texto, tipo=tipo)]
+    resultado = conferencia.conferir(frases, regras=tabela.do_tipo(tipo))
+    return [
+        dict(
+            peca=a.onde,
+            chave=chaves[a.onde],
+            criterio=a.regra,
+            origem="regra",
+            trecho=a.frase,
+            justificativa=a.porque,
+            alternativa=a.melhor,
+            nota=2 if a.melhor.strip() and a.porque.strip() else None,
+        )
+        for a in resultado.avisos
+        if _texto(a.frase) and a.frase in textos.get(a.onde, "")
+    ]
+
+
+def _do_motivo(pecas, chaves, motivo):
+    trecho = motivo.get("trecho")
+    if not _texto(trecho):
+        return None
+    ids = [p["id"] for p in pecas if trecho in p["texto"] and motivo.get("peca", p["id"]) == p["id"]]
+    if len(ids) != 1:
+        return None
+    porque, troca = motivo.get("porque", ""), motivo.get("troca", "")
+    return dict(
+        peca=ids[0],
+        chave=chaves[ids[0]],
+        criterio=motivo.get("criterio", "revisao"),
+        origem="modelo",
+        trecho=trecho,
+        justificativa=porque,
+        alternativa=troca,
+        nota=motivo.get("nota"),
+    )
+
+
+def do_papel(entrada, resposta, chave_revisada):
+    if chave(entrada) != chave_revisada:
+        return []
+    if not isinstance(resposta, dict) or resposta.get("decisao") not in ("passa", "refaz"):
+        raise ValueError("decisão do papel inválida")
+    motivos = resposta.get("motivos")
+    if not isinstance(motivos, list) or not all(isinstance(m, dict) for m in motivos):
+        raise ValueError("motivos do papel inválidos")
+    chaves = _chaves(entrada)
+    itens = [_do_motivo(entrada["pecas"], chaves, motivo) for motivo in motivos]
+    return [item for item in itens if item is not None]
+
+
+def _avaliacoes(entrada, cache):
+    tipo, revisao = entrada.get("codigo"), entrada.get("papel")
+    if tipo is None and revisao is None:
+        return []
+    selo = _selo([chave(entrada), tipo, revisao])
+    if cache is not None and selo in cache:
+        return deepcopy(cache[selo])
+    itens = do_codigo(entrada, tipo) if tipo is not None else []
+    if revisao is not None:
+        if not isinstance(revisao, dict):
+            raise ValueError("parecer inválido")
+        itens.extend(do_papel(entrada, revisao, revisao.get("chave")))
+    if cache is not None:
+        cache[selo] = deepcopy(itens)
+    return itens
+
+
+def relatorio(entrada, cache=None):
     chaves = _chaves(entrada)
     pecas = {p["id"]: dict(p, chave=chaves[p["id"]], avaliacoes=[], notas=[]) for p in _pecas(entrada)}
     vencidas = []
+    for item in _avaliacoes(entrada, cache):
+        _anexar(pecas, item, "avaliacoes", vencidas)
     for campo in ("avaliacoes", "notas"):
         registros = entrada.get(campo, [])
         if not isinstance(registros, list):
             raise ValueError("histórico inválido")
         for item in registros:
             _anexar(pecas, deepcopy(item), campo, vencidas)
+    revisao = entrada.get("papel")
+    selo = chave(entrada)
     return {
         "versao": entrada["versao"],
         "formato": entrada["formato"],
-        "chave": chave(entrada),
+        "chave": selo,
+        "estado_papel": "ausente" if revisao is None else "atual" if revisao.get("chave") == selo else "vencido",
         "pecas": list(pecas.values()),
         "vencidas": vencidas,
     }
