@@ -1,7 +1,7 @@
 name: Ensaio da fila sem agente
 on:
   push:
-    branches: [ensaio/fila-sem-agente]
+    branches: [ensaio/fila723b-roda]
 permissions: {}
 jobs:
   fila:
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [entra, somas]
+        parte: [entra]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     permissions:
