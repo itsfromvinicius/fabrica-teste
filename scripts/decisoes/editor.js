@@ -34,7 +34,12 @@
     const caixa = alvo("nota");
     const vista = globalThis.visualViewport;
     const [largo, alto] = [caixa.offsetWidth, caixa.offsetHeight];
-    const direita = Math.min(vista.width, doc.body.getBoundingClientRect().right - parseFloat(globalThis.getComputedStyle(doc.body).paddingRight) + MARGEM_PX);
+    const direita = Math.min(
+      vista.width,
+      doc.body.getBoundingClientRect().right -
+        parseFloat(globalThis.getComputedStyle(doc.body).paddingRight) +
+        MARGEM_PX,
+    );
     const { x, y } = aberta.lugar || { x: direita / 2, y: vista.height / 3 };
     const abaixo = y + 24;
     const cabe = abaixo + alto + MARGEM_PX <= vista.offsetTop + vista.height;
@@ -56,7 +61,13 @@
     nota.chave = nota.pendente?.chave || "nota-" + (nota.evento || envio.novoEvento());
     if (!globalThis.Anexo) return;
     const minha = aberta;
-    fotos = globalThis.Anexo.montar({ campo: alvo("nota-texto"), onde: alvo("nota-imagens"), solta: alvo("nota"), chave: nota.chave, mudou: mudouFoto });
+    fotos = globalThis.Anexo.montar({
+      campo: alvo("nota-texto"),
+      onde: alvo("nota-imagens"),
+      solta: alvo("nota"),
+      chave: nota.chave,
+      mudou: mudouFoto,
+    });
     if (!nota.pendente) await fotos.carregar(nota.imagens || []);
     minha.pronta = true;
     if (aberta === minha) posicionar();
@@ -73,8 +84,11 @@
     aberta = { nota, lugar, antes: nota.pendente?.recusada ? "" : nota.texto || "" };
     const campo = alvo("nota-texto");
     campo.value = nota.texto || "";
-    alvo("nota-onde").textContent = (numero ? "Nota " + numero + ": " : "Nota em: ") + [nota.elemento, nota.opcao].filter(Boolean).join(" ");
-    alvo("nota-recibo").replaceChildren(...(nota.pendente ? [recibo.naoSaiu(nota.pendente)] : nota.passos ? [recibo.passos(nota.passos, true)] : []));
+    alvo("nota-onde").textContent =
+      (numero ? "Nota " + numero + ": " : "Nota em: ") + [nota.elemento, nota.opcao].filter(Boolean).join(" ");
+    alvo("nota-recibo").replaceChildren(
+      ...(nota.pendente ? [recibo.naoSaiu(nota.pendente)] : nota.passos ? [recibo.passos(nota.passos, true)] : []),
+    );
     alvo("nota-apagar").hidden = !nota.evento;
     alvo("nota").hidden = false;
     montarFotos(nota);
@@ -84,7 +98,15 @@
   }
 
   function guardarRascunho() {
-    envio.guardado(RASCUNHO, JSON.stringify({ ...corpoDa(aberta.nota), texto: alvo("nota-texto").value, chave: aberta.nota.chave, quantas: quantas() }));
+    envio.guardado(
+      RASCUNHO,
+      JSON.stringify({
+        ...corpoDa(aberta.nota),
+        texto: alvo("nota-texto").value,
+        chave: aberta.nota.chave,
+        quantas: quantas(),
+      }),
+    );
   }
 
   function corpoDa(nota) {
@@ -109,7 +131,9 @@
     const texto = alvo("nota-texto").value.trim();
     esconder();
     alvo("nota-texto").blur();
-    return (texto || tem) && (texto !== antes || mexeu) ? [{ ...corpoDa(nota), texto }, nota.velho, { chave: nota.chave, quantas: tem }] : null;
+    return (texto || tem) && (texto !== antes || mexeu)
+      ? [{ ...corpoDa(nota), texto }, nota.velho, { chave: nota.chave, quantas: tem }]
+      : null;
   }
 
   function guardar(anterior) {
@@ -140,7 +164,11 @@
     esconder();
     envio.guardado(RASCUNHO, "");
     if (nota.velho) envio.tirar(nota.velho);
-    const indo = envio.enviar({ tipo: "apagar", caminho: "/api/apagar-nota", corpo: { id: nota.id, evento: nota.evento } });
+    const indo = envio.enviar({
+      tipo: "apagar",
+      caminho: "/api/apagar-nota",
+      corpo: { id: nota.id, evento: nota.evento },
+    });
     gancho.mudou();
     const volta = await indo;
     gancho.dizer(volta.ok ? "Nota apagada ✓" : "Ainda NÃO apaguei a nota");
@@ -152,7 +180,8 @@
       dedo.juntos = evento.isPrimary ? 1 : dedo.juntos + 1;
       if (evento.isPrimary) Object.assign(dedo, { x: evento.clientX, y: evento.clientY, arrastou: false });
     }
-    if (dedo.juntos > 1 || Math.hypot(evento.clientX - dedo.x, evento.clientY - dedo.y) > ARRASTO_PX) dedo.arrastou = true;
+    if (dedo.juntos > 1 || Math.hypot(evento.clientX - dedo.x, evento.clientY - dedo.y) > ARRASTO_PX)
+      dedo.arrastou = true;
   }
 
   function capturar(evento) {
