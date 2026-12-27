@@ -126,6 +126,75 @@ class NoAparelho(unittest.TestCase):
         assert.deepEqual(fila(), []);
         """)
 
+    def test_cancelamento_durante_o_post_preserva_as_notas_e_termina_antes_do_get(self):
+        rodar("""
+        import assert from 'node:assert/strict';
+        const loja = new Map(), pedidos = [], prazos = [];
+        globalThis.localStorage = {getItem:k=>loja.get(k), setItem:(k,v)=>loja.set(k,v)};
+        globalThis.document = {};
+        Object.defineProperty(navigator,'onLine',{value:true});
+        const {lembrar,lembrado}=await import('./nucleo.mjs');
+        const dados={posts:['a','b'].map(id=>({id,partes:[],comentarios:[]}))};
+        const agenda={id:'a',pedido:'p1',dia:'2030-02-02',hora:'14:00',caminho:'api'};
+        const nota={id:'b',notas:[{uid:'n',comentario:'Azul'}]};
+        const vizinha={b:[{uid:'v',comentario:'Verde'}]};
+        lembrar('copia',{dados});
+        lembrar('notas',vizinha);
+        lembrar('fila',[{n:'1',acao:'agendar',corpo:agenda,nuncaFoi:true}]);
+        const prazo=AbortSignal.timeout;
+        AbortSignal.timeout=ms=>{prazos.push(ms);return prazo(ms)};
+        let concluir;
+        globalThis.fetch=async (url,op)=>{
+          pedidos.push([op.method??'GET',url,JSON.parse(op.body??'null')]);
+          if(url==='agendar')return new Promise(resolve=>{concluir=resolve});
+          return Response.json(url==='dados.json'?{...dados,atualizada:true}:{});
+        };
+        const {pedir,desistir,fila,sincronizar}=await import('./envio.mjs');
+        assert.deepEqual(pedidos,[]);
+        const envio=sincronizar();
+        assert.deepEqual(pedidos,[['POST','agendar',agenda]]);
+        assert.equal((await pedir('comentar',nota)).guardado,true);
+        assert.equal(desistir('1'),'duvida');
+        assert.deepEqual(fila().map(x=>x.acao),['tirar','comentar']);
+        concluir(Response.json({}));
+        const resultado=await envio;
+        assert.deepEqual(resultado.foram,['tirar','comentar']);
+        assert.deepEqual(pedidos,[['POST','agendar',agenda],['POST','tirar',{id:'a',anula:'p1'}],
+          ['POST','comentar',nota],['GET','dados.json',null]]);
+        assert.deepEqual(prazos,[10000,10000,10000,5000]);
+        assert.deepEqual(fila(),[]);
+        assert.deepEqual(lembrado('notas'),vizinha);
+        assert.deepEqual(lembrado('copia').dados,{...dados,atualizada:true});
+        """)
+
+    def test_erro_do_proxy_sem_json_repete_so_a_leitura_e_mantem_a_copia(self):
+        rodar("""
+        import assert from 'node:assert/strict';
+        const loja=new Map(), prazos=[], pedidos=[];
+        globalThis.localStorage={getItem:k=>loja.get(k),setItem:(k,v)=>loja.set(k,v)};
+        Object.defineProperty(navigator,'onLine',{value:true});
+        const {lembrar,lembrado}=await import('./nucleo.mjs');
+        const {pedir,sincronizar,fila,SEM_RESPOSTA}=await import('./envio.mjs');
+        const copia={dados:{posts:[]},em:123}, notas={a:[{uid:'x',comentario:'Luz'}]};
+        lembrar('copia',copia);
+        lembrar('notas',notas);
+        const prazo=AbortSignal.timeout;
+        AbortSignal.timeout=ms=>{prazos.push(ms);return prazo(ms)};
+        globalThis.fetch=async (url,op)=>{
+          pedidos.push([op.method??'GET',url,op.cache]);
+          const r=new Response('<html>proxy</html>',{status:url==='agora'?503:502});
+          r.json=()=>{pedidos.push('tentou interpretar HTML');throw Error('HTML')};
+          return r;
+        };
+        assert.deepEqual(await pedir('agora',{id:'a'}),{erro:SEM_RESPOSTA,caiu:true});
+        assert.deepEqual(fila(),[]);
+        await sincronizar();
+        assert.deepEqual(pedidos,[['POST','agora','no-store'],['GET','dados.json','no-store'],['GET','dados.json','no-store']]);
+        assert.deepEqual(prazos,[120000,5000,10000]);
+        assert.deepEqual(lembrado('copia'),copia);
+        assert.deepEqual(lembrado('notas'),notas);
+        """)
+
     def test_recusa_devolve_notas_e_queda_preserva_a_fila(self):
         modulo = TELAS / "envio.mjs"
         rodar(
