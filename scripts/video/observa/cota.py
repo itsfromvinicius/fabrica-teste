@@ -6,7 +6,7 @@ SEMANA = timedelta(days=7)
 PROVEDOR = "claude-bridge/"
 
 
-def instante_utc(texto):
+def em_utc(texto):
     try:
         momento = datetime.fromisoformat(str(texto).replace("Z", "+00:00"))
     except ValueError:
@@ -16,7 +16,7 @@ def instante_utc(texto):
 
 def janela_semanal(caminho):
     janela = (ler_json(caminho).get("janelas") or {}).get("7d") or {}
-    usado, reset = janela.get("usado"), instante_utc(janela.get("reset"))
+    usado, reset = janela.get("usado"), em_utc(janela.get("reset"))
     if isinstance(usado, bool) or not isinstance(usado, (int, float)) or reset is None:
         return None
     return {"usado": usado, "inicio": reset - SEMANA, "reset": reset}
@@ -27,7 +27,7 @@ def peso(sessao):
 
 
 def na_janela(sessao, janela):
-    fim = instante_utc(sessao.get("fim"))
+    fim = em_utc(sessao.get("fim"))
     return bool(fim) and fim >= janela["inicio"] and str(sessao.get("modelo") or "").startswith(PROVEDOR)
 
 
