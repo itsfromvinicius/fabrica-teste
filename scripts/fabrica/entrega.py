@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.freios.registro_texto import linhas_que_valem, valores_de
+from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
 from scripts.freios.segredo import achar_na_linha
 
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -107,7 +107,7 @@ def completar(caminho):
     corpo = Path(caminho).read_text(encoding="utf-8")
     ditas = [linha.texto for linha in linhas_que_valem(corpo)]
     faltam = [f"**{campo}:** {valor}" for campo, valor in DO_REGISTRO.items() if not valores_de(ditas, campo)]
-    if re.search(r"(?i)\balta\b", corpo):
+    if re.search(r"\b(atencao|alta)\b", sem_caixa_nem_acento(corpo)):
         faltam = [linha for linha in faltam if not linha.startswith("**Atenção")]
     if faltam:
         Path(caminho).write_text("\n\n".join([corpo.rstrip(), *faltam]) + "\n", encoding="utf-8")

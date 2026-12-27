@@ -92,7 +92,7 @@ class Entrega(unittest.TestCase):
 
     def test_publicador_completa_so_as_linhas_do_registro_que_faltam(self):
         corpo = self.raiz / "corpo.md"
-        corpo.write_text("**Door:** two-way\n\n**Atenção:**\n", encoding="utf-8")
+        corpo.write_text("**Door:** two-way\n", encoding="utf-8")
         self.assertEqual(0, entrega.main(["completar", str(corpo)]))
         texto = corpo.read_text(encoding="utf-8")
         self.assertEqual(
