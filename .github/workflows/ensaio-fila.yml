@@ -1,0 +1,30 @@
+name: Ensaio da fila sem agente
+on:
+  push:
+    branches: [ensaio/fila-sem-agente]
+permissions: {}
+jobs:
+  fila:
+    name: ${{ matrix.parte }}
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [entra, somas]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      checks: write
+      actions: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PRINCIPAL: ensaio-fila-base2
+          PARTE: ${{ matrix.parte }}
+        run: python3 -u -m scripts.ensaio_fila
