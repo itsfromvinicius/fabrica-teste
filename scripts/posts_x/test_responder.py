@@ -1,7 +1,9 @@
 import json
 import threading
+from unittest import mock
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import timedelta
 from pathlib import Path
 
@@ -82,6 +84,29 @@ class Lista(ComRascunhos):
             (um["autor"], um["o_que"], um["tipo"], um["texto"]), ("exemplo_ana", "usei", "reply", "Mudei o texto.")
         )
         self.assertEqual(set(dois), {"id", "autor", "o_que", "quando"})
+
+    def test_toques_sobrepostos_no_mesmo_cartao_so_um_decide(self):
+        self.escrever(self.item("1", 1), self.item("2", 2))
+        responder.registrar(self.pasta, {"id": "1", "o_que": "usei", "tipo": "reply", "texto": "Oi."})
+        anotar, chegaram, solta = responder._anotar, threading.Event(), threading.Event()
+
+        def devagar(pasta, linha):
+            if linha["o_que"] == "postei":
+                chegaram.set()
+                solta.wait(5)
+            return anotar(pasta, linha)
+
+        with mock.patch.object(responder, "_anotar", devagar), ThreadPoolExecutor(2) as juntos:
+            postei = juntos.submit(responder.registrar, self.pasta, {"id": "1", "o_que": "postei", "tipo": "reply"})
+            self.assertTrue(chegaram.wait(5))
+            nao = juntos.submit(responder.registrar, self.pasta, {"id": "1", "o_que": "nao_serve"})
+            self.assertEqual(wait([nao], 0.3).done, set())
+            solta.set()
+            postei.result(5)
+            with self.assertRaises(revisar.Recusa):
+                nao.result(5)
+        responder.registrar(self.pasta, {"id": "2", "o_que": "nao_serve"})
+        self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei", "postei", "nao_serve"])
 
     def test_o_post_vai_completo_e_so_com_imagem_guardada_aqui(self):
         citado = {

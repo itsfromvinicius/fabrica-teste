@@ -136,14 +136,17 @@ class Responder(Tela):
             self.destino(numero, "reply"), ("/intent/post", {"in_reply_to": numero, "text": "Mudei & pronto?"})
         )
         quote = f'article[data-id="{numero}"] [data-tipo="quote"]'
-        self.assertEqual(self.pagina.get_attribute(f"{quote} a", "href"), f"https://x.com/exemplo_ana/status/{numero}")
-        self.assertIn("Repostar > Citar e cole", self.pagina.inner_text(f"{quote} .como"))
         self.contexto.grant_permissions(["clipboard-read"])
         self.pagina.fill(f"{quote} textarea", "Citação editada & pronta")
+        self.assertEqual(self.pagina.locator(f"{quote} a").count(), 0)
+        self.pagina.click(f"{quote} .copiar")
+        self.pagina.wait_for_selector(f"{quote} a")
+        self.assertEqual(self.pagina.evaluate("navigator.clipboard.readText()"), "Citação editada & pronta")
+        self.assertEqual(self.pagina.get_attribute(f"{quote} a", "href"), f"https://x.com/exemplo_ana/status/{numero}")
+        self.assertIn("Repostar > Citar e cole", self.pagina.inner_text(f"{quote} .como"))
         with self.pagina.expect_popup() as citada:
             self.pagina.click(f"{quote} a")
         citada.value.close()
-        self.assertEqual(self.pagina.evaluate("navigator.clipboard.readText()"), "Citação editada & pronta")
         self.pagina.wait_for_selector(f"{quote} .aberto")
         with self.pagina.expect_popup() as aberta:
             self.pagina.click(f'article[data-id="{numero}"] [data-tipo="reply"] a')
@@ -172,6 +175,34 @@ class Responder(Tela):
         self.artigos(2)
         self.pagina.wait_for_selector(f"{caixa} .aberto")
         self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei", "postei", "desfazer"])
+
+    def falhar_copia(self, clipboard):
+        self.entrar()
+        self.pagina.evaluate(f"Object.defineProperty(navigator, 'clipboard', {{value: {clipboard}}})")
+        abertas = []
+        self.contexto.on("page", lambda pagina: abertas.append(pagina))
+        quote = 'article[data-id="2006000000000000001"] [data-tipo="quote"]'
+        self.pagina.click(f"{quote} .copiar")
+        self.pagina.wait_for_selector(f"{quote} .falhou")
+        selecao = "e => e.value.slice(e.selectionStart, e.selectionEnd)"
+        self.assertEqual(self.pagina.eval_on_selector(f"{quote} textarea", selecao), "Saber onde parou é o difícil.")
+        self.pagina.wait_for_timeout(7500)
+        self.assertTrue(self.pagina.is_visible(f"{quote} .falhou"))
+        self.assertEqual(abertas, [])
+        self.assertEqual(list(self.pasta.parent.rglob("retorno.jsonl")), [])
+        self.foto("responder-7-nao-copiou")
+        with self.pagina.expect_popup() as manual:
+            self.pagina.click(f"{quote} a")
+        manual.value.close()
+        self.pagina.wait_for_selector(f"{quote} .aberto")
+        self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei"])
+
+    def test_sem_area_de_transferencia_nao_abre_nem_anota_sozinho(self):
+        self.falhar_copia("undefined")
+
+    def test_copia_negada_depois_do_toque_nao_abre_nem_anota_sozinho(self):
+        negada = "{writeText: () => new Promise((_, nao) => setTimeout(() => nao(new Error('negada')), 300))}"
+        self.falhar_copia(negada)
 
     def test_nao_serve_tira_da_lista_e_ate_esvaziar(self):
         self.entrar()

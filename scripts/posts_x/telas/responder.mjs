@@ -4,6 +4,7 @@ const { document, navigator } = globalThis;
 const NOMES = { reply: "Reply", quote: "Quote" };
 const DE_NOVO = 60e3;
 const escrito = new Map();
+const copias = new Map();
 let itens = [];
 let falha = false;
 
@@ -16,12 +17,21 @@ function endereco(item, tipo) {
   if (tipo === "quote") return item.link;
   return `https://x.com/intent/post?in_reply_to=${encodeURIComponent(item.id)}&text=${encodeURIComponent(textoDe(item, tipo))}`;
 }
-const ABRIR = { reply: "Abrir o reply no X", quote: "Copiar e abrir o post" };
-const COMO = { reply: "", quote: '<p class="como">No X, toque em Repostar &gt; Citar e cole</p>' };
+const COMO = '<p class="como">No X, toque em Repostar &gt; Citar e cole</p>';
 const ABERTO = '<p class="aberto"><span>Aberto no X</span><button data-a="postei">Postei</button></p>';
+const link = (item, tipo, rotulo, classe = "abrir") =>
+  `<a class="${classe}" href="${limpo(endereco(item, tipo))}" target="_blank" rel="noopener noreferrer">${rotulo}</a>`;
+const COPIAR = (rotulo) => `<button class="copiar">${rotulo}</button>`;
+function acao(item, tipo) {
+  if (tipo !== "quote") return link(item, tipo, "Abrir o reply no X");
+  const copia = copias.get(item.id);
+  if (copia?.texto !== textoDe(item, tipo)) return COPIAR("Copiar o texto") + COMO;
+  if (copia.certo) return link(item, tipo, "Copiado: abrir o post") + COMO;
+  return `<p class="falhou" role="alert">Não consegui copiar. Selecione e copie o texto acima.</p>${COPIAR("Tentar copiar")}${link(item, tipo, "Já copiei: abrir o post")}${COMO}`;
+}
 const bloco = (item, tipo) => `<div class="rascunho" data-tipo="${tipo}">
   <label><span class="selo">${NOMES[tipo]}</span><textarea rows="3" maxlength="280">${limpo(textoDe(item, tipo))}</textarea></label>
-  <a class="abrir" href="${limpo(endereco(item, tipo))}" target="_blank" rel="noopener noreferrer">${ABRIR[tipo]}</a>${COMO[tipo]}${item.abertos.includes(tipo) ? ABERTO : ""}</div>`;
+  <div class="acao">${acao(item, tipo)}</div>${item.abertos.includes(tipo) ? ABERTO : ""}</div>`;
 const foto = (nome, classe) => `<img class="${classe}" src="responder/img/${limpo(nome)}" alt="">`;
 const midia = (post) => {
   const capas = post.imagens.map((nome) => foto(nome, "anexo")).join("");
@@ -91,13 +101,28 @@ async function anotar(corpo) {
 async function postei(id, tipo) {
   if (await anotar({ id, o_que: "postei", tipo })) avisar("Postado: saiu da lista.", id);
 }
-function copiar(texto) {
-  const falhou = () => avisar("Não consegui copiar. Selecione o texto e copie.");
-  if (!navigator.clipboard) {
-    falhou();
+function repintarAcao(item, caixa) {
+  $(".acao", caixa).innerHTML = acao(item, caixa.dataset.tipo);
+}
+async function copiar(botao) {
+  const caixa = botao.closest(".rascunho");
+  const item = deQuem(caixa);
+  const texto = textoDe(item, "quote");
+  if (!texto.trim()) {
+    avisar("Escreva algo antes de copiar.");
     return;
   }
-  navigator.clipboard.writeText(texto).catch(falhou);
+  const certo = await Promise.resolve()
+    .then(() => navigator.clipboard.writeText(texto))
+    .then(
+      () => true,
+      () => false,
+    );
+  copias.set(item.id, { texto, certo });
+  const atual = document.querySelector(`article[data-id="${item.id}"] [data-tipo="quote"]`);
+  if (!atual) return;
+  repintarAcao(item, atual);
+  if (!certo) $("textarea", atual).select();
 }
 function desfazer(id) {
   $("#aviso").hidden = true;
@@ -111,10 +136,10 @@ document.addEventListener("input", (e) => {
   const item = deQuem(caixa);
   const { tipo } = caixa.dataset;
   escrito.set(`${item.id}:${tipo}`, e.target.value);
-  $(".abrir", caixa).href = endereco(item, tipo);
+  repintarAcao(item, caixa);
 });
 function abrirNoX(abrir, e) {
-  const { tipo } = abrir.parentElement.dataset;
+  const { tipo } = abrir.closest(".rascunho").dataset;
   const item = deQuem(abrir);
   const texto = textoDe(item, tipo);
   if (!texto.trim()) {
@@ -122,13 +147,14 @@ function abrirNoX(abrir, e) {
     avisar("Escreva algo antes de abrir o X.");
     return;
   }
-  if (tipo === "quote") copiar(texto);
   setTimeout(() => anotar({ id: item.id, o_que: "usei", tipo, texto }), 0);
 }
 document.addEventListener("click", (e) => {
   if (e.target.closest('.abrir, .nao, [data-a="postei"]')) document.activeElement?.blur();
   const abrir = e.target.closest(".abrir");
+  const botaoCopiar = e.target.closest(".copiar");
   if (abrir) abrirNoX(abrir, e);
+  else if (botaoCopiar) copiar(botaoCopiar);
   else if (e.target.closest('[data-a="postei"]')) {
     postei(deQuem(e.target).id, e.target.closest(".rascunho").dataset.tipo);
   } else if (e.target.closest('[data-a="desfazer"]')) {

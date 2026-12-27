@@ -151,6 +151,11 @@ def _desfazer(pasta, numero):
 
 
 def registrar(pasta, pedido):
+    with guarda.tranca(guarda.pasta_privada(pasta.parent / PASTA) / "toques"):
+        return _decidir(pasta, pedido)
+
+
+def _decidir(pasta, pedido):
     if pedido.get("o_que") == "desfazer":
         return _desfazer(pasta, str(pedido.get("id")))
     item = next((item for item in dados(pasta)["itens"] if item["id"] == pedido.get("id")), None)
