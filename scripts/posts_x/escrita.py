@@ -76,17 +76,22 @@ def _versao(base, versao, dados, cache):
     }
 
 
-def _comentarios(post, versao):
-    return [n["comentario"] for n in post.get("comentarios", []) if n.get("versao") == versao and n.get("comentario")]
-
-
-def _ultimo_pedido(post, anteriores):
-    for v in anteriores:
-        if type(v["n"]) is int:
-            pedidos = _comentarios(post, v["n"])
-            if pedidos:
-                return v["n"], pedidos
-    return None, []
+def _ultimo_pedido(post, anteriores, meta):
+    origens = {v["n"] for v in anteriores if type(v["n"]) is int}
+    fila = post.get("comentarios", [])
+    if not fila or fila[-1].get("versao") not in origens:
+        return None, [], None
+    origem = fila[-1]["versao"]
+    quando = fila[-1].get("quando")
+    inicio = len(fila) - 1
+    while quando and inicio:
+        anterior = fila[inicio - 1]
+        if anterior.get("versao") != origem or anterior.get("quando") != quando:
+            break
+        inicio -= 1
+    lote = fila[inicio:]
+    pedidos = [n["comentario"] for n in lote if n.get("comentario")]
+    return origem, pedidos, _hash([meta, origem, inicio, lote]) if pedidos else None
 
 
 def _salvar(dados, pedido, versoes, estado):
@@ -136,8 +141,7 @@ def _montar(pasta, pedido):
 
     versoes = [emitir(v) for v in [base, *anteriores]]
     meta = historico.identidade(post["id"], base["n"], fonte.inteiro(base))
-    origem, pedidos = _ultimo_pedido(post, anteriores)
-    comentario = _hash([meta, pedidos]) if pedidos else None
+    origem, pedidos, comentario = _ultimo_pedido(post, anteriores, meta)
 
     def revisao():
         return _hash(
@@ -145,8 +149,7 @@ def _montar(pasta, pedido):
                 post["id"],
                 formato,
                 versoes,
-                origem,
-                pedidos,
+                comentario,
                 dados["metas"].get(meta),
                 dados["atendidas"].get(comentario),
             ]

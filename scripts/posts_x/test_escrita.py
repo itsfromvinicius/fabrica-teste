@@ -93,6 +93,41 @@ class Prova(unittest.TestCase):
             self.assertEqual("".join(p[1] for p in partes), d["atual"]["leitura"])
         self.assertEqual(revisar.ler(self.pasta)["posts"], [self.post])
 
+    def test_ultimo_lote_recebido_vence_mesmo_quando_veio_de_versao_antiga(self):
+        self.post["versoes"].append({"n": 3, "texto": "Hoje"})
+        self.post["comentarios"] = [
+            {"versao": 1, "comentario": "Antigo", "quando": "08:00"},
+            {"versao": 2, "comentario": "Outro", "quando": "10:00"},
+            {"versao": 1, "comentario": "Luz", "quando": "09:00"},
+            {"versao": 1, "comentario": "Cor", "quando": "09:00"},
+        ]
+        self.gravar()
+        d = self.ler(versao=3)
+        self.assertEqual((d["origem_pedido"], d["pedidos"]), (1, ["Luz", "Cor"]))
+
+    def test_atendida_nao_migra_entre_pedidos_identicos_e_nem_apaga_decisao(self):
+        self.post["versoes"].append({"n": 3, "texto": "Hoje"})
+        nota = {"versao": 1, "comentario": "Luz", "quando": "09:00", "uid": "a"}
+        self.post["comentarios"] = [nota]
+        self.gravar()
+        salvo = self.ler(versao=3, salvar={"atendida": True, "selo": self.ler(versao=3)["selo"]})
+        arquivo = self.pasta / "revisar/escrita.json"
+        antes = arquivo.read_bytes()
+        for origem in (1, 2):
+            self.post["comentarios"] = [nota, nota | {"versao": origem, "quando": "10:00", "uid": "b"}]
+            self.gravar()
+            novo = self.ler(versao=3)
+            self.assertEqual(novo["origem_pedido"], origem)
+            self.assertEqual(novo["pedidos"], ["Luz"])
+            self.assertIsNone(novo["atendida"])
+            self.assertNotEqual(novo["selo"], salvo["selo"])
+            with self.assertRaises(revisar.Recusa):
+                self.ler(versao=3, salvar={"atendida": False, "selo": salvo["selo"]})
+            self.assertEqual(arquivo.read_bytes(), antes)
+        self.post["comentarios"] = [nota]
+        self.gravar()
+        self.assertIs(self.ler(versao=3)["atendida"], True)
+
     def test_nota_editavel_e_limites(self):
         for nota in (True, -1, 6, 2.5, "3"):
             with self.subTest(nota), self.assertRaises(revisar.Recusa):
