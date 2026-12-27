@@ -70,6 +70,19 @@ class TestLegenda(unittest.TestCase):
         self.assertEqual((e["n_capitulos"], e["primeiro_capitulo_s"]), (3, 60))
         self.assertEqual(legenda.estrutura([], 600)["n_capitulos"], 0)
 
+    def test_analise_reparte_so_a_fala_e_mantem_os_arredondamentos(self):
+        fala = [trecho(0, "[soft wind] " + "orbit " * 19, 2.46), trecho(20.96, "[Music] subscribe", 1)]
+        capitulos = [{"inicio_s": 5}, {"inicio_s": 11}]
+        dados = legenda.analisar(fala, {"duracao_s": 25, "titulo": "Orbit wind storm", "capitulos": capitulos})
+        self.assertEqual(dados["ritmo"], {"palavras": 20, "ppm_bruto": 48, "ppm_de_fala": 347, "fala_s": 3.5})
+        self.assertEqual(dados["gancho"]["repete_o_titulo"], 0.33)
+        self.assertEqual(dados["chamadas"][0]["pos_pct"], 84)
+        self.assertEqual(dados["estrutura"], {"n_capitulos": 2, "primeiro_capitulo_s": 6, "capitulo_mediano_s": 14})
+
+    def test_capitulo_unico_sem_duracao(self):
+        dados = legenda.analisar([], {"capitulos": [{"inicio_s": 0}]})
+        self.assertEqual(dados["estrutura"], {"n_capitulos": 1, "primeiro_capitulo_s": None, "capitulo_mediano_s": 0})
+
     def test_analisar_junta_tudo(self):
         r = legenda.analisar(TRECHOS, {"titulo": "How to build agents", "duracao_s": 120, "capitulos": []})
         self.assertEqual(set(r), {"ritmo", "gancho", "chamadas", "fechamento", "estrutura"})
