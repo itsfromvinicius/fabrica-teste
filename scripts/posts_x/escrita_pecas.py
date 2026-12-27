@@ -52,7 +52,7 @@ def _post(pasta, pedido):
         raise revisar.Recusa("O texto mudou. Atualize antes de avaliar.")
     formato = "fio" if atual.get("resposta") else "post"
     dados = {k: post[k] for k in ("titulo", "cta", "texto_arte", "acao_pedida") if k in post}
-    antes = list(reversed(post["versoes"][:-1]))
+    antes = [dados | v for v in reversed(post["versoes"][:-1])]
     return post, formato, dados | atual, [*antes, *_variantes(post)]
 
 
@@ -65,13 +65,14 @@ def _resposta(pasta, pedido, tipo):
     texto = pedido.get("texto", base)
     if not isinstance(texto, str) or not 0 < len(texto.strip()) <= responder.MAIOR_TEXTO:
         raise revisar.Recusa("Confira o tamanho do rascunho.")
-    variantes = [{"n": "base", "rotulo": "Antes de editar", "texto": base}] if texto != base else []
+    variantes = [{"n": tipo, "rotulo": "Antes de editar", "texto": base}] if texto != base else []
     for i, op in enumerate(opcoes, 1):
         if isinstance(op, dict) and op.get("texto") and op["texto"] not in (base, texto):
             variantes.append(
                 {"n": str(op.get("versao") or f"{tipo}-{i}"), "rotulo": f"Opção {i}", "texto": op["texto"]}
             )
-    return item, tipo, {"n": tipo, "texto": texto}, variantes
+    numero = tipo if texto == base else f"{tipo}-editada"
+    return item, tipo, {"n": numero, "texto": texto}, variantes
 
 
 def abrir(pasta, pedido):

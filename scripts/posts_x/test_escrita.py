@@ -1,6 +1,7 @@
 import io
 import json
 import tempfile
+from importlib.util import find_spec
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -9,13 +10,16 @@ from unittest.mock import patch
 from scripts.posts_x import __main__, escrita, fila, responder, revisar
 
 
+avaliar = escrita.avaliar
+
+
 def contrato(entrada, cache):
+    if find_spec("scripts.video.escrita.avaliacao"):
+        return avaliar(entrada | {"codigo": None}, cache)
+    grupo = json.dumps([entrada["versao"], entrada["pecas"]])
     return {
         "vencidas": [],
-        "pecas": [
-            p | {"chave": f"{entrada['versao']}:{p['id']}:{p['texto']}", "avaliacoes": [], "notas": []}
-            for p in entrada["pecas"]
-        ],
+        "pecas": [p | {"chave": f"{grupo}:{p['id']}", "avaliacoes": [], "notas": []} for p in entrada["pecas"]],
     }
 
 
@@ -73,7 +77,8 @@ class Prova(unittest.TestCase):
             self.ler(salvar=gravar)
         nova = self.ler(versao=3)
         self.assertIsNone(nova["atual"]["pecas"][1]["humana"])
-        self.assertEqual(nova["outras"][0]["pecas"][0]["humana"], 5)
+        anterior = nova["outras"][0]["pecas"]
+        self.assertEqual(next(p["humana"] for p in anterior if p["id"] == "gancho"), 5)
 
     def test_nota_editavel_e_limites(self):
         for nota in (True, -1, 6, 2.5, "3"):
@@ -119,9 +124,14 @@ class Prova(unittest.TestCase):
     def test_reply_e_quote_separados_sem_alterar_rascunho(self):
         item = {"id": "a", "texto": "Qual?", "rascunhos": {"reply": "Uma", "quote": "Outra"}}
         with patch.object(responder, "dados", return_value={"itens": [item]}):
+            original = self.ler(tipo="reply")
+            self.ler(tipo="reply", salvar={"peca": "gancho", "nota": 0, "selo": original["selo"]})
             novo = self.ler(tipo="reply", texto="Editada")
+            self.assertIsNone(novo["atual"]["pecas"][0]["humana"])
+            self.assertEqual(novo["outras"][0]["pecas"][0]["humana"], 0)
             self.assertEqual(novo["outras"][0]["pecas"][0]["texto"], "Uma")
             self.ler(tipo="reply", texto="Editada", salvar={"peca": "gancho", "nota": 3, "selo": novo["selo"]})
+            self.assertEqual(self.ler(tipo="reply")["atual"]["pecas"][0]["humana"], 0)
             self.assertIsNone(self.ler(tipo="quote")["atual"]["pecas"][0]["humana"])
             self.assertEqual(item["rascunhos"]["reply"], "Uma")
             with self.assertRaises(revisar.Recusa):
