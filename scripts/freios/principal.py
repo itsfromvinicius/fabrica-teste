@@ -207,9 +207,14 @@ def marcar_o_conferido(args, raiz):
         sequencia.marcar(raiz)
 
 
+def _configurar_saida():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+
 def main(argv=None):
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    _configurar_saida()
     args = ler_argumentos(argv)
     if args.mensagem:
         return conferir_mensagem(args.mensagem)
