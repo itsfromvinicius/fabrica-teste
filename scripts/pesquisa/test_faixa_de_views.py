@@ -11,6 +11,7 @@ class TestFaixaDeViews(unittest.TestCase):
             (1_000, "medio"),
             (99_999, "medio"),
             (100_000, "grande"),
+            (100_001, "grande"),
         ]
         for views, esperado in casos:
             with self.subTest(views=views):
