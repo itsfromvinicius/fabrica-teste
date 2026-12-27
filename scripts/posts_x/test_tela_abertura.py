@@ -1,0 +1,94 @@
+import shutil
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts.posts_x import app, casca, test_tela_pagina
+
+
+class Versao(unittest.TestCase):
+    def test_troca_toda_a_tela_se_mudar_um_arquivo_ou_a_barra_mas_nao_por_dados(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            casa = Path(pasta)
+            telas = shutil.copytree(Path(__file__).with_name("telas"), casa / "telas")
+            sw = telas / "sw.js"
+            anterior = casca.ler(casa, sw)
+            (telas / "dados.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(casca.ler(casa, sw), anterior)
+            for nome in (
+                "app.mjs",
+                "envio.mjs",
+                "base.css",
+                "index.html",
+                "franklin.woff2",
+                "icone.png",
+                "manifest.webmanifest",
+            ):
+                arquivo = telas / nome
+                arquivo.write_bytes(arquivo.read_bytes() + b" ")
+                nova = casca.ler(casa, sw)
+                self.assertNotEqual(anterior, nova, nome)
+                anterior = nova
+            (casa / "barra.json").write_text('{"script":"/barra.js"}', encoding="utf-8")
+            self.assertNotEqual(anterior, casca.ler(casa, sw))
+            self.assertIn(b"/barra.js", casca.ler(casa, telas / "index.html"))
+            self.assertNotIn(b"/barra.js", casca.ler(casa, telas / "app.mjs"))
+
+
+class Abertura(test_tela_pagina.Tela):
+    def instalar(self):
+        self.lembrar("api")
+        self.abrir()
+        self.pagina.wait_for_function("navigator.serviceWorker.controller", timeout=20000)
+
+    def test_se_so_a_primeira_leitura_cair_a_segunda_ja_abre_o_post(self):
+        self.pagina.route("**/dados.json", lambda rota: rota.abort(), times=1)
+        self.abrir()
+        self.ve(".papel", "A thread about my home agents.")
+        self.assertEqual(self.enviados(), [])
+
+    def test_se_a_leitura_cair_tenta_uma_vez_e_depois_oferece_o_botao(self):
+        falhas = []
+
+        def interromper(rota):
+            falhas.append(rota.request.method)
+            rota.abort()
+
+        self.pagina.route("**/dados.json", interromper)
+        self.pagina.goto(f"http://127.0.0.1:{self.servidor.server_port}/app/")
+        self.ve("#app", "Sem internet ou servidor sem resposta.")
+        self.assertEqual(falhas, ["GET", "GET"])
+        self.pagina.unroute("**/dados.json")
+        self.pagina.locator('#app button[data-a="tentar"]').tap()
+        self.ve(".papel", "A thread about my home agents.")
+        self.assertEqual(self.enviados(), [])
+
+    def test_reabre_sem_buscar_a_tela_e_espera_a_lista_nova_para_liberar(self):
+        self.instalar()
+        self.versao(texto="Another text that he never read.")
+        liberar = threading.Event()
+        buscar = app.Pedido.do_GET
+        pedidos = []
+
+        def rede(pedido):
+            pedidos.append(pedido.path)
+            if pedido.path == "/app/dados.json":
+                liberar.wait(10)
+            buscar(pedido)
+
+        with patch.object(app.Pedido, "do_GET", rede):
+            try:
+                self.pagina.goto(self.pagina.url + "?so=a", wait_until="commit")
+                self.ve(".papel", "A thread about my home agents.")
+                self.assertFalse(set(pedidos) & {"/app/?so=a", "/app/app.mjs", "/app/mesa.mjs", "/app/base.css"})
+                self.ve("body", "Atualizando")
+                self.assertTrue(self.pagina.locator(".mesa").evaluate("m => !!m.closest('[inert]')"))
+                self.foto("abertura-atualizando")
+            finally:
+                liberar.set()
+            self.ve(".papel", "Another text that he never read.")
+            self.tocar("marcar")
+            self.aviso("Não marquei nem postei")
+            self.assertIsNone(self.estado_na_fila())

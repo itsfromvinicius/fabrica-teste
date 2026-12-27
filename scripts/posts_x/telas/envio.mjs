@@ -65,7 +65,7 @@ async function falar(caminho, opcoes, espera) {
     const r = await fetch(caminho, { ...opcoes, cache: "no-store", signal: AbortSignal.timeout(espera) });
     if (r.status >= 500 && !r.headers.get("Content-Type")?.includes("json")) return { caiu: true };
     const dados = await r.json();
-    return r.ok ? { dados } : { erro: dados.erro ?? "não deu certo" };
+    return r.ok ? { dados } : { erro: dados.erro ?? `O servidor respondeu com erro ${r.status}` };
   } catch {
     return { caiu: true };
   }
@@ -159,9 +159,16 @@ async function esvaziar() {
 }
 
 let correndo = null;
+async function lerDados() {
+  const primeira = await falar("dados.json", {}, ESPERA / 2);
+  return primeira.caiu && navigator.onLine ? falar("dados.json", {}, ESPERA) : primeira;
+}
+let abertura = globalThis.document && !fila().length ? lerDados() : null;
 async function sincronizarUmaVez() {
+  const adiantada = !fila().length && abertura;
+  abertura = null;
   const envio = await esvaziar();
-  const lido = envio.caiu ? envio : await falar("dados.json", {}, ESPERA);
+  const lido = envio.caiu ? envio : await (adiantada || lerDados());
   S.semRede = Boolean(lido.caiu);
   if (lido.dados) lembrar("copia", { dados: lido.dados, em: Date.now() });
   return { recusas: envio.recusas, foram: envio.foram, dados: lido.dados && montar(lido.dados), erro: lido.erro };
