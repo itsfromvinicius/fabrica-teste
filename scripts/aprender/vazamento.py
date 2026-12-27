@@ -157,6 +157,8 @@ def _novas(lados, base):
     if not (base and len(lados) > 1):
         return novas_na_branch
     ainda_fora_da_main = set(acrescidas(base))
+    if not _git("diff", "--name-only", f"{base}...HEAD", "--", AREA).strip():
+        return ainda_fora_da_main
     return novas_na_branch & ainda_fora_da_main
 
 

@@ -279,6 +279,14 @@ class Vazamento(unittest.TestCase):
         self.escrever(self.repo / "scripts/aprender/outra.md", INVENTADO)
         self.recusado(self.commitar("c", REAL), "scripts/aprender/nota.md:1: frase de mensagem real")
 
+    def test_merge_confere_tudo_quando_a_branch_ainda_nao_tocou_a_area(self):
+        self.git("checkout", "-q", "-b", "lado")
+        self.commitar("c", INVENTADO, onde="scripts/aprender/do-lado.md", config=SEM_GANCHO)
+        self.git("checkout", "-q", "-b", "voz", "origin/main")
+        self.aceito(self.commitar("c", REAL, onde="scripts/outro.md"))
+        feito = self.git("-c", "core.hooksPath=.githooks", "merge", "-q", "--no-edit", "lado")
+        self.recusado(feito, "scripts/outro.md:1: frase de mensagem real")
+
     def test_contagem_de_um_digito_nao_e_frase_mas_numero_comprido_e(self):
         self.escrever(
             self.persona / "bruto/ia.jsonl", [{"texto": "gavetas 1, 2, 3, 4"}, {"texto": "ramal 55 11 90000 1234"}]
