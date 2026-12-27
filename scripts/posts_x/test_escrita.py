@@ -105,6 +105,29 @@ class Prova(unittest.TestCase):
         d = self.ler(versao=3)
         self.assertEqual((d["origem_pedido"], d["pedidos"]), (1, ["Luz", "Cor"]))
 
+    def test_so_o_ultimo_lote_contiguo_da_origem_recebida(self):
+        self.post["versoes"].append({"n": 3, "texto": "Hoje"})
+        for primeira, ultima, hora in ((1, 2, "10:00"), (2, 1, "10:00"), (1, 1, "09:00")):
+            with self.subTest(primeira=primeira, ultima=ultima, hora=hora):
+                self.post["comentarios"] = [
+                    {"versao": primeira, "comentario": "Fora", "quando": "10:00"},
+                    {"versao": ultima, "comentario": "Farol", "quando": hora},
+                    {"versao": ultima, "comentario": "Névoa", "quando": hora},
+                ]
+                self.gravar()
+                d = self.ler(versao=3)
+                self.assertEqual((d["origem_pedido"], d["pedidos"]), (ultima, ["Farol", "Névoa"]))
+
+    def test_pedido_na_atual_nao_resgata_um_anterior(self):
+        self.post["comentarios"].append({"versao": 2, "comentario": "Luz", "quando": "11:00"})
+        self.gravar()
+        d = self.ler()
+        self.assertIsNone(d["origem_pedido"])
+        self.assertEqual(d["pedidos"], [])
+        self.assertIsNone(d["atendida"])
+        with self.assertRaises(revisar.Recusa):
+            self.ler(salvar={"selo": d["selo"], "atendida": True})
+
     def test_atendida_nao_migra_entre_pedidos_identicos_e_nem_apaga_decisao(self):
         self.post["versoes"].append({"n": 3, "texto": "Hoje"})
         nota = {"versao": 1, "comentario": "Luz", "quando": "09:00", "uid": "a"}
