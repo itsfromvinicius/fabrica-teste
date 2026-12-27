@@ -1,0 +1,135 @@
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.posts_x import casca
+
+TELAS = Path(__file__).with_name("telas")
+
+
+def rodar(programa, entrada=b""):
+    subprocess.run(["node", "--input-type=module", "-e", programa], cwd=TELAS, input=entrada, check=True, timeout=10)
+
+
+@unittest.skipUnless(shutil.which("node"), "precisa do node")
+class NoAparelho(unittest.TestCase):
+    def test_so_a_casca_da_versao_ativa_responde_pelas_duas_entradas(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            worker = casca.ler(Path(pasta), TELAS / "sw.js")
+        rodar(
+            """
+        import assert from 'node:assert/strict';
+        import {readFileSync} from 'node:fs';
+        import {createHash} from 'node:crypto';
+        import vm from 'node:vm';
+        const raiz = 'https://exemplo.invalid/app/', eventos = {}, consultas = [], apagados = [];
+        let versao, instalado, ativo = false;
+        const cache = {
+          async addAll(pedidos) { instalado = pedidos },
+          async match(chave, opcoes) {
+            assert.equal(opcoes.ignoreSearch, true);
+            consultas.push(typeof chave === 'string' ? chave : chave.url);
+            return consultas.at(-1) === raiz + 'base.css' ? undefined : 'antiga';
+          }
+        };
+        const caches = {
+          async open(nome) { versao ??= nome; assert.equal(nome, versao); return cache },
+          async keys() { return [versao, 'casca', 'casca-antiga', 'imagens', 'cascata', 'outra'] },
+          async delete(nome) { apagados.push(nome) }
+        };
+        vm.runInNewContext(readFileSync(0,'utf8'), {
+          caches, registration:{scope:raiz}, clients:{claim(){ativo=true}}, URL,
+          Request: class extends Request {constructor(nome,opts){super(new URL(nome,raiz),opts)}},
+          fetch: pedido => pedido.url, addEventListener: (nome,fn)=>eventos[nome]=fn
+        });
+        async function ciclo(nome){let fim;eventos[nome]({waitUntil:p=>fim=p});assert.ok(fim);await fim}
+        await ciclo('install');
+        assert.match(versao, /^casca-[a-f0-9]{64}$/);
+        const urls = instalado.map(p=>p.url);
+        for(const nome of ['', 'app.mjs', 'escrita.mjs', 'escrita.css']) assert.ok(urls.includes(raiz+nome));
+        for(const p of instalado){
+          assert.equal(p.cache,'no-store');
+          const arquivo = p.url.slice(raiz.length) || 'index.html';
+          assert.equal(p.integrity,'sha256-'+createHash('sha256').update(readFileSync(arquivo)).digest('base64'));
+        }
+        await ciclo('activate');
+        assert.equal(ativo,true);
+        assert.deepEqual(apagados.sort(),['casca','casca-antiga']);
+        const ler = (url,method='GET')=>{
+          let resultado;
+          eventos.fetch({request:new Request(url,{method}),respondWith:p=>resultado=p});
+          return resultado;
+        };
+        for(const nome of ['dados.json','responder.json','escrita','index.html.bak','responder/img/x','__proto__']) {
+          assert.equal(ler(raiz+nome+'?so=a'),undefined);
+          assert.ok(!urls.includes(raiz+nome));
+        }
+        assert.equal(ler(raiz,'POST'),undefined);
+        assert.equal(ler(raiz+'escrita','POST'),undefined);
+        assert.equal(ler(raiz+'../index.html'),undefined);
+        assert.equal(await ler(raiz+'?so=a'),'antiga');
+        assert.equal(await ler(raiz+'index.html?so=a'),'antiga');
+        assert.equal(await ler(raiz+'app.mjs'),'antiga');
+        assert.equal(await ler(raiz+'base.css'),raiz+'base.css');
+        assert.deepEqual(consultas.map(s=>s.split('?')[0]),[raiz,raiz,raiz+'app.mjs',raiz+'base.css']);
+        """,
+            worker,
+        )
+
+    def test_recusa_devolve_notas_e_queda_preserva_a_fila(self):
+        modulo = TELAS / "envio.mjs"
+        rodar(
+            """
+        import assert from 'node:assert/strict';
+        const loja = new Map(), pedidos = [];
+        globalThis.localStorage = {getItem:k=>loja.get(k),setItem:(k,v)=>loja.set(k,v)};
+        Object.defineProperty(navigator,'onLine',{value:false, configurable:true});
+        const {lembrar,lembrado,S}=await import('./nucleo.mjs');
+        const {pedir,desistir,fila,sincronizar}=await import('./"""
+            + modulo.name
+            + """');
+        const dados={posts:[{id:'p',partes:[],comentarios:[],titulo:'Farol'}]};
+        const nota={uid:'um',comentario:'Mais luz'}, vizinha={uid:'dois',comentario:'Mais cor'};
+        const corpo={id:'p',notas:[nota]};
+        lembrar('copia',{dados});
+        lembrar('notas',{p:[vizinha],q:[vizinha]});
+        const a=await pedir('comentar',corpo);
+        assert.equal(a.guardado,true);
+        assert.deepEqual(fila(),[{n:a.n,acao:'comentar',corpo,nuncaFoi:true}]);
+        assert.deepEqual(S.dados.posts[0].comentarios,[nota]);
+        assert.equal(desistir(a.n),'largou');
+        assert.deepEqual(fila(),[]);
+        assert.deepEqual(lembrado('notas'),{p:[nota,vizinha],q:[vizinha]});
+        lembrar('notas',{p:[vizinha],q:[vizinha]});
+        const b=await pedir('comentar',corpo);
+        Object.defineProperty(navigator,'onLine',{value:true});
+        globalThis.fetch=async (url,op)=>{
+          pedidos.push([url,op]);
+          if(pedidos.length===1) throw Error('queda');
+          if(url==='comentar') return Response.json({erro:'versão mudou'},{status:409});
+          return Response.json(dados);
+        };
+        await sincronizar();
+        assert.deepEqual(fila(),[{n:b.n,acao:'comentar',corpo}]);
+        assert.equal(pedidos.length,1);
+        assert.deepEqual(lembrado('notas').p,[vizinha]);
+        const volta=await sincronizar();
+        assert.deepEqual(pedidos.map(([u])=>u),['comentar','comentar','dados.json']);
+        for(const [url,op] of pedidos){
+          assert.equal(op.cache,'no-store');
+          if(url==='comentar'){
+            assert.equal(op.method,'POST');
+            assert.equal(op.headers['X-Na-Mao'],'1');
+            assert.equal(op.headers['Content-Type'],'application/json');
+            assert.deepEqual(JSON.parse(op.body),corpo);
+          }
+        }
+        assert.equal(volta.recusas.length,1);
+        assert.match(volta.recusas[0],/mandar as notas de .*Farol.*versão mudou/);
+        assert.deepEqual(volta.foram,[]);
+        assert.deepEqual(fila(),[]);
+        assert.deepEqual(lembrado('notas'),{p:[nota,vizinha],q:[vizinha]});
+        """
+        )

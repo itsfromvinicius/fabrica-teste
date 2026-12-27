@@ -73,6 +73,44 @@ class Abertura(test_tela_pagina.Tela):
         self.abrir()
         self.pagina.wait_for_function("navigator.serviceWorker.controller", timeout=20000)
 
+    def test_as_duas_entradas_trocam_html_e_modulo_juntos_sem_perder_a_consulta(self):
+        telas = shutil.copytree(self.servidor.telas, self.pasta / "telas")
+        self.servidor.telas = telas
+        self.instalar()
+        aba = self.pagina
+        raiz = aba.url
+        consulta = "?so=a&origem=teste%20local"
+
+        def conferir(pagina, versao):
+            for nome in ("", "index.html"):
+                url = raiz + nome + consulta
+                pagina.goto(url)
+                pagina.wait_for_selector(".mesa")
+                self.assertEqual(pagina.url, url)
+                par = pagina.evaluate("[document.title, document.body.dataset.versao ?? 'antes']")
+                self.assertEqual(par, versao, nome)
+
+        html = telas / "index.html"
+        html.write_text(html.read_text(encoding="utf-8").replace("Meus posts", "Outra tela"), encoding="utf-8")
+        with (telas / "app.mjs").open("a", encoding="utf-8") as modulo:
+            modulo.write('\ndocument.body.dataset.versao = "nova";\n')
+        aba.evaluate("navigator.serviceWorker.ready.then(r => r.update()).then(() => null)")
+        aba.wait_for_function(
+            'async () => (await navigator.serviceWorker.getRegistration()).waiting?.state === "installed"',
+            timeout=23000,
+        )
+        outra = self.contexto.new_page()
+        conferir(outra, ["Meus posts", "antes"])
+        outra.goto(raiz.replace("/app/", "/teste"))
+        aba.close()
+        outra.wait_for_function(
+            """async () => { const r = await navigator.serviceWorker.getRegistration('/app/');
+            return !r.waiting && r.active.state === 'activated'; }""",
+            timeout=20000,
+        )
+        conferir(outra, ["Outra tela", "nova"])
+        self.assertEqual(self.enviados(), [])
+
     def test_se_so_a_primeira_leitura_cair_a_segunda_ja_abre_o_post(self):
         self.pagina.route("**/dados.json", lambda rota: rota.abort(), times=1)
         self.abrir()

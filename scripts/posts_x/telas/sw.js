@@ -28,9 +28,10 @@ async function imagem(pedido) {
   }
   return resposta;
 }
-async function casca(pedido) {
+async function casca(pedido, nome) {
   const cache = await caches.open(VERSAO);
-  return (await cache.match(pedido, { ignoreSearch: true })) ?? fetch(pedido);
+  const chave = nome === "index.html" ? raiz : pedido;
+  return (await cache.match(chave, { ignoreSearch: true })) ?? fetch(pedido);
 }
 
 globalThis.addEventListener("install", (e) => e.waitUntil(montar()));
@@ -41,5 +42,5 @@ globalThis.addEventListener("fetch", (e) => {
   const nome = request.url.slice(raiz.length).split("?")[0];
   if (nome.endsWith(".mp4")) return;
   if (nome.startsWith("img/")) e.respondWith(imagem(request));
-  else if (!nome || Object.hasOwn(CASCA, nome)) e.respondWith(casca(request));
+  else if (!nome || nome === "index.html" || Object.hasOwn(CASCA, nome)) e.respondWith(casca(request, nome));
 });
