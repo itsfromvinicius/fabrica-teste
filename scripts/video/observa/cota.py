@@ -14,6 +14,13 @@ def instante_utc(texto):
     return momento if momento.tzinfo else momento.replace(tzinfo=timezone.utc)
 
 
+def horas_ate(reset, agora):
+    fim, inicio = instante_utc(reset), instante_utc(agora)
+    if fim is None or inicio is None:
+        return None
+    return round(max((fim - inicio).total_seconds(), 0) / 3600, 1)
+
+
 def janela_semanal(caminho):
     janela = (ler_json(caminho).get("janelas") or {}).get("7d") or {}
     usado, reset = janela.get("usado"), instante_utc(janela.get("reset"))
