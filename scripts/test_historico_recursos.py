@@ -175,6 +175,64 @@ class Historico(unittest.TestCase):
         self.agora += timedelta(milliseconds=500)
         self.assertEqual(self.coletar(), [])
 
+    def test_exportacao_anterior_sai_com_o_bruto_mesmo_sem_reexportar(self):
+        self.gravar()
+        pc = self.coletar()[0]
+        arq = self.fonte / "tentativas.jsonl"
+        t = dict(
+            pc,
+            origem="metricas",
+            etapa="tentativa",
+            tentativa="a" * 24,
+            utc=h.utc(self.agora + timedelta(seconds=30)),
+            metricas=dict(total_ms=60000),
+        )
+        arq.write_text(json.dumps(t) + "\n")
+        self.banco.coletar(self.fonte, self.agora, arq)
+        saida = self.destino / "intervalos.jsonl"
+        self.assertEqual(next(h.linhas(saida))["metricas"]["ram_pico_bytes"], 10 * 2**20)
+        self.agora += timedelta(days=6)
+        self.coletar()
+        self.assertTrue(saida.exists())
+        self.agora += timedelta(days=1)
+        self.coletar()
+        self.assertFalse(saida.exists())
+
+    def test_trava_so_em_arquivo_privado_regular_exclusivo(self):
+        alvo = self.fonte / "outro"
+        alvo.touch(mode=0o600)
+        trava = self.destino / ".vez"
+        for criar in (trava.symlink_to, trava.hardlink_to):
+            criar(alvo)
+            with self.assertRaises(OSError):
+                self.coletar()
+            self.assertEqual(alvo.read_bytes(), b"")
+            trava.unlink()
+        trava.touch()
+        trava.chmod(0o601)
+        with self.assertRaises(PermissionError):
+            self.coletar()
+        self.assertEqual(trava.read_bytes(), b"")
+
+    def test_revalida_brutos_antes_de_cruzar_e_agregar(self):
+        pc = self.coletar()[0]
+        bruto = next(self.destino.glob("*.jsonl"))
+        for campos in (
+            dict(extra=1),
+            dict(estado="fora"),
+            dict(maquina="0" * 24),
+            dict(metricas=dict(pc["metricas"], extra=1)),
+            dict(metricas=dict(pc["metricas"], cpu_milipct="x")),
+        ):
+            linha = json.dumps(dict(pc, **campos)) + "\n"
+            bruto.write_text(linha)
+            with self.assertRaises(ValueError):
+                list(self.banco.intervalos([]))
+            with self.assertRaises(ValueError):
+                self.banco.girar(self.agora + timedelta(days=7))
+            self.assertFalse(bruto.with_suffix(".json").exists())
+            self.assertEqual(bruto.read_text(), linha)
+
     def test_rotacao_pico_e_teto(self):
         self.gravar()
         self.coletar()

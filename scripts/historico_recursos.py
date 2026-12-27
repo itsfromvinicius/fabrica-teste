@@ -5,6 +5,7 @@ import json
 import math
 import os
 import re
+import stat
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -22,6 +23,24 @@ CAMPOS = {
     "carga_5m_milesimos": ("cpu", "carga_5m", 1000),
     "pressao_cpu_60s_milipct": ("cpu", "pressao_60s", 1000),
 }
+
+
+MEDIDAS = (*CAMPOS, "io_leitura_bytes", "io_escrita_bytes", "idade_ms")
+FIXOS = dict(schema=1, origem="recursos", etapa="recursos", papel="maquina", tarefa=None, entrega=None, tentativa=None)
+ESTADOS = ("ok", "parcial", "ausente", "desatualizado", "erro")
+
+
+def privado(p, criar=False):
+    acesso = (os.O_CREAT | os.O_RDWR) if criar else os.O_RDONLY
+    fd = os.open(p, acesso | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_mode & 0o077:
+            raise PermissionError("arquivo não privado")
+        return os.fdopen(fd, "rb+" if criar else "rb")
+    except BaseException:
+        os.close(fd)
+        raise
 
 
 def texto(valor):
@@ -109,11 +128,41 @@ def salvar(destino, conteudo):
             Path(f.name).unlink(missing_ok=True)
 
 
-def linhas(p):
-    with p.open("rb") as f:
+def linhas(p, interno=False):
+    with privado(p) if interno else p.open("rb") as f:
         for linha in f:
             if linha.endswith(b"\n"):
                 yield json.loads(linha)
+
+
+def identificador(chave, maquina, instante, estado):
+    registro = [maquina, instante, estado if estado in ("ausente", "desatualizado", "erro") else "leitura"]
+    return opaco(chave, "evento", "recursos", registro, "recursos")
+
+
+def conferir_campos(e):
+    if not isinstance(e, dict) or set(e) != set(FIXOS) | {"id", "versao", "utc", "maquina", "estado", "metricas"}:
+        raise ValueError("campos inválidos")
+    if any(e[k] != v for k, v in FIXOS.items()) or type(e["schema"]) is not int:
+        raise ValueError("contrato inválido")
+    m = e["metricas"]
+    if not isinstance(m, dict) or set(m) != set(MEDIDAS):
+        raise ValueError("campos de medida inválidos")
+    if any(v is not None and (type(v) is not int or v < 0) for v in m.values()):
+        raise ValueError("medida inválida")
+
+
+def conferir(e, chave, maquinas, dia):
+    conferir_campos(e)
+    if e["maquina"] not in maquinas or e["estado"] not in ESTADOS:
+        raise ValueError("origem inválida")
+    if not isinstance(e["versao"], str) or not re.fullmatch("[a-f0-9]{24}", e["versao"]):
+        raise ValueError("versão inválida")
+    instante = e["utc"]
+    if not isinstance(instante, str) or instante[:10] != dia or utc(datetime.fromisoformat(instante)) != instante:
+        raise ValueError("instante inválido")
+    if e["id"] != identificador(chave, e["maquina"], instante, e["estado"]):
+        raise ValueError("identificador inválido")
 
 
 def janelas(eventos):
@@ -158,34 +207,33 @@ class Historico:
             raise PermissionError("use uma pasta privada")
         self.pasta = pasta
         self.chave = chave
+        self.maquinas = tuple(opaco(chave, "maquina", host) for host in MAQUINAS)
         self.versao = opaco(chave, "versao", hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
 
     def amostra(self, fonte, host, agora):
         instante, estado, dados = ler_fonte(fonte, host, agora)
         maquina = opaco(self.chave, "maquina", host)
         instante = utc(instante)
-        medidas = dict.fromkeys((*CAMPOS, "io_leitura_bytes", "io_escrita_bytes", "idade_ms"))
+        medidas = dict.fromkeys(MEDIDAS)
         medidas.update(dados)
-        registro = [maquina, instante, estado if estado in ("ausente", "desatualizado", "erro") else "leitura"]
         return dict(
-            schema=1,
-            id=opaco(self.chave, "evento", "recursos", registro, "recursos"),
-            origem="recursos",
+            **FIXOS,
+            id=identificador(self.chave, maquina, instante, estado),
             utc=instante,
-            tarefa=None,
-            entrega=None,
-            tentativa=None,
-            etapa="recursos",
             versao=self.versao,
             maquina=maquina,
-            papel="maquina",
             estado=estado,
             metricas=medidas,
         )
 
+    def brutos(self, p):
+        for evento in linhas(p, interno=True):
+            conferir(evento, self.chave, self.maquinas, p.stem[-10:])
+            yield evento
+
     def ler(self):
         for p in sorted(self.pasta.glob("recursos-v1-????-??-??.jsonl")):
-            yield from linhas(p)
+            yield from self.brutos(p)
 
     def intervalos(self, eventos):
         todas = janelas(eventos)
@@ -220,12 +268,16 @@ class Historico:
             )
 
     def girar(self, agora):
+        exportacao = self.pasta / "intervalos.jsonl"
+        if exportacao.exists() and exportacao.lstat().st_mtime <= (agora - timedelta(days=7)).timestamp():
+            exportacao.unlink()
         for p in self.pasta.glob("recursos-v1-????-??-??.json"):
             if p.stem[-10:] < utc(agora - timedelta(days=1094))[:10]:
                 p.unlink()
         for p in self.pasta.glob("recursos-v1-????-??-??.jsonl"):
             if p.stem[-10:] < utc(agora - timedelta(days=6))[:10]:
-                resumo = texto(agregar(linhas(p))).encode()
+                exportacao.unlink(missing_ok=True)
+                resumo = texto(agregar(self.brutos(p))).encode()
                 if len(resumo) > 16384:
                     raise OverflowError("agregado excedeu o teto")
                 if p.stem[-10:] >= utc(agora - timedelta(days=1094))[:10]:
@@ -235,7 +287,7 @@ class Historico:
     def coletar(self, fonte, agora, tentativas=None):
         import fcntl
 
-        with os.fdopen(os.open(self.pasta / ".vez", os.O_CREAT | os.O_RDWR, 0o600), "rb+") as trava:
+        with privado(self.pasta / ".vez", criar=True) as trava:
             fcntl.flock(trava, fcntl.LOCK_EX | fcntl.LOCK_NB)
             identidade = opaco(self.chave, "evento", "recursos", "chave", "recursos").encode()
             anterior = trava.read()
@@ -246,7 +298,9 @@ class Historico:
             self.girar(agora)
             if tentativas is not None:
                 saida = self.intervalos(linhas(tentativas))
-                salvar(self.pasta / "intervalos.jsonl", b"".join((texto(e) + "\n").encode() for e in saida))
+                destino = self.pasta / "intervalos.jsonl"
+                salvar(destino, b"".join((texto(e) + "\n").encode() for e in saida))
+                os.utime(destino, (agora.timestamp(), agora.timestamp()), follow_symlinks=False)
                 return []
             return self.registrar(fonte, agora)
 
@@ -264,7 +318,8 @@ class Historico:
 def anexar(p, lote):
     if p.is_symlink() or (p.exists() and p.stat().st_mode & 0o077):
         raise PermissionError("arquivo não privado")
-    dados = p.read_bytes() if p.exists() else b""
+    with privado(p, criar=True) as leitura:
+        dados = leitura.read()
     completos = dados[: dados.rfind(b"\n") + 1]
     novos = []
     for e in lote:
@@ -279,7 +334,7 @@ def anexar(p, lote):
         raise OverflowError("teto diário")
     if dados != completos:
         inicio = dados.rfind(b"\n") + 1
-        with os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT, 0o600), "wb") as f:
+        with privado(p, criar=True) as f:
             f.seek(inicio)
             f.truncate()
             f.write(completos[inicio:])
