@@ -5,21 +5,19 @@ import math
 import re
 import subprocess
 import sys
-import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from scripts.coletor import guarda
 from scripts.posts_x import fila, problemas, revisar
+from scripts.posts_x.recebidos import PASTA, chave
 
-PASTA = Path.home() / "video-dados/posts-recados"
 CREW = Path.home() / "home-repo/scripts/crew.py"
 COTAS = Path.home() / ".local/share/crew/agy-cotas"
 RECUSA_VALE = 20 * 60
 DO_ESCRITOR = ("recusar", "recuperar", "editar", "salvar", "novos")
 DEMORA = timedelta(minutes=15)
 TENTATIVAS = 3
-PARADO = 300
 PEDE_O_DONO = re.compile(r"não sei|dúvida|pela metade|\b[1-9]\d* de \d+ no ar", re.IGNORECASE)
 CALADAS = ("agendar", "tirar", "agora", "mao", "postei", "caminho", "aprovar", "recusar", "recuperar")
 SAIU = re.compile(r"o dono mandou POSTAR AGORA \S+ (pelo ROBÔ da VPS|\(publicado\)|(pela API|pelo robô)\. Saiu\.)")
@@ -76,10 +74,6 @@ def mandar(nome, mensagem, urgente=False):
     return bool(resposta.get("ok") or resposta.get("guardado"))
 
 
-def _chave(post, nota):
-    return f"nota|{post['id']}|{nota.get('uid') or nota['quando']}"
-
-
 def _notas(dados):
     for post in dados["posts"]:
         for nota in post["comentarios"]:
@@ -87,16 +81,28 @@ def _notas(dados):
             ponto = f" no ponto {nota['x']}%, {nota['y']}%" if nota.get("x") is not None else ""
             onde = f"versão {nota.get('versao')}, {nota.get('alvo')}{trecho}{ponto}"
             frase = f"PEDIU MUDANÇA em {post['id']} ({onde}): «{nota['comentario']}»"
-            yield {"chave": _chave(post, nota), "quando": nota["quando"], "papel": "escritor", "post": post["id"], "frase": frase}
+            yield {
+                "chave": chave(post, nota),
+                "quando": nota["quando"],
+                "papel": "escritor",
+                "post": post["id"],
+                "frase": frase,
+            }
 
 
 def _do_dono(linha):
     acao = str(linha.get("acao"))
-    return acao != "comentar" and str(linha.get("ok")) == "True" and (bool(linha.get("aparelho")) or acao.startswith("toque "))
+    return (
+        acao != "comentar"
+        and str(linha.get("ok")) == "True"
+        and (bool(linha.get("aparelho")) or acao.startswith("toque "))
+    )
 
 
 def _resolvido(acao, frase):
-    return acao in CALADAS and not PEDE_O_DONO.search(frase) and (acao != "agora" or bool(SAIU.fullmatch(frase)))
+    if acao not in CALADAS or PEDE_O_DONO.search(frase) or (acao == "aprovar" and "SAIU DA AGENDA" in frase):
+        return False
+    return acao != "agora" or bool(SAIU.fullmatch(frase))
 
 
 def _urgente(acao, frase):
@@ -110,39 +116,21 @@ def _toques(pasta):
         if _do_dono(linha):
             acao, post = linha["acao"], linha.get("post") or ""
             papel = "escritor" if acao in DO_ESCRITOR else "saida"
-            frase = linha.get("aviso", f"{NOMES.get(acao, f'tocou em «{acao}» em')} {post}").removeprefix("x-posts: ").strip()
+            frase = (
+                linha.get("aviso", f"{NOMES.get(acao, f'tocou em «{acao}» em')} {post}")
+                .removeprefix("x-posts: ")
+                .strip()
+            )
             if not frase:
                 continue
             marcas = {"resolvido": _resolvido(acao, frase), "urgente": _urgente(acao, frase)}
-            yield {"chave": f"toque|{acao}|{post}|{linha['quando']}", "quando": linha["quando"], "papel": papel, "post": post, "frase": frase} | marcas
-
-
-def _recibos(estado):
-    try:
-        return json.loads((estado / "recibos.json").read_text(encoding="utf-8"))["entregues"]
-    except (OSError, ValueError, KeyError):
-        return {}
-
-
-def ligado(estado):
-    try:
-        return time.time() - (estado / "recibos.json").stat().st_mtime < PARADO
-    except OSError:
-        return False
-
-
-def avisar_ou_deixar(servidor, aviso):
-    if not aviso or (servidor.recados and ligado(servidor.recados)):
-        return True
-    return servidor.avisar(aviso)
-
-
-def com_recebidos(dados, estado):
-    recibos = _recibos(estado) if estado else {}
-    for post in dados["posts"]:
-        ultima = post["comentarios"][-1:]
-        post["recebido"] = bool(ultima) and _chave(post, ultima[0]) in recibos
-    return dados
+            yield {
+                "chave": f"toque|{acao}|{post}|{linha['quando']}",
+                "quando": linha["quando"],
+                "papel": papel,
+                "post": post,
+                "frase": frase,
+            } | marcas
 
 
 def _hora(texto):
@@ -259,7 +247,11 @@ class Relogio:
             return
         falhas = self.estado["falhas"][nome] = self.estado["falhas"].get(nome, 0) + 1
         if falhas >= TENTATIVAS:
-            self.ao_chief(f"fechado|{nome}", f"{nome} não recebe ({'o recado falhou' if vive else 'está fechado'}). {len(novos)} toque(s) do dono guardado(s); entrego quando ele voltar.", urgente)
+            self.ao_chief(
+                f"fechado|{nome}",
+                f"{nome} não recebe ({'o recado falhou' if vive else 'está fechado'}). {len(novos)} toque(s) do dono guardado(s); entrego quando ele voltar.",
+                urgente,
+            )
 
     def _volta_da_cota(self, agora):
         vistas, novas = self.estado.get("cotas", {}), {}
@@ -277,10 +269,21 @@ class Relogio:
         volta = self._volta_da_cota(agora)
         mudando = [p["id"] for p in dados["posts"] if p["estado"] == "mudando"]
         for post in mudando:
-            notas = [r for r in todos if r["post"] == post and r["chave"].startswith("nota|") and r["chave"] in self.estado["entregues"]]
+            notas = [
+                r
+                for r in todos
+                if r["post"] == post and r["chave"].startswith("nota|") and r["chave"] in self.estado["entregues"]
+            ]
             ultima = max(notas, key=lambda r: _hora(r["quando"]), default=None)
-            if ultima and agora - max(volta, _hora(self.estado["entregues"][ultima["chave"]]["quando"]).timestamp()) >= DEMORA.total_seconds():
-                self.a_frente(f"demora|{ultima['chave']}", f"{post} está há 15 min sem versão nova. A nota foi entregue a {self.papeis['escritor']}.")
+            if (
+                ultima
+                and agora - max(volta, _hora(self.estado["entregues"][ultima["chave"]]["quando"]).timestamp())
+                >= DEMORA.total_seconds()
+            ):
+                self.a_frente(
+                    f"demora|{ultima['chave']}",
+                    f"{post} está há 15 min sem versão nova. A nota foi entregue a {self.papeis['escritor']}.",
+                )
 
 
 def rodar(pasta, estado, crew=(vivo, mandar)):
@@ -291,7 +294,11 @@ def rodar(pasta, estado, crew=(vivo, mandar)):
         try:
             relogio.passar()
         except Exception as erro:
-            relogio.ao_chief(f"erro|{type(erro).__name__}", f"quebrou ({type(erro).__name__}); as notas novas não estão chegando. Veja journalctl --user -u posts-recados.", True)
+            relogio.ao_chief(
+                f"erro|{type(erro).__name__}",
+                f"quebrou ({type(erro).__name__}); as notas novas não estão chegando. Veja journalctl --user -u posts-recados.",
+                True,
+            )
             raise
         relogio.estado["avisados"] = [a for a in relogio.estado["avisados"] if not a.startswith("erro|")]
         relogio.gravar()

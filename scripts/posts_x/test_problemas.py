@@ -18,7 +18,10 @@ class Montagem(unittest.TestCase):
         base.Recados.setUp(self)
         self.urgentes = []
         self.ligado = True
-        for alvo, nome, falso in ((toque, "relogio_ligado", lambda: self.ligado), (robo_pc, "_agora", lambda: self.agora)):
+        for alvo, nome, falso in (
+            (toque, "relogio_ligado", lambda: self.ligado),
+            (robo_pc, "_agora", lambda: self.agora),
+        ):
             troca = mock.patch.object(alvo, nome, falso)
             troca.start()
             self.addCleanup(troca.stop)
@@ -39,10 +42,24 @@ class Montagem(unittest.TestCase):
         (self.pasta / "fila.json").write_text(json.dumps({"posts": list(posts), "registro": []} | mais))
 
     def post(self, estado, minutos=-60, nome="a", **mais):
-        return {"id": f"f-{nome}", "revisao": nome, "estado": estado, "quando": self.hora(minutos), "partes": [{}, {}], "enviados": [], "toque": "api"} | mais
+        return {
+            "id": f"f-{nome}",
+            "revisao": nome,
+            "estado": estado,
+            "quando": self.hora(minutos),
+            "partes": [{}, {}],
+            "enviados": [],
+            "toque": "api",
+        } | mais
 
     def robo(self, fase, minutos=-60, **mais):
-        ficha = {"fase": fase, "quando": self.hora(minutos), "motivo": "exemplo", "batida": self.hora(0), "selo": "s"} | mais
+        ficha = {
+            "fase": fase,
+            "quando": self.hora(minutos),
+            "motivo": "exemplo",
+            "batida": self.hora(0),
+            "selo": "s",
+        } | mais
         (self.pasta / "robo-pc.json").write_text(json.dumps({"a": ficha}))
 
     def revisado(self, estado):
@@ -73,7 +90,9 @@ class ToqueResolvido(Montagem):
                 self.tocar(acao, **({"aviso": avisos[acao]} if acao in avisos else {}))
                 self.cala()
                 entregues = json.loads((self.estado / "recibos.json").read_text())["entregues"]
-                self.assertEqual({r["para"] for chave, r in entregues.items() if chave.startswith(f"toque|{acao}|")}, {"código"})
+                self.assertEqual(
+                    {r["para"] for chave, r in entregues.items() if chave.startswith(f"toque|{acao}|")}, {"código"}
+                )
 
     def test_agora_que_saiu_por_cada_caminho_nao_manda_nada(self):
         for fim in ("a pelo ROBÔ da VPS", "a (publicado)", "a pelo robô. Saiu."):
@@ -81,12 +100,24 @@ class ToqueResolvido(Montagem):
             self.cala()
 
     def test_agora_que_nao_saiu_avisa_com_urgencia(self):
-        frases = ("pela API. Não saiu: exemplo (0 de 1 no ar).", "pela API. Marcado para as 10:00.", "pela API. NÃO SAIU: há um intervalo", "(aprovado)")
+        frases = (
+            "pela API. Não saiu: exemplo (0 de 1 no ar).",
+            "pela API. Marcado para as 10:00.",
+            "pela API. NÃO SAIU: há um intervalo",
+            "(aprovado)",
+        )
         for n, frase in enumerate(frases):
             with self.subTest(frase):
                 self.ditos.clear()
                 self.tocar("agora", aviso=f"x-posts: o dono mandou POSTAR AGORA a {frase}", post=str(n))
                 self.avisa(["quem-posta"], frase)
+
+    def test_aprovar_que_tirou_da_agenda_avisa(self):
+        frase = "o dono APROVOU a versão 2 de a (nada publicado, SAIU DA AGENDA: marcar de novo)"
+        self.tocar("aprovar", aviso=f"x-posts: {frase}")
+        self.minuto()
+        self.assertEqual((self.quem(), self.urgentes), (["quem-posta"], [False]))
+        self.assertIn(frase, self.ditos[0][1])
 
     def test_frase_de_duvida_avisa_mesmo_em_toque_calado(self):
         self.tocar("agendar", aviso="x-posts: o dono AGENDOU a, há um post em dúvida")
@@ -166,7 +197,11 @@ class PeloEstado(Montagem):
         self.cala()
 
     def test_o_que_ja_saiu_ou_so_e_rascunho_nao_avisa(self):
-        self.fila(self.post("publicado", enviados=["1", "2"]), self.post("rascunho", nome="b"), self.post("recusado", nome="c", enviados=["1"]))
+        self.fila(
+            self.post("publicado", enviados=["1", "2"]),
+            self.post("rascunho", nome="b"),
+            self.post("recusado", nome="c", enviados=["1"]),
+        )
         self.robo("saiu")
         self.cala()
 
@@ -250,6 +285,29 @@ class HoraEmRisco(Montagem):
         self.minuto()
         self.assertEqual(sum("travando" in m for m in self.para("quem-posta")), 1)
 
+    def travados(self):
+        self.ditos.clear()
+        self.minuto()
+        return sorted(
+            {m.split(": ")[1].removeprefix("PROBLEMA em ") for m in self.para("quem-posta") if "travando" in m}
+        )
+
+    def test_cada_fila_so_olha_a_propria_duvida(self):
+        (self.pasta / "LIGADO-youtube").touch()
+        youtube = {"rede": "youtube", "toque": "youtube"}
+        self.robo("duvida", motivo="exemplo")
+        self.fila(self.post("aprovado", 10, nome="api"))
+        self.assertEqual(self.travados(), [])
+        (self.pasta / "robo-pc.json").unlink()
+        self.fila(self.post("duvida", nome="x"), self.post("aprovado", 11, nome="video", **youtube))
+        self.assertEqual(self.travados(), [])
+        self.fila(self.post("duvida", nome="yt", **youtube), self.post("aprovado", 12, nome="api2"))
+        self.assertEqual(self.travados(), [])
+        self.fila(self.post("duvida", nome="yt", **youtube), self.post("aprovado", 13, nome="video2", **youtube))
+        self.assertEqual(self.travados(), ["video2"])
+        self.fila(self.post("duvida", nome="x"), self.post("aprovado", 14, nome="api3"))
+        self.assertEqual(self.travados(), ["api3"])
+
     def test_robo_que_passou_da_hora(self):
         self.robo("esperando", -15, chamada=None)
         with mock.patch.object(robo_pc, "_vivo", lambda _: True):
@@ -290,7 +348,9 @@ class Entrega(Montagem):
             return recados.mandar("x", "y", urgente), feitos[-1]
 
     def test_urgente_so_leva_a_opcao_se_o_tell_oferece(self):
-        self.assertEqual(self.mandar_de_verdade("usage: --urgente", {"ok": True}, True), (True, ["tell", "x", "y", "--urgente"]))
+        self.assertEqual(
+            self.mandar_de_verdade("usage: --urgente", {"ok": True}, True), (True, ["tell", "x", "y", "--urgente"])
+        )
         self.assertEqual(self.mandar_de_verdade("usage: --revisa", {"ok": True}, True), (True, ["tell", "x", "y"]))
         self.assertEqual(self.mandar_de_verdade("usage: --urgente", {"ok": True}, False), (True, ["tell", "x", "y"]))
 

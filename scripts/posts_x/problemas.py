@@ -40,7 +40,11 @@ def _feito_por_fora(quadro, nome):
 
 
 def _encerrado(quadro, nome):
-    return quadro.revisados.get(nome) == "recusado" or _feito_por_fora(quadro, nome) or quadro.robo.get(nome, {}).get("fase") == "saiu"
+    return (
+        quadro.revisados.get(nome) == "recusado"
+        or _feito_por_fora(quadro, nome)
+        or quadro.robo.get(nome, {}).get("fase") == "saiu"
+    )
 
 
 def _tentativa(quadro, post):
@@ -79,10 +83,8 @@ def _sem_sair(quadro, nome, post, onde):
     return []
 
 
-def _travando(quadro, nome):
-    na_fila = [p.get("revisao") or p["id"] for p in fila.com(quadro.estado, "duvida")]
-    no_robo = [n for n, f in quadro.robo.items() if f["fase"] == "duvida"]
-    return any(outro != nome for outro in na_fila + no_robo)
+def _em_duvida(quadro, rede=fila.DO_X):
+    return [p.get("revisao") or p["id"] for p in fila.com(quadro.estado, "duvida", rede=rede)]
 
 
 def _caminho(quadro, post):
@@ -97,7 +99,8 @@ def _riscos(quadro, nome, post):
         "parar": (pasta / "PARAR").exists() and "está tudo parado (PARAR)",
         f"parado-{caminho}": (pasta / f"PARADO-{caminho}").exists() and f"o caminho {caminho} está parado",
         f"desligado-{caminho}": not solto and f"o envio por {caminho} está desligado",
-        "fila-travada": _travando(quadro, nome) and "há outro post em dúvida travando a fila",
+        "fila-travada": any(outro != nome for outro in _em_duvida(quadro, fila.rede_de(post)))
+        and "há outro post em dúvida travando a fila",
     }
     riscos["publicador"] = not toque.relogio_ligado() and "o publicador está desligado"
     return {causa: frase for causa, frase in riscos.items() if frase}
@@ -109,7 +112,8 @@ def _riscos_do_robo(quadro, nome, ficha):
         nome_do_arquivo: (pasta / nome_do_arquivo).exists() and f"o robô está parado ({nome_do_arquivo})"
         for nome_do_arquivo in ("PARAR", destino.PARADO, "PARADO-site")
     }
-    riscos["fila-travada"] = _travando(quadro, nome) and "há outro post em dúvida travando a fila"
+    em_duvida = _em_duvida(quadro) + [n for n, f in quadro.robo.items() if f["fase"] == "duvida"]
+    riscos["fila-travada"] = any(outro != nome for outro in em_duvida) and "há outro post em dúvida travando a fila"
     riscos["nao-pronto"] = ficha.get("falta") and f"o robô não está pronto: {ficha['falta']}"
     return {causa: frase for causa, frase in riscos.items() if frase}
 
@@ -121,7 +125,10 @@ def _no_relogio(quadro, nome, quando, riscos):
         return [_achado("atraso", nome, quando, f"era para {marcada} e não saiu")]
     if falta > ANTES:
         return []
-    return [_achado(f"risco-{causa}", nome, quando, f"HORA EM RISCO, sai {marcada} e {frase}") for causa, frase in riscos().items()]
+    return [
+        _achado(f"risco-{causa}", nome, quando, f"HORA EM RISCO, sai {marcada} e {frase}")
+        for causa, frase in riscos().items()
+    ]
 
 
 def _da_hora(quadro, nome, post):
