@@ -1,10 +1,12 @@
 import contextlib
 import io
 import json
+import os
 import sys
 from unittest import mock
 
 from scripts.test_crew import CrewCase
+from scripts.test_crew_frota import Repasse
 
 SHA = "b" * 40
 
@@ -110,3 +112,50 @@ class Ditado(CrewCase):
         self.cli("answer", "D688", "sim", "--ditado", "sim")
         self.cli("answer", "D689", "sim", "--ditado", "inverte", trava="anterior")
         self.assertEqual(self.crew.decisions()["D689"]["status"], "open")
+
+
+class DitadoNaVps(Repasse):
+    def espelhar(self, *pedidos):
+        with self.na_vps():
+            os.makedirs(self.frota.pasta("pc"), exist_ok=True)
+            self.frota.receber_pedidos(
+                "pc",
+                [
+                    dict(
+                        id=ident,
+                        worker="pc-job",
+                        repo="Test",
+                        question="Enviar amostra?",
+                        tipo="publicar",
+                        efeito=efeito,
+                        opcoes=[dict(nome="Expor", aprova=True), dict(nome="Arquivar", nada=True)],
+                        para="dono",
+                        status="open",
+                    )
+                    for ident, efeito in pedidos
+                ],
+            )
+            return self.crew.decisions()
+
+    def test_numero_divergente_para_na_vps_e_novo_sim_chega_ao_pc(self):
+        espelho = self.espelhar(("D7", "Enviar amostra #688"), ("D8", "Expor amostra #668"))
+        self.assertEqual((espelho["D1"]["tipo"], espelho["D1"]["efeito"]), ("publicar", "Enviar amostra #688"))
+        self.assertTrue(espelho["D1"]["opcoes"][1]["nada"])
+        for dito in ("668", "688"):
+            with self.assertRaisesRegex(self.crew.Fail, "668"):
+                self.na_vps_rodar("answer", id="D1", answer="sim", ditado=dito)
+        self.assertEqual(self.enviados, [])
+        with self.na_vps():
+            self.assertEqual(self.crew.decisions()["D1"]["status"], "open")
+        self.na_vps_rodar("answer", id="D1", answer="sim", ditado="novo-sim")
+        local = self.analisar(self.enviados[-1][1])
+        self.assertEqual((local.id, local.answer, local.ditado), ("D7", "sim", "novo-sim"))
+        self.crew.log_decision(dict(espelho["D1"], id="D7", worker="chief"))
+        self.crew.log_decision(dict(espelho["D2"], id="D8", worker="chief"))
+        self.assertTrue(self.crew.cmd_answer(local)["ok"])
+
+    def test_numero_da_decisao_vai_traduzido_mas_o_do_objeto_nao(self):
+        self.espelhar(("D7", "Amostra de basalto"), ("D8", "Enviar amostra #411"))
+        self.na_vps_rodar("answer", id="D2", answer="sim", ditado="411")
+        self.na_vps_rodar("answer", id="D1", answer="sim", ditado="D1")
+        self.assertEqual([self.analisar(argv).ditado for _, argv in self.enviados], ["411", "D7"])
