@@ -1,0 +1,51 @@
+name: Agent — Next Step Of A Pull Request
+
+on:
+  workflow_run:
+    workflows:
+      - Freios
+      - Registro da PR
+      - Agent — Review A Pull Request
+      - Agent — Fix A Pull Request
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-loop-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  next-step:
+    if: >-
+      vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
+      && startsWith(github.event.workflow_run.head_branch, 'agent/issue-')
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide and take the next step
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          FABRICA_MERGE: ${{ vars.FABRICA_MERGE }}
+        run: python3 -m scripts.fabrica.passo
