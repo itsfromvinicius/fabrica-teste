@@ -13,8 +13,8 @@ def limpar(pasta, dias, agora):
     if not arquivo.exists():
         return 0
     linhas = arquivo.read_bytes().splitlines(keepends=True)
-    corte = agora - timedelta(days=dias)
-    ficam = [l for l in linhas if datetime.fromisoformat(json.loads(l)["data"]) >= corte]
+    limite = timedelta(days=dias)
+    ficam = [l for l in linhas if agora - datetime.fromisoformat(json.loads(l)["data"]) <= limite]
     apagados = len(linhas) - len(ficam)
     if apagados:
         _trocar(arquivo, b"".join(ficam))
