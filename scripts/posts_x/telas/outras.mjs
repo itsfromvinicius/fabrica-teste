@@ -1,6 +1,6 @@
 const { document } = globalThis;
 const modal = document.querySelector("#ideias");
-const leitura = modal.querySelector("div");
+const leitura = modal?.querySelector("div");
 let vez = 0;
 
 function incluir(pai, tag, texto) {
@@ -49,13 +49,17 @@ function fechar() {
   limpar();
   if (modal.open) modal.close();
 }
-document.querySelector("#outras").onclick = abrir;
-modal.querySelector("button").onclick = fechar;
-modal.onkeydown = (e) => e.stopPropagation();
-modal.onclose = () => {
-  if (!modal.open) limpar();
-};
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) fechar();
-});
-globalThis.addEventListener("pagehide", fechar);
+const botao = document.querySelector("#outras");
+const sair = modal?.querySelector("button");
+if (botao && leitura && sair) {
+  botao.onclick = abrir;
+  sair.onclick = fechar;
+  modal.onkeydown = (e) => e.stopPropagation();
+  modal.onclose = () => {
+    if (!modal.open) limpar();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) fechar();
+  });
+  globalThis.addEventListener("pagehide", fechar);
+}

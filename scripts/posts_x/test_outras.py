@@ -104,6 +104,19 @@ class Outras(DoApp):
     def arquivos(self):
         return {f: f.read_bytes() for f in self.base.rglob("*") if f.is_file()}
 
+    def test_html_antigo_sem_botao_ou_dialogo_nao_instala_acoes(self):
+        anterior = """
+        import assert from "node:assert/strict";
+        for (const [i,ids] of [["#ideias"],["#outras"],[]].entries()) {
+          const modal = {querySelector:()=>({})}, botao = {};
+          globalThis.document = {querySelector:q=>ids.includes(q)?(q==="#ideias"?modal:botao):null};
+          await import("./outras.mjs?caso="+i);
+          assert.equal(botao.onclick,undefined);
+          assert.equal(modal.onclose,undefined);
+        }
+        """
+        subprocess.run(["node", "--input-type=module", "-e", anterior], cwd=self.telas, check=True)
+
     def test_leitura_integral_e_descarta_ao_fechar(self):
         antes = self.arquivos()
         dados = outras._fio(self.base, self.selo)
