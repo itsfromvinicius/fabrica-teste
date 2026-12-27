@@ -121,6 +121,17 @@ class Prova(unittest.TestCase):
             __main__.main(["escrita", "a"])
         self.assertEqual(json.loads(saida.getvalue()), self.ler())
 
+    def test_so_o_texto_identico_e_o_rascunho_original(self):
+        item = {"id": "a", "rascunhos": {"reply": "Uma"}}
+        with patch.object(responder, "dados", return_value={"itens": [item]}):
+            original = self.ler(tipo="reply", texto="Uma")
+            self.assertEqual(original["outras"], [])
+            for texto in ("Outra", "Várias"):
+                with self.subTest(texto=texto):
+                    edicao = self.ler(tipo="reply", texto=texto)
+                    self.assertNotEqual(edicao["atual"]["versao"], original["atual"]["versao"])
+                    self.assertEqual([v["versao"] for v in edicao["outras"]], [original["atual"]["versao"]])
+
     def test_reply_e_quote_separados_sem_alterar_rascunho(self):
         item = {"id": "a", "texto": "Qual?", "rascunhos": {"reply": "Uma", "quote": "Outra"}}
         with patch.object(responder, "dados", return_value={"itens": [item]}):
