@@ -259,11 +259,78 @@ class Avise(unittest.TestCase):
             sorted(n for n in os.listdir(self.avise.pasta()) if n.endswith(".log")), ["a1.log", "novo.log"]
         )
 
-    def test_recusa_worker_e_pedido_vazio(self):
-        self.assertEqual(self.pedir("--", "true", CREW_AGENT_NAME="home-x")[0], 1)
+    def test_recusa_pedido_vazio_e_limite_invalido(self):
         self.assertEqual(self.pedir("--nome", "x")[0], 1)
         self.assertEqual(self.pedir("--limite", "0", "--", "true")[0], 1)
         self.assertEqual(self.avise.fichas(), [])
+
+
+class AviseDoWorker(CrewCase):
+    def setUp(self):
+        super().setUp()
+        self.avise = self.crew.module("crew_avise")
+        self.meta = self.add_worker()
+        os.environ.update(CREW_AGENT_NAME=self.meta["name"], HERDR_PANE_ID=self.meta["pane"])
+        self.crew.module("crew_filtro").ligado = lambda: True
+        self.crew.tell_chief = mock.Mock(side_effect=AssertionError("acordou o chief"))
+        self.crew.module("crew_vigia").anotar = self.fail
+        self.crew.watcher_alive = lambda: False
+        self.crew.start_watcher = self.fail
+
+    def pedir(self):
+        pedido = types.SimpleNamespace(executar=None, comando=["--", "true"], limite=1, nome="CI")
+        with mock.patch.object(self.avise, "abrir", return_value=7):
+            dados = self.avise.comando(pedido)
+        self.assertIn(self.meta["name"], dados["next"])
+        return self.avise.fichas()[0]
+
+    def test_sucesso_acorda_so_quem_pediu_na_conversa_nova(self):
+        ficha = self.pedir()
+        self.add_worker(pane="w4:p2", conversa="t-job-2", started=self.meta["started"], state="idle")
+        self.avise.executar(ficha["id"], [sys.executable, "-c", "print('só no log')"])
+        log = self.avise.caminho(ficha["id"], "log")
+        self.assertEqual(self.herdr.sent, {"w4:p2": [f"[time] CI: acabou, deu certo. Log: {log}"]})
+        self.assertEqual(self.avise.fichas(), [])
+
+    def test_fim_durante_a_troca_fica_para_o_vigia_mesmo_sem_o_ambiente_do_worker(self):
+        ficha = self.pedir()
+        with self.crew.module("crew_troca").trancado(self.meta["name"], "retomar"):
+            self.avise.encerrar(ficha, "acabou, FALHOU (código 7)")
+            self.assertEqual(self.herdr.sent, {})
+            self.add_worker(pane="w4:p2", started=self.meta["started"])
+        del os.environ["CREW_AGENT_NAME"]
+        self.crew.module("crew_vigia").rodada_da_maquina()
+        self.assertIn("w4:p2", self.herdr.sent)
+        self.avise.rodada()
+        log = self.avise.caminho(ficha["id"], "log")
+        self.assertEqual(self.herdr.sent, {"w4:p2": [f"[time] CI: acabou, FALHOU (código 7). Log: {log}"]})
+        self.assertEqual(self.avise.fichas(), [])
+
+    def test_queda_do_vigilante_espera_o_pi_voltar_e_o_envio_funcionar(self):
+        ficha = self.pedir()
+        self.avise.gravar(
+            dict(ficha, vigilante=dict(pid=os.getpid(), nasceu="1"), filho=self.avise.processo(os.getpid()))
+        )
+        self.herdr.write_state(self.meta["pane"], "gone", 0)
+        self.avise.rodada()
+        self.assertEqual(self.herdr.sent, {})
+        self.herdr.write_state(self.meta["pane"], "idle", 1)
+        with mock.patch.object(self.crew, "send", side_effect=self.crew.Fail("prompt", "sem Herdr")):
+            self.assertIn("sem Herdr", self.avise.rodada())
+        self.avise.rodada()
+        self.avise.rodada()
+        (aviso,) = self.herdr.sent[self.meta["pane"]]
+        self.assertIn("quem o vigiava caiu", aviso)
+
+    def test_nao_entrega_a_worker_fechado_nem_a_outro_com_o_mesmo_nome(self):
+        for mudanca in (dict(closed=self.crew.now()), dict(started=self.crew.now())):
+            with self.subTest(mudanca):
+                self.crew.write_meta(self.meta)
+                ficha = self.pedir()
+                self.crew.write_meta(dict(self.meta, **mudanca))
+                self.avise.encerrar(ficha, "não abriu")
+                self.assertEqual(self.herdr.sent, {})
+                self.assertEqual(self.avise.fichas(), [])
 
 
 class SemWorkerAberto(CrewCase):
