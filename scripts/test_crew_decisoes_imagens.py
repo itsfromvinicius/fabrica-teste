@@ -16,7 +16,9 @@ def validas(ids):
     return ids
 
 
-CONVERSA = types.SimpleNamespace(anexo=types.SimpleNamespace(Recusa=Recusa, validas=validas, caminho=lambda i: "/fotos/%s.jpg" % i))
+CONVERSA = types.SimpleNamespace(
+    anexo=types.SimpleNamespace(Recusa=Recusa, validas=validas, caminho=lambda i: "/fotos/%s.jpg" % i)
+)
 
 
 class Imagens(DecisoesCase):
@@ -41,14 +43,21 @@ class Imagens(DecisoesCase):
         self.assertIn("/fotos/%s.jpg" % UMA, self.entregue(ident))
 
     def test_imagem_com_texto_em_gasto_nao_aprova(self):
-        ident = self.perguntar(tipo="gasto", efeito="pagar US$ 5", opcoes=[dict(nome="Pagar", aprova=True, texto="a"), dict(nome="Não pagar", nada=True, texto="b")], recomendada="Pagar")
+        ident = self.perguntar(
+            tipo="gasto",
+            efeito="pagar US$ 5",
+            opcoes=[dict(nome="Pagar", aprova=True, texto="a"), dict(nome="Não pagar", nada=True, texto="b")],
+            recomendada="Pagar",
+        )
         self.responder(ident, texto="veja", imagens=[UMA])
         self.assertTrue(self.entregue(ident).startswith("O dono comentou, sem aprovar: veja || 1 imagem do dono"))
 
     def test_mesmo_texto_com_outra_imagem_nao_e_repeticao(self):
         ident = self.perguntar()
         antes = self.responder(ident, texto="esta", imagens=[UMA])["respondida"]
-        trocada = self.crew.module("crew_decisoes").responder(dict(self.pedido(ident, texto="esta", imagens=[DUAS]), versao=antes["versao"], trocar=True))
+        trocada = self.crew.module("crew_decisoes").responder(
+            dict(self.pedido(ident, texto="esta", imagens=[DUAS]), versao=antes["versao"], trocar=True)
+        )
         self.assertEqual(trocada["respondida"]["imagens"], [DUAS])
 
     def test_resposta_nova_sem_imagem_larga_a_antiga(self):
@@ -62,7 +71,10 @@ class Imagens(DecisoesCase):
         self.assertEqual(self.anotar(ident, texto="", imagens=[UMA])["imagens"], [UMA])
         self.assertEqual(self.anotar(ident, texto="", imagens=[DUAS])["imagens"], [DUAS])
         [nota] = self.crew.module("crew_notas").ler().values()
-        self.assertIn("(só imagem) || 1 imagem do dono, na VPS, abra com read: /fotos/%s.jpg" % DUAS, self.crew.module("crew_notas").frase(nota))
+        self.assertIn(
+            "(só imagem) || 1 imagem do dono, na VPS, abra com read: /fotos/%s.jpg" % DUAS,
+            self.crew.module("crew_notas").frase(nota),
+        )
 
     def test_vazia_sem_imagem_continua_recusada(self):
         ident = self.perguntar()

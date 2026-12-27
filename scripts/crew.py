@@ -12,6 +12,7 @@ chief's pane inside Herdr.
   python scripts/crew.py pesado [--prioridade dono] -- <command>   (a heavy run: waits for room by itself, then runs capped in memory)
   python scripts/crew.py avise --nome "what" -- <command>   (the chief never waits: runs in the background and a notice arrives when it ends)
   python scripts/crew.py mesclar PerpetualMiner#1205 <sha>   (the vigia merges it when every check is green, and tells the chief)
+  python scripts/crew.py pronto --pr 582   (a worker asks for review: refuses with files left out, an old head or a red CI)
   python scripts/crew.py ask "question" --recommend "..." --para chief|dono   (a worker asks the chief or the owner)
   python scripts/crew.py answer D3 "the owner's answer"   (P3: the chief answers)
   python scripts/crew.py dono add "text" | done L1   (the owner's own list, on top of `mesa`; kept outside the repo)
@@ -43,7 +44,7 @@ import sys
 import time
 
 AMBIENTE = ("STATE_DIR", "STATE_FILE", "AGENT_NAME", "HOME", "REPOS", "CHIEF_AQUI", "CHIEF_EM", "CHIEF_CREW", "CHIEF_DIR", "HERDR_SESSION", "HERDR_BIN",
-            "SSH", "LAVISH_HOSTS", "FROTA", "AVISO_MS", "REMOTE_SESSION", "REMOTE_HOME", "REMOTE_DIR", "REMOTE_GIT_TIMEOUT", "PESADO_MAX", "PESADO_MEM_GIB", "CHIEF_CWD", "DECISOES_TETO", "LAVISH_STATE")
+            "SSH", "LAVISH_HOSTS", "FROTA", "AVISO_MS", "REMOTE_SESSION", "REMOTE_HOME", "REMOTE_DIR", "REMOTE_GIT_TIMEOUT", "REMOTE_SYNC_TIMEOUT", "PESADO_MAX", "PESADO_MEM_GIB", "CHIEF_CWD", "DECISOES_TETO", "LAVISH_STATE", "CHEFE")
 
 
 def ler_o_time(ambiente):
@@ -71,6 +72,7 @@ CURSOR = os.path.join(STATE, "events.cursor")
 HEARTBEAT = os.path.join(STATE, "watch.heartbeat")
 DECISIONS = os.path.join(STATE, "decisions.jsonl")
 NOTIFIED = os.path.join(STATE, "notify.cursor")
+MODELO_VETADO = re.compile(r"(?<!\d)(?<!\d[.-])5[.-]5(?!\d)")
 EXTENSION = os.path.join(ROOT, ".pi", "extensions", "crew-state.ts")
 UNSTARTED_MINUTES = 4
 SNAPSHOT_THREADS = 8  # ssh round trips overlap; sshd accepts 10 unauthenticated connections at once by default
@@ -182,8 +184,8 @@ def herdr(step, *args):
         return text
 
 
-def tell_chief(pane, text):
-    module("crew_chief").avisar(pane, " ".join(text.split()))
+def tell_chief(pane, text, chefe="chief"):
+    module("crew_chief").avisar(pane, " ".join(text.split()), chefe)
 
 
 def passthrough():
@@ -330,18 +332,24 @@ def workers(include_closed=False):
 
 def ilegiveis():
     """The worker folders whose meta.json does not read, for the Mesa, `time` and the board to show as needing attention."""
-    return scan_metas()[1]
+    return scan_metas()[1] + module("crew_registro").fila_ilegivel()
 
 
 def emit(kind, name, **extra):
-    os.makedirs(STATE, exist_ok=True)
     event = dict(at=now(), kind=kind, worker=name, **extra)
-    with open(EVENTS, "a", encoding="utf-8") as f:
-        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+    module("crew_registro").acrescentar(EVENTS, [event])
     return event
 
 
-def route_for(task_type, model):
+def route_for(task_type, model, palavras=None):
+    escolhido, nivel = rota_pedida(task_type, model)
+    if MODELO_VETADO.search(escolhido):
+        raise Fail("route", "%s é um modelo 5.5, e o dono proibiu abrir agente nele: use claude-bridge/claude-opus-5-6:medium (ou :low)" % escolhido)
+    module("crew_esforco").recusar(escolhido, nivel, palavras)
+    return escolhido, nivel
+
+
+def rota_pedida(task_type, model):
     routing = load("model_routing.json")
     if model and module("crew_agy").eh_agy(model):
         return model, "agy"
@@ -388,11 +396,12 @@ def worker_name(a):
 
 
 def cmd_spawn(a):
-    try:
-        return abrir_worker(a)
-    except BaseException:
-        module("crew_uma_revisao").liberar(a, worker_name(a)[2])
-        raise
+    with module("crew_fila_abrir").nome_preso(worker_name(a)[2]):
+        try:
+            return abrir_worker(a)
+        except BaseException:
+            module("crew_uma_revisao").liberar(a, worker_name(a)[2])
+            raise
 
 
 def abrir_pi(meta, model, level, a):
@@ -413,7 +422,7 @@ def abrir_worker(a):
     if os.path.exists(meta_path(name)) and not read_meta(name).get("closed"):
         raise Fail("name", "worker %r already exists; `close` it or pick another task name" % name)
     module("crew_frota").recusar_nome(name)
-    model, level = route_for(a.type, a.model)
+    model, level = route_for(a.type, a.model, module("crew_esforco").palavras_do_dono(a))
     request = a.request
     if a.request_file:
         with open(a.request_file, encoding="utf-8") as f:
@@ -460,6 +469,7 @@ def abrir_worker(a):
                 request=request, done_when=a.done)
     if frente:
         meta["frente"] = frente
+    module("crew_esforco").anotar(meta, a)
     if a.dry_run:
         return dict(ok=True, dry_run=True, **meta)
 
@@ -468,8 +478,8 @@ def abrir_worker(a):
     if not module("crew_empurrar").destino():
         herdr("herdr", "pane", "get", my_pane("herdr"))
     run("fetch", ["git", "-C", path, "fetch", "--quiet", "origin"])
-    run("worktree", ["git", "-C", path, "worktree", "add", "-b", branch, worktree, base])
-    meta["base_sha"] = run("worktree", ["git", "-C", worktree, "rev-parse", "HEAD"]).strip()
+    module("crew_worktree").escolher_ramo(lambda *args: run("worktree", ["git", "-C", path, *args]), meta)
+    meta["base_sha"] = module("crew_worktree").criar(path, meta["branch"], worktree, base)
     os.makedirs(folder, exist_ok=True)
     with open(meta["brief"], "w", encoding="utf-8") as f:
         f.write(BRIEF.format(home=posix(ROOT), context_block=context_block, **meta))
@@ -480,11 +490,14 @@ def abrir_worker(a):
         else:
             abrir_pi(meta, model, level, a)
     except Fail as e:
+        if getattr(a, "da_fila", False) and not meta.get("pane"):
+            raise
         meta["error"] = dict(step=e.step, error=e.error)
         write_meta(meta)
         emit("spawn_failed", name, step=e.step, error=e.error)
         raise Fail(e.step, "%s (worktree %s and state kept; fix and `close %s` before retrying)" % (e.error, meta["worktree"], name))
     emit("spawned", name, repo=a.repo, type=meta["type"], model="%s:%s" % (model, level))
+    module("crew_worktree").avisar_do_ramo(meta)
     if not watcher_alive():
         module("crew_frota").iniciar_vigia() if module("crew_empurrar").destino() else start_watcher(my_pane("watch"))
     return dict(ok=True, watching=True, **meta, **(dict(compactacao=aviso) if aviso else {}))
@@ -529,8 +542,8 @@ def snapshot(meta, fetch, stall_minutes=0, unstarted_minutes=UNSTARTED_MINUTES):
     if head and head != meta.get("base_sha") and has_own_commit(meta):
         merged = subprocess.run(git_argv(meta) + ["merge-base", "--is-ancestor", head, meta["base"]], capture_output=True)
         snap["merged"] = merged.returncode == 0
-    if state == "working" and stall_minutes and seen.get("at"):
-        snap.update(module("crew_alarmes").avaliar(meta, seen, stall_minutes))
+    if state in ("working", "idle") and stall_minutes and seen.get("at"):
+        snap.update(module("crew_alarmes").avaliar(meta, seen, stall_minutes, snap))
     return snap
 
 
@@ -557,7 +570,7 @@ def jsonl_entries(path, lines):
 
 def jsonl_lines(path):
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             return f.readlines()
     except FileNotFoundError:
         return []
@@ -571,9 +584,7 @@ def decisions():
 
 
 def log_decision(entry):
-    os.makedirs(STATE, exist_ok=True)
-    with open(DECISIONS, "a", encoding="utf-8") as f:
-        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    module("crew_registro").acrescentar(DECISIONS, [entry])
 
 
 def cmd_answer(a):
@@ -615,9 +626,10 @@ def cmd_mesa(a):
     return saida
 
 
-def ensure_watcher():
-    sync_remote()
-    if (workers() or module("crew_avise").fichas() or module("crew_mesclar").pedidos()) and not watcher_alive() and os.environ.get("HERDR_PANE_ID"):
+def ensure_watcher(puxar=True):
+    if puxar:
+        sync_remote()
+    if not watcher_alive() and os.environ.get("HERDR_PANE_ID") and module("crew_coracao").ha_trabalho():
         try:
             start_watcher(my_pane("watch"))
         except Fail:
@@ -660,8 +672,7 @@ def cmd_events(a):
             start = int(f.read().strip() or 0)
     events, bad = jsonl_entries(EVENTS, lines[start:])
     os.makedirs(STATE, exist_ok=True)
-    with open(CURSOR, "w") as f:
-        f.write(str(len(lines)))
+    write_text(CURSOR, str(len(lines)))
     return dict(ok=True, events=events, ilegiveis=bad)
 
 
@@ -711,24 +722,15 @@ def drop_folder(meta, notes):
 
 def cmd_close(a):
     meta = read_meta(a.name)
-    module("crew_prazos").recusar_fechar(meta)
+    module("crew_destino").recusar_fechar(meta, getattr(a, "herdeira", None))
     snap = snapshot(meta, True)
-    if not snap["merged"] and not a.force:
-        raise Fail("close", "branch %s is not merged into %s; merge it first or pass --force to drop the worktree anyway" % (meta["branch"], meta["base"]))
-    meta["closing"] = now()
-    write_meta(meta)
-    try:
-        notes = take_down(meta, a.force)
-    except BaseException:
-        meta.pop("closing", None)
-        write_meta(meta)
-        raise
-    meta["closed"] = now()
-    write_meta(meta)
+    if not a.force:
+        module("crew_destino").recusar_com_trabalho(meta)
+    meta, notes = module("crew_troca").derrubar(a)
     if snap["merged"]:
         module("crew_conversa").fechar_perguntas(meta["name"])
     notes += module("crew_metricas").no_close(meta, snap["merged"])
-    emit("closed", meta["name"], merged=snap["merged"])
+    emit("closed", a.name, merged=snap["merged"], **module("crew_fecha_sozinho").autoria(a))
     return dict(ok=True, worker=meta["name"], merged=snap["merged"], branch_kept=meta["branch"], notes=notes)
 
 
@@ -744,6 +746,10 @@ def take_down(meta, force):
         try:
             run("worktree", cmd)
         except Fail as e:
+            if not force and not meta.get("host") and not os.path.exists(os.path.join(meta["worktree"], ".git")):
+                aviso = "pasta %s já não é um worktree: fica onde está e o worker conta como fechado" % posix(meta["worktree"])
+                print(json.dumps(dict(ok=True, step="close", worker=meta["name"], aviso=aviso), ensure_ascii=False), file=sys.stderr, flush=True)
+                return notes + [aviso]
             if not force or meta.get("host"):
                 raise
             notes.append("worktree: " + e.error)
@@ -777,7 +783,7 @@ def write_text(path, text):
 def read_events():
     out = []
     if os.path.exists(EVENTS):
-        with open(EVENTS, encoding="utf-8") as f:
+        with open(EVENTS, encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
                     out.append(json.loads(line))
@@ -830,14 +836,17 @@ def start_watcher(chief, every=20, stall=20):
     log = open(os.path.join(STATE, "watch.log"), "a", encoding="utf-8")
     cmd = [sys.executable, os.path.abspath(__file__), "watch", "--chief", chief, "--every", str(every), "--stall", str(stall)]
     extra = dict(creationflags=0x08000000 | 0x00000200) if os.name == "nt" else dict(start_new_session=True)
+    sem_chefe = {nome: valor for nome, valor in os.environ.items() if nome not in ("CREW_CHEFE", "TIME_CHEFE")}
     try:
-        proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **extra)
+        proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=sem_chefe, **extra)
     except OSError as e:
         raise Fail("watch", "could not start the watcher: %s" % e)
     return proc.pid
 
 
 def cmd_watch(a):
+    if getattr(a, "servico", False):
+        return module("crew_servico").servir(a)
     if not a.chief:
         chief = my_pane("watch")
         if watcher_alive():
@@ -873,7 +882,7 @@ def watch_loop(a, beat, calar):
         sync_remote()
         beat(chief)
         open_workers = workers()
-        if open_workers or module("crew_avise").fichas() or module("crew_fila").pendentes() or module("crew_mesclar").pedidos() or module("crew_frota").abertos_nas_maquinas():
+        if open_workers or module("crew_chefes").ligado() or module("crew_avise").fichas() or module("crew_fila").pendentes() or module("crew_mesclar").pedidos() or module("crew_frota").abertos_nas_maquinas():
             quiet_since = time.time()
         elif time.time() - quiet_since > 600:
             calar()
@@ -882,11 +891,11 @@ def watch_loop(a, beat, calar):
             beat(chief)
             name = meta["name"]
             seen_file = os.path.join(STATE, name, "watch.json")
-            old = dict(BASELINE, **file_state(seen_file))
+            old = module("crew_visto").do_worker(name, seen_file)
             new = []
             if snap["turns"] > old["turns"]:
                 new.append(emit("turn_ended", name, turns=snap["turns"]))
-            if read_meta(name).get("closing"):
+            if module("crew_troca").em_troca(name):
                 snap = dict(snap, state=old["state"], cause=old["cause"])
             if snap["state"] == "gone" and old["state"] != "gone":
                 new.append(emit("gone", name))
@@ -895,14 +904,14 @@ def watch_loop(a, beat, calar):
             if snap["merged"] and not old["merged"]:
                 new.append(emit("merged", name, branch=meta["branch"]))
             if snap["stalled"] and not old["stalled"]:
-                new.append(emit("stalled", name, minutes=a.stall))
+                new.append(emit("stalled", name, **module("crew_alarmes").dados_do_aviso(name, snap, a.stall)))
             if snap["not_pi"] and not old["not_pi"]:
                 new.append(emit("not_pi", name, agent=snap["agent"]))
             if snap["cause"] and snap["cause"] != old["cause"]:
                 new.append(emit("stopped", name, cause=snap["cause"]))
             if snap["unstarted"] and not old["unstarted"]:
                 new.append(emit("never_started", name, minutes=a.unstarted))
-            write_text(seen_file, json.dumps(snap))
+            module("crew_visto").marcar(seen_file, snap)
             for event in new:
                 print(json.dumps(event, ensure_ascii=False), flush=True)
         beat(chief)
@@ -936,11 +945,14 @@ def main():
     s.add_argument("--revisa", action="append", metavar="REPO#N", help="a PR que este worker revisa; repita para cada uma. Obrigatório em review: as PRs citadas no texto não contam")
     s.add_argument("--outra-revisao-do-dono", help="só o dono libera uma segunda revisão independente da mesma PR: as palavras dele, entre aspas; o chief nunca usa por conta própria")
     s.add_argument("--model", help="override: an on_request name (e.g. fable) or provider/id:thinking")
+    module("crew_esforco").argumento(s)
     s.add_argument("--request", help="what the worker must do, in the owner's own words")
     s.add_argument("--request-file", help="file holding the request")
     s.add_argument("--done", help="the checkable condition that makes the task finished (required)")
     s.add_argument("--context", action="append", help="a file, issue or commit the worker must read first; repeatable")
     s.add_argument("--frente", help="the Frente this Tarefa belongs to, as its issue (e.g. #66 or repo#66); without it the Tarefa is avulsa")
+    s.add_argument("--chefe", help="the front chief whose queue this Tarefa waits in (default: whoever spawns it)")
+    s.add_argument("--urgente", choices=["dono", "hora"], help="goes first in the Fila: the owner asked, or it has a set time")
     s.add_argument("--host", help="ssh host to run the worker on, which pins the Tarefa to it (default: the repo's `host` in repos.json, else the VPS if it has Folga and the repo, else this machine; `local` pins this machine)")
     s.add_argument("--start-timeout", type=int, default=90, help="seconds to wait for Pi to be ready")
     s.add_argument("--prompt-timeout", type=int, default=20, help="seconds to wait, after each send, for Pi to start on the brief")
@@ -951,9 +963,13 @@ def main():
     module("crew_retomada").registrar(sub)
     module("crew_drill").registrar(sub)
     module("crew_fila").registrar(sub)
+    module("crew_rascunhos").registrar(sub)
     module("crew_pesado").registrar(sub)
     module("crew_avise").registrar(sub)
     module("crew_mesclar").registrar(sub)
+    module("crew_medidor").registrar(sub)
+    module("crew_pronto").registrar(sub)
+    module("crew_passar").registrar(sub)
     module("crew_maquinas").registrar(sub)
     module("crew_frota").registrar(sub)
     module("crew_doctor").registrar(sub)
@@ -1000,18 +1016,19 @@ def main():
     s.add_argument("name")
     s.add_argument("message")
     s.add_argument("--revisa", action="append", metavar="REPO#N", help="soma esta PR à revisão do worker; repita para cada uma. Sem isto, um texto que parece pedido de revisão só gera um aviso")
+    s.add_argument("--tipo", help="só para `tell chief`: decisao, merge, risco, resultado ou travado; sem ele a mensagem fica gravada e vai ao chefe da frente")
+    s.add_argument("--assunto", help="só para `tell chief`: o mesmo assunto só sobe uma vez em 12 h")
+    s.add_argument("--urgente", action="store_true", help="falha de post, hora em risco, dinheiro, segurança ou dado: passa na hora, sem contar no teto; recado a worker já chega na hora")
     s.add_argument("--outra-revisao-do-dono", help="com --revisa: libera uma nova rodada de um revisor que já entregou o relatório: as palavras do dono, entre aspas")
     s.set_defaults(fn=cmd_tell)
     s = sub.add_parser("read", help="a worker's recent terminal output")
     s.add_argument("name")
     s.add_argument("--lines", type=int, default=80)
     s.set_defaults(fn=cmd_read)
-    s = sub.add_parser("close", help="close the pane and remove the worktree of a merged worker")
-    s.add_argument("name")
-    s.add_argument("--force", action="store_true", help="close an unmerged worker, or one whose worktree git cannot remove (the folder is deleted if it is inside ~/worktrees); its branch is kept")
-    s.set_defaults(fn=cmd_close)
+    module("crew_destino").argumentos(sub, cmd_close)
     s = sub.add_parser("watch", help="the hidden background watcher: logs what happens and wakes the chief only for errors, stalls, requests, PRs ready for review or merge and merged branches; the rest goes to state/crew/resumo.md. spawn starts it")
     s.add_argument("--chief", help="pane to notify; given, the watch loop runs in this process")
+    s.add_argument("--servico", action="store_true", help="what the systemd service runs: no Herdr pane needed, waits for its turn and reopens the chief")
     s.add_argument("--every", type=int, default=20, help="seconds between checks")
     s.add_argument("--stall", type=int, default=20, help="minutes without progress (same screen, same commits) before a working worker counts as stalled")
     s.add_argument("--resumo", type=int, default=30, help="minutes between lines of state/crew/resumo.md (what did not wake the chief)")
@@ -1023,7 +1040,7 @@ def main():
     s.set_defaults(fn=cmd_guard)
     a = p.parse_args()
     try:
-        result = module("crew_frota").roteador(a)(a)
+        result = module("crew_chefes").rodar(a, module("crew_frota").roteador(a))
         if result is not None:
             print(json.dumps(result, indent=2, ensure_ascii=False))
     except Fail as e:

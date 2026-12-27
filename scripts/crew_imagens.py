@@ -25,4 +25,7 @@ def nomes(caminhos):
 def recado(caminhos):
     if not caminhos:
         return ""
-    return " || %s do dono, na VPS, abra com read: %s. Imagem não vale como aprovação." % ("1 imagem" if len(caminhos) == 1 else "%d imagens" % len(caminhos), " ".join(caminhos))
+    return " || %s do dono, na VPS, abra com read: %s. Imagem não vale como aprovação." % (
+        "1 imagem" if len(caminhos) == 1 else "%d imagens" % len(caminhos),
+        " ".join(caminhos),
+    )
