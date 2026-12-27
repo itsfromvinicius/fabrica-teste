@@ -98,23 +98,30 @@ function comArgumentos(comando: string): string {
 }
 
 const GH_MERGE = /\bgh\s+pr\s+(?:(?:-R|--repo)[\s=]*\S+\s+)?merge\b/;
-const pelaApi = (parte: string) => /\bgh\s+api\b/.test(parte) && /\/pulls\/\S+\/merge\b/.test(parte) && /(?:-X|--method)[\s=]*PUT\b/i.test(parte);
+const pelaApi = (parte: string) =>
+  /\bgh\s+api\b/.test(parte) && /\/pulls\/\S+\/merge\b/.test(parte) && /(?:-X|--method)[\s=]*PUT\b/i.test(parte);
 
 function partesDe(comando: string): string[] {
   const corpo = semHeredoc(comando, (linha, antes) => ABRE_SHELL.test(antes) || ESCREVE_SCRIPT.test(linha));
-  return comArgumentos(semRedirecionar(corpo)).split(/[;\n&|]/).map((parte) => parte.replace(/(^|\s)#.*/, ""));
+  return comArgumentos(semRedirecionar(corpo))
+    .split(/[;\n&|]/)
+    .map((parte) => parte.replace(/(^|\s)#.*/, ""));
 }
 
 export function atalhoDeMerge(comando: string): string | undefined {
   const partes = partesDe(comando);
-  if (partes.some((parte) => GH_MERGE.test(parte) && /merge\b.*\s--admin\b/.test(parte))) return "`gh pr merge --admin`";
+  if (partes.some((parte) => GH_MERGE.test(parte) && /merge\b.*\s--admin\b/.test(parte)))
+    return "`gh pr merge --admin`";
   return partes.some(pelaApi) ? "`gh api …/merge`" : undefined;
 }
 
 export function recusaDaFrente(comando: string): string | undefined {
-  if (/\bresponder\.py\b/.test(comando)) return "Só o superior fala com o dono. Mande o texto a ele: `python3 scripts/crew.py tell chief \"...\"`.";
+  if (/\bresponder\.py\b/.test(comando))
+    return 'Só o superior fala com o dono. Mande o texto a ele: `python3 scripts/crew.py tell chief "..."`.';
   const junta = partesDe(comando).some((parte) => GH_MERGE.test(parte) || pelaApi(parte));
-  return junta ? "A frente junta só as PRs dela que têm volta, por `python3 scripts/crew.py mesclar <repo>#N <SHA conferido>`. O que não tem volta sobe: `python3 scripts/crew.py tell chief \"SEM VOLTA ...\"`." : undefined;
+  return junta
+    ? 'A frente junta só as PRs dela que têm volta, por `python3 scripts/crew.py mesclar <repo>#N <SHA conferido>`. O que não tem volta sobe: `python3 scripts/crew.py tell chief "SEM VOLTA ..."`.'
+    : undefined;
 }
 
 function sleeps(comando: string, semNumero = SLEEP_MAXIMO): number[] {
