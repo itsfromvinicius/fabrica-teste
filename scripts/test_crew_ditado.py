@@ -35,6 +35,7 @@ class Ditado(CrewCase):
         if trava:
             self.assertEqual(resultado["step"], "ditado")
             self.assertIn(trava, resultado["error"])
+            self.assertNotIn("%s", resultado["error"])
             self.assertIn("efeito em uma linha", resultado["error"])
             self.assertIn("novo sim", resultado["error"])
         else:
@@ -62,7 +63,7 @@ class Ditado(CrewCase):
         for vizinha in [868, 886, 689, 588]:
             self.abertas.return_value = [[dict(number=vizinha)]]
             self.mesclar("688", str(vizinha))
-        self.abertas.return_value = [[dict(number=n) for n in (688, 6890, 98, 986, 637)]]
+        self.abertas.return_value = [[dict(number=n) for n in (688, 6890, 98, 986, 637, 978, 867)]]
         for dito in ("sim", "688"):
             self.assertEqual(self.mesclar(dito)["head"], SHA)
 
@@ -91,10 +92,21 @@ class Ditado(CrewCase):
     def test_resposta_direta_tambem_confronta_o_numero_com_a_decisao(self):
         self.decisao(688, "merge")
         self.cli("answer", "D688", "sim, d668.", trava="668")
-        self.cli("answer", "D688", "sim")
+        self.cli("answer", "D688", "Sim, D688!")
         self.decisao(500, efeito="Publicar #500 e #432")
         self.cli("answer", "D500", "sim", trava="Mais de um alvo")
         self.cli("answer", "D500", "Manter catálogo de meteoritos em rascunho")
+
+    def test_reentregar_o_mesmo_sim_nao_pede_confirmacao_outra_vez(self):
+        self.decisao(688)
+        self.decisao(668)
+        resposta = mock.Mock(id="D688", answer="sim", ditado="sim")
+        conversa = self.crew.module("crew_conversa")
+        with self.assertRaisesRegex(self.crew.Fail, "668"):
+            conversa.answer(resposta)
+        self.crew.log_decision(dict(id="D688", status="answered", entrega="voltou", answer="sim"))
+        self.assertTrue(conversa.answer(resposta)["ok"])
+        self.assertEqual(self.crew.decisions()["D688"]["entrega"], "feita")
 
     def test_numero_de_publicacao_nao_se_confunde_com_o_da_decisao(self):
         self.decisao(40, efeito="Publicar o catálogo #688")
@@ -108,6 +120,7 @@ class Ditado(CrewCase):
     def test_sem_vizinha_aberta_passa_de_primeira_e_inversao_para_qualquer_ordem(self):
         self.decisao(688)
         self.decisao(668, status="answered")
+        self.decisao(638, status="suspensa")
         self.decisao(689, "gasto")
         self.cli("answer", "D688", "sim", "--ditado", "sim")
         self.cli("answer", "D689", "sim", "--ditado", "inverte", trava="anterior")
