@@ -75,6 +75,45 @@ class TestTextoDaSemana(unittest.TestCase):
     def test_views_com_numero_continua_igual(self):
         self.assertIn("  - T (42000 views)", self.texto({"id": "a", "titulo": "T", "views": 42000}))
 
+    def test_lista_apenas_os_cinco_primeiros_novos(self):
+        from scripts.pesquisa import semana
+
+        novos = [{"id": str(i), "titulo": f"Video{i}", "views": i} for i in range(1, 7)]
+        texto = semana.texto_da_semana("c", {"novos": novos, "maiores_ganhos": []})
+        self.assertIn("- vídeos novos: 6", texto)
+        for i in range(1, 6):
+            self.assertIn(f"  - Video{i} ({i} views)", texto)
+        self.assertNotIn("Video6", texto)
+
+    def test_ganho_absoluto_e_fator_arredondado(self):
+        from scripts.pesquisa import semana
+
+        antes = {"videos": [{"id": "a", "titulo": "A", "views": 3}]}
+        depois = {"videos": [{"id": "a", "titulo": "A", "views": 4}]}
+        ganho = semana.comparar(antes, depois)["maiores_ganhos"][0]
+        self.assertEqual(ganho["ganho"], 1)
+        self.assertEqual(ganho["fator"], 1.33)
+        texto = semana.texto_da_semana("c", {"novos": [], "maiores_ganhos": [ganho]})
+        self.assertIn("- ganho: A +1 views (x1.33)", texto)
+
+    def test_acelerando_respeita_limite_do_fator(self):
+        from scripts.pesquisa import semana
+
+        dados = {"limite": (4000, 6000), "abaixo": (10000, 14000)}
+        antes = {"videos": [{"id": k, "titulo": k, "views": v[0]} for k, v in dados.items()]}
+        depois = {"videos": [{"id": k, "titulo": k, "views": v[1]} for k, v in dados.items()]}
+        acelerando = [g["id"] for g in semana.comparar(antes, depois)["acelerando"]]
+        self.assertEqual(acelerando, ["limite"])
+
+    def test_acelerando_respeita_limite_do_ganho(self):
+        from scripts.pesquisa import semana
+
+        dados = {"pouco": (10, 20), "g999": (999, 1998), "g1000": (1000, 2000), "g1001": (1001, 2002)}
+        antes = {"videos": [{"id": k, "titulo": k, "views": v[0]} for k, v in dados.items()]}
+        depois = {"videos": [{"id": k, "titulo": k, "views": v[1]} for k, v in dados.items()]}
+        acelerando = [g["id"] for g in semana.comparar(antes, depois)["acelerando"]]
+        self.assertEqual(acelerando, ["g1001"])
+
 
 if __name__ == "__main__":
     unittest.main()
