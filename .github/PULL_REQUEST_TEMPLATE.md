@@ -32,9 +32,8 @@ O que está em comentário de HTML, em bloco de código ou em citação (>) não
    (registro escrito à mão não passa). Os achados entram como dados, e o veredito sai da conta deles:
    python -m scripts.freios.registrar_na_pr revisao --pr <número> --head <SHA> --autor <quem> --revisor <quem> --risco baixa|media|alta --achados <arquivo.json> --publicar
    <arquivo.json> é [] sem achado, ou uma lista de {"arquivo", "linha", "oque", "repeticao": 0-5, "perigo": 1-5, "prova"}.
-   O revisor não é o autor nem quem abriu a PR. Vale o registro mais recente com o head exato; um commit novo muda o head e pede
-   registro novo, não revisão nova: cada PR tem uma revisão; depois do conserto o chief confere sozinho e registra o head
-   novo. Se o revisor registrar Risco: ALTA, a PR conta como ALTA mesmo com o corpo dizendo BAIXA ou MÉDIA.
+   O revisor não é o autor nem quem abriu a PR. Vale o registro mais recente com o head exato; um commit novo muda o head:
+   revise de novo. Se o revisor registrar Risco: ALTA, a PR conta como ALTA mesmo com o corpo dizendo BAIXA ou MÉDIA.
    Publicar ou editar o registro roda o check de novo sozinho.
 
 5. Prova real, com atenção ALTA: a seção abaixo, com uma única linha Head: com o SHA inteiro e uma explicação de pelo menos
