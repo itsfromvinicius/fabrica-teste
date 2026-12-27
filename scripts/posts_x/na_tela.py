@@ -45,7 +45,13 @@ def _conferir(tela, rascunho, pedido):
 def por(tela, rascunho, pedido):
     partes = _conferir(tela, rascunho, pedido)
     imagem = _imagem(tela.pasta, rascunho)
-    post = {"id": rascunho["id"], "titulo": partes[0].split("\n")[0][:TITULO], "estado": "", "versoes": [], "comentarios": []}
+    post = {
+        "id": rascunho["id"],
+        "titulo": partes[0].split("\n")[0][:TITULO],
+        "estado": "",
+        "versoes": [],
+        "comentarios": [],
+    }
     post |= {"peca": rascunho.get("peca"), "opcoes": {"textos": [], "imagens": [imagem] if imagem else []}}
     if rascunho.get("origem") == fila.PRIVADA:
         post["marca"] = fila.MARCA

@@ -64,7 +64,9 @@ class NaTela(unittest.TestCase):
         numero = self.incluir()
         self.marcar_so_depois_da_revisao(numero)
         (na_fila,) = fila.ler(self.pasta)["posts"]
-        self.assertEqual((na_fila["estado"], na_fila["revisao"], na_fila["origem"]), ("aprovado", numero, "conversa privada"))
+        self.assertEqual(
+            (na_fila["estado"], na_fila["revisao"], na_fila["origem"]), ("aprovado", numero, "conversa privada")
+        )
 
     def test_a_mesma_ideia_noutro_dia_nao_entra_de_novo(self):
         self.incluir()
@@ -84,7 +86,9 @@ class NaTela(unittest.TestCase):
         pedido = {"id": self.perdido("Teste mente"), "partes": [IDEIA, "And then fix it"], "pt": "Teste mente"}
         antes = self.arquivos()
         self.assertIn("iria para a tela", self.trazer(pedido, gravar=False)[0])
-        self.assertEqual({a: json.loads(c) for a, c in self.arquivos().items()}, {a: json.loads(c) for a, c in antes.items()})
+        self.assertEqual(
+            {a: json.loads(c) for a, c in self.arquivos().items()}, {a: json.loads(c) for a, c in antes.items()}
+        )
         self.assertIn("num texto só", self.trazer(pedido | {"pt": ["Teste mente"]}, gravar=False)[0])
         self.assertIn("na tela, para revisar", self.trazer(pedido)[0])
         self.assertIn(na_tela.JA_NA_TELA, self.trazer(pedido)[0])
@@ -106,7 +110,14 @@ class NaTela(unittest.TestCase):
     def test_o_que_saiu_ou_foi_recusado_nao_volta(self):
         saiu.anotar_na_mao(self.pasta, self.agora.isoformat(), IDEIA, None)
         publicado, recusado = self.perdido(), self.perdido("Segundo rascunho")
-        velho = {"id": "velho", "titulo": "", "estado": "", "versoes": [], "comentarios": [], "opcoes": {"textos": [], "imagens": []}}
+        velho = {
+            "id": "velho",
+            "titulo": "",
+            "estado": "",
+            "versoes": [],
+            "comentarios": [],
+            "opcoes": {"textos": [], "imagens": []},
+        }
         revisar.nova_versao(velho, "Second draft", "", "")
         velho["versoes"][0]["pt"] = "Segundo rascunho"
         revisar.gravar(self.pasta, {"posts": [velho | {"estado": "recusado"}]})

@@ -105,7 +105,14 @@ def _da_voz(pasta):
     for ideia in banco.ler(pasta):
         ultima = ideia["provas"][-1]
         zap = _ultima_data([p for p in ideia["provas"] if p["origem"] == "zap"])
-        yield {"id": ideia["id"], "formato": ideia["formato"], "base": ideia["ideia"], "de": ultima["trecho"], "data": ultima["data"], "zap": zap}
+        yield {
+            "id": ideia["id"],
+            "formato": ideia["formato"],
+            "base": ideia["ideia"],
+            "de": ultima["trecho"],
+            "data": ultima["data"],
+            "zap": zap,
+        }
 
 
 def _livre(candidata, serve):
@@ -113,7 +120,9 @@ def _livre(candidata, serve):
 
 
 def _candidatas(pasta, serve):
-    fora = _decididos(pasta) | _mostradas_como_ideia(pasta) | {i["id"] for i in ideias.ler(pasta) if i["estado"] != "nova"}
+    fora = (
+        _decididos(pasta) | _mostradas_como_ideia(pasta) | {i["id"] for i in ideias.ler(pasta) if i["estado"] != "nova"}
+    )
     todas = {}
     for candidata in [*_do_coletor(pasta), *_da_voz(pasta)]:
         if not _livre(candidata, serve):
@@ -125,12 +134,18 @@ def _candidatas(pasta, serve):
 
 
 def _voz(pasta, caminho):
-    aceitas = [r["texto"] for r in regras.ler(pasta / "voz/regras.jsonl") if r["classe"] == "voz" and r.get("perfil") == "aceita"]
+    aceitas = [
+        r["texto"]
+        for r in regras.ler(pasta / "voz/regras.jsonl")
+        if r["classe"] == "voz" and r.get("perfil") == "aceita"
+    ]
     return {"perfil": caminho.read_text(encoding="utf-8") if caminho.exists() else "", "regras": aceitas}
 
 
 def _redigir(escolhidas, voz, perguntar):
-    material = voz | {"ideias": [{"n": n, "ideia": c["base"], "frase_dele": c["de"]} for n, c in enumerate(escolhidas, 1)]}
+    material = voz | {
+        "ideias": [{"n": n, "ideia": c["base"], "frase_dele": c["de"]} for n, c in enumerate(escolhidas, 1)]
+    }
     resposta = perguntar(PEDIDO + json.dumps(material, ensure_ascii=False))
     lida = json.loads(resposta[resposta.find("{") : resposta.rfind("}") + 1])
     posts = lida.get("posts") if isinstance(lida, dict) else None
@@ -144,7 +159,9 @@ def _posts(escolhidas, escritos, serve):
     for n, candidata in enumerate(escolhidas, 1):
         escrito = escritos.get(n, {})
         textos = {lingua: str(escrito.get(lingua, "")).strip() for lingua in ("en", "pt")}
-        if len(textos["en"]) <= MAIOR_POST and all(t and serve(t) and not fora_do_post.fora(t) and not regras.LINK.search(t) for t in textos.values()):
+        if len(textos["en"]) <= MAIOR_POST and all(
+            t and serve(t) and not fora_do_post.fora(t) and not regras.LINK.search(t) for t in textos.values()
+        ):
             item = {campo: candidata[campo] for campo in ("id", "formato", "de", "data")}
             item |= {campo: candidata[campo] for campo in ("zap", "anotada") if candidata.get(campo)}
             if escrito.get("formato") in tuple(FORMATOS):
@@ -176,19 +193,37 @@ def _aprendizados(pasta, serve):
     fora, mostradas = _decididos(pasta), _mostradas(pasta)
     ditos = _ditos(pasta)
     livres = [
-        (r, prova) for r in regras.ler(pasta / "voz/regras.jsonl")
-        if r["id"] not in fora and not r.get("perfil") and r["classe"] in ("voz", "pensa") and regras.estado(r) != "conflito"
+        (r, prova)
+        for r in regras.ler(pasta / "voz/regras.jsonl")
+        if r["id"] not in fora
+        and not r.get("perfil")
+        and r["classe"] in ("voz", "pensa")
+        and regras.estado(r) != "conflito"
         and (prova := _prova(r, ditos))
     ]
     livres.sort(
-        key=lambda par: (par[0]["id"] not in mostradas, par[1]["origem"] == ditado.ORIGEM, par[1]["data"], par[0]["vezes"]),
+        key=lambda par: (
+            par[0]["id"] not in mostradas,
+            par[1]["origem"] == ditado.ORIGEM,
+            par[1]["data"],
+            par[0]["vezes"],
+        ),
         reverse=True,
     )
     itens = []
     for regra, prova in livres:
         if serve(regra["texto"]) and serve(prova["trecho"]):
             tipo = "voz" if regra["classe"] == "voz" else "trabalho"
-            itens.append({"id": regra["id"], "tipo": tipo, "regra": regra["texto"], "frase": prova["trecho"], "data": prova["data"], "estado": "proposta"})
+            itens.append(
+                {
+                    "id": regra["id"],
+                    "tipo": tipo,
+                    "regra": regra["texto"],
+                    "frase": prova["trecho"],
+                    "data": prova["data"],
+                    "estado": "proposta",
+                }
+            )
     um_de_cada = [next((i for i in itens if i["tipo"] == tipo), None) for tipo in ("voz", "trabalho")]
     primeiros = [i for i in um_de_cada if i]
     return [*primeiros, *(i for i in itens if i not in primeiros)][:QUANTAS]
@@ -235,7 +270,9 @@ def _guardar(opcoes, item):
         json.dump([{"partes": [item["en"]], "pt": item["pt"], "origem": NO_APP}], pedido, ensure_ascii=False)
         pedido.flush()
         comando = [sys.executable, "-m", "scripts.posts_x", "incluir", pedido.name]
-        feito = subprocess.run(comando, cwd=opcoes.app or _app_no_ar(), capture_output=True, text=True, timeout=120, check=False)
+        feito = subprocess.run(
+            comando, cwd=opcoes.app or _app_no_ar(), capture_output=True, text=True, timeout=120, check=False
+        )
     if feito.returncode and not any(aviso in feito.stderr for aviso in JA_NO_APP):
         raise ValueError("o app não aceitou o rascunho")
     _no_banco(opcoes.pasta, item["id"], "rascunho")

@@ -93,7 +93,9 @@ def _estado(_):
     for post in fila.com(estado, *situacoes):
         marca = f"({fila.MARCA})" if post.get("origem") == fila.PRIVADA else ""
         resto = f"{marca} {' '.join(post.get('links', []))}".strip()
-        print(f"{fila.nome_do_pedido(post)} {post['quando'][:16]} {post['estado']} {publicar.caminho_de(estado, post)} {resto}".rstrip())
+        print(
+            f"{fila.nome_do_pedido(post)} {post['quando'][:16]} {post['estado']} {publicar.caminho_de(estado, post)} {resto}".rstrip()
+        )
 
 
 def _conferir_o_que_saiu():
@@ -153,10 +155,18 @@ def _argumentos():
     comando("incluir", _incluir, ("arquivo", {"help": "JSON: lista de {partes, pt, origem, anexo, peca, quando}"}))
     trazer = ("arquivo", {"help": "JSON: lista de {id, partes, pt}; sem partes, vai o texto do rascunho"})
     comando("trazer", _trazer, trazer, ("--gravar", {"action": "store_true", "help": "sem isto, só mostra"}))
-    comando("incluir-video", _incluir_video, ("arquivo", {"help": "JSON: {origem, quando, anexo ou pacote, redes: {rede: {titulo, texto}}}"}))
     comando(
-        "incluir-corte", _incluir_corte, ("pasta", {"help": "a saída de scripts.video.pecas_de_um_video"}), ("corte", {}),
-        ("--quando", {"required": True}), ("--redes", {"default": ",".join(r for r in item.REDES if r != "linkedin")}),
+        "incluir-video",
+        _incluir_video,
+        ("arquivo", {"help": "JSON: {origem, quando, anexo ou pacote, redes: {rede: {titulo, texto}}}"}),
+    )
+    comando(
+        "incluir-corte",
+        _incluir_corte,
+        ("pasta", {"help": "a saída de scripts.video.pecas_de_um_video"}),
+        ("corte", {}),
+        ("--quando", {"required": True}),
+        ("--redes", {"default": ",".join(r for r in item.REDES if r != "linkedin")}),
     )
     comando("votos", _votos, ("arquivo", {}))
     comando("liberar-link", _liberar_link, ("id", {}))
@@ -173,7 +183,9 @@ def _argumentos():
     porta = ("--porta", {"type": int, "default": 4397})
     minutos = ("--minutos", {"type": int, "default": 60})
     comando("entrar-site", _entrar_no_site)
-    comando("entrar", _entrar, ("--volta", {"required": True, "help": "endereço https cadastrado no X"}), porta, minutos)
+    comando(
+        "entrar", _entrar, ("--volta", {"required": True, "help": "endereço https cadastrado no X"}), porta, minutos
+    )
     return parser
 
 
