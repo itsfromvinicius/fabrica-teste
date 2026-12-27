@@ -5,7 +5,7 @@ import time
 from typing import NamedTuple, Optional
 
 from scripts.fabrica import laco, porteiro
-from scripts.fabrica.porta import IDA_E_VOLTA, porta_do_autor
+from scripts.fabrica.porta import IDA_E_VOLTA, porta_do_autor, vetos
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import com_veredito, conferir, montar_quadro, pr_lida, veredito_que_reprova
 from scripts.freios.registro_texto import falta_do_head, linhas_que_valem
@@ -58,7 +58,14 @@ def ler_com_conflito(cliente, numero):
 
 def execucoes(cliente, fluxo, ramo):
     caminho = f"actions/workflows/{fluxo}/runs?branch={ramo}&event=pull_request&per_page=100"
-    return sum(uma["conclusion"] != "skipped" for uma in cliente.pedir("GET", caminho)["workflow_runs"])
+    total, pagina = 0, 1
+    while total <= laco.VOLTAS:
+        lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
+        total += sum(uma["conclusion"] != "skipped" for uma in lote)
+        if len(lote) < 100:
+            break
+        pagina += 1
+    return total
 
 
 def veredito_do_head(registros, head):
@@ -69,10 +76,23 @@ def veredito_do_head(registros, head):
     return laco.LIMPO if any(not falta_do_head(textos, head, "") for textos in todos) else None
 
 
+def veto_da_porta(cru, repo):
+    faixa = f"origin/{cru['base']['ref']}...{cru['head']['sha']}"
+    feito = subprocess.run(["git", "diff", "--raw", "--no-renames", "-z", faixa, "--"], capture_output=True, check=True)
+    motivos = vetos(repo, feito.stdout.decode("utf-8", errors="replace"))
+    return "a Porta pede conferência manual" if motivos else None
+
+
 def preso(cru, arquivos, repositorio):
     fora = porteiro.da_pr({"pull_request": cru, "repository": cru["base"]["repo"]}, repositorio)
     motivo = fora or porteiro.dos_arquivos([{"filename": arquivo} for arquivo in arquivos])
-    return motivo or ("a PR tem conflito com a main" if not cru.get("mergeable") else None)
+    if motivo:
+        return motivo
+    if cru.get("mergeable") is None:
+        return "o GitHub ainda não conseguiu verificar conflitos"
+    if not cru["mergeable"]:
+        return "a PR tem conflito com a main"
+    return veto_da_porta(cru, repositorio)
 
 
 def risco_ou_porta(pr):
@@ -144,7 +164,7 @@ def juntar(vez):
 def fazer(vez, passo):
     if passo.acao == laco.PESSOA:
         return entregar_a_pessoa(vez, passo.motivo)
-    if not laco.pode_seguir_armada(vez.estado, passo):
+    if vez.merge != porteiro.LIGADA or not laco.pode_seguir_armada(vez.estado, passo):
         desarmar(vez)
     if passo.acao in ETIQUETA:
         exigir("pr", "edit", str(vez.numero), "--add-label", ETIQUETA[passo.acao])

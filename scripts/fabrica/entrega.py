@@ -1,9 +1,11 @@
+import json
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from scripts.freios.registro_texto import sem_caixa_nem_acento, sem_marcacao
 from scripts.freios.segredo import achar_na_linha
 
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -41,10 +43,28 @@ def mexe_no_github(base, novo):
     return bool(git("rev-list", "--full-history", f"{base}..{novo}", "--", ".github").strip())
 
 
+def conferir_dados(valor):
+    if isinstance(valor, str):
+        conferir_texto(valor)
+    elif isinstance(valor, (list, dict)):
+        for parte in valor.values() if isinstance(valor, dict) else valor:
+            conferir_dados(parte)
+
+
+def conferir_texto(texto):
+    normal = sem_caixa_nem_acento(sem_marcacao(texto))
+    if re.search(r"veredito\s*:|factory:reviewed", normal):
+        raise Recusa("o texto contém um campo reservado ao publicador")
+
+
 def limpar_texto(caminho):
     texto = caminho.read_text(encoding="utf-8", errors="replace")
     exigir_sem_segredo(caminho.name, texto)
-    caminho.write_text(REGISTRO.sub("Parecer", texto), encoding="utf-8")
+    texto = REGISTRO.sub("Parecer", texto)
+    if caminho.suffix == ".json":
+        conferir_dados(json.loads(texto))
+    conferir_texto(texto)
+    caminho.write_text(texto, encoding="utf-8")
 
 
 def guardar(pasta, base, *textos):

@@ -108,11 +108,16 @@ class Fluxos(unittest.TestCase):
         self.assertIn("        if: vars.FABRICA_REVISAO == 'ligada' && steps.push.outputs.fallback != 'true'\n", passo)
         self.assertIn("run: python3 -m scripts.fabrica.registro_do_revisor\n", passo)
 
+    def test_revisao_so_entrega_arvore_limpa(self):
+        trecho = jobs("review")[1]["review"].split("git status --porcelain")[1].split("fi\n")[0]
+        self.assertIn("exit 1", trecho)
+
     def test_o_laco_so_abre_a_principal_e_nasce_desligado(self):
         texto, partes = jobs("loop")
         self.assertEqual(["next-step"], list(partes))
         self.assertIn("vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'", texto)
         self.assertIn("head_repository.full_name == github.repository", texto)
+        self.assertIn("github.event.label.name == 'agent:blocked'", texto)
         self.assertIn("          ref: ${{ github.event.repository.default_branch }}\n", texto)
         self.assertEqual(1, texto.count("actions/checkout@"))
         self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", texto)

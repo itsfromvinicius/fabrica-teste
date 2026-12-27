@@ -32,6 +32,8 @@ jobs:
 
   regras:
     name: Regras dos freios
+    env:
+      BASE_DO_LINT: origin/${{ github.event.repository.default_branch }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -66,7 +68,7 @@ jobs:
       - name: Freios
         run: |
           set -o pipefail
-          python scripts/freios/freios.py --tudo --sem-testes 2>&1 | tee "$RUNNER_TEMP/freios.txt"
+          python scripts/freios/freios.py --tudo --sem-testes --base "$BASE_DO_LINT" 2>&1 | tee "$RUNNER_TEMP/freios.txt"
       - name: Voltar aos freios da PR
         if: ${{ !cancelled() && env.FREIOS_DA_BASE == '1' }}
         run: |
@@ -81,7 +83,7 @@ jobs:
         if: ${{ !cancelled() && env.FREIOS_DA_BASE == '1' }}
         run: |
           set -o pipefail
-          python scripts/freios/freios.py --tudo --sem-testes 2>&1 | tee "$RUNNER_TEMP/freios-da-pr.txt"
+          python scripts/freios/freios.py --tudo --sem-testes --base "$BASE_DO_LINT" 2>&1 | tee "$RUNNER_TEMP/freios-da-pr.txt"
       - name: Nenhuma ferramenta pulada
         if: ${{ !cancelled() }}
         run: python -m scripts.freios.sem_pulo "$RUNNER_TEMP"/freios*.txt

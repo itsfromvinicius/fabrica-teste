@@ -7,6 +7,10 @@ DE_PR = ("agent:review", "agent:implement")
 RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
 LIGADA = "ligada"
 DA_FABRICA = (
+    "scripts/crew_",
+    "scripts/crew.py",
+    ".agents/skills/",
+    ".pi/",
     ".github/",
     ".sandcastle/",
     "scripts/fabrica/",
@@ -65,7 +69,9 @@ def dos_arquivos(arquivos):
     if len(arquivos) >= LISTA_CHEIA:
         return "a PR tem arquivos demais para conferir; a revisão é manual"
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
-    if any(nome.lower().startswith(DA_FABRICA) for nome in nomes):
+    regras = {"agents.md", "claude.md", "coding_standards.md", ".gitattributes"}
+    baixos = [nome.lower() for nome in nomes]
+    if any(nome.startswith(DA_FABRICA) or nome.split("/")[-1] in regras for nome in baixos):
         return "a PR mexe na própria Fábrica; a revisão é manual"
     return None
 

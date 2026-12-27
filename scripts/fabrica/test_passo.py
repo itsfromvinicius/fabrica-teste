@@ -7,7 +7,7 @@ from scripts.fabrica import passo
 from scripts.freios.github_api import registro_datado
 from scripts.freios.registro_da_pr import conferir, pr_lida
 
-REPO = "dono/repo"
+REPO = "itsfromvinicius/fabrica-teste"
 RAMO = "agent/issue-7-99"
 VELHO, HEAD = "a" * 40, "b" * 40
 CORPO = f"""## Summary
@@ -64,9 +64,11 @@ class GitHub:
         if metodo == "POST":
             return self.refeitas.append(caminho)
         if caminho.startswith("pulls?"):
-            return [self.pr] if f"dono:{RAMO}&" in caminho else []
+            return [self.pr] if f"itsfromvinicius:{RAMO}&" in caminho else []
         if caminho.startswith("actions/workflows/"):
-            return {"workflow_runs": [{"conclusion": fim} for fim in self.execucoes[caminho.split("/")[2]]]}
+            inicio = (int(caminho.rsplit("=", 1)[1]) - 1) * 100
+            lote = self.execucoes[caminho.split("/")[2]][inicio : inicio + 100]
+            return {"workflow_runs": [{"conclusion": fim} for fim in lote]}
         if caminho == "actions/runs/99":
             return {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
         if caminho.startswith("actions/runs/"):
@@ -83,16 +85,23 @@ class Passo(unittest.TestCase):
     def setUp(self):
         self.github = GitHub()
         self.recusa = (0, "")
+        self.modo = "100644"
         self.feitos = []
 
     def gh(self, *args):
         self.feitos.append(args)
         return self.recusa if args[1] == "merge" else (0, "")
 
+    def diff(self, comando, **_):
+        self.assertIn(f"origin/main...{HEAD}", comando)
+        caminho = self.github.arquivos[0]["filename"]
+        return mock.Mock(stdout=f":000000 {self.modo} 0000000 abcd123 A\0{caminho}\0".encode())
+
     def rodar(self, merge="ligada", ramo=RAMO):
         with (
             mock.patch.object(passo, "Cliente", return_value=self.github),
             mock.patch.object(passo, "gh", side_effect=self.gh),
+            mock.patch.object(passo, "subprocess", mock.Mock(run=self.diff)),
             mock.patch.object(passo.time, "sleep"),
             contextlib.redirect_stdout(io.StringIO()) as dito,
         ):
@@ -183,6 +192,69 @@ class Passo(unittest.TestCase):
             self.feitos, self.github.arquivos = [], [{"filename": arquivo}]
             self.rodar()
             self.parou("própria Fábrica")
+
+    def test_vetos_da_porta_e_regras_do_revisor(self):
+        for arquivo in (
+            "scripts/crew_x.py",
+            "CODING_STANDARDS.md",
+            "sub/CLAUDE.md",
+            ".gitattributes",
+            "scripts/posts_x/api.py",
+        ):
+            self.feitos, self.github.arquivos = [], [{"filename": arquivo}]
+            self.rodar()
+            self.parou("manual")
+        self.feitos, self.github.arquivos = [], [{"filename": "teste.txt"}]
+        self.modo = "120000"
+        self.rodar()
+        self.parou("Porta")
+
+    def test_base_errada_e_conflito_indeterminado(self):
+        self.github.pr["mergeable"] = None
+        self.rodar()
+        self.parou("verificar conflitos")
+        self.feitos, self.github.pr["base"]["ref"] = [], "outra"
+        self.rodar()
+        self.parou("principal")
+
+    def test_alta_com_prova_valida_ainda_pede_uma_pessoa(self):
+        corpo = CORPO.replace("BAIXA", "ALTA")
+        corpo += f"\n## Prova real\n\nPROVADO 100% REAL\nHead: {HEAD}\n\nExemplo de teste com texto suficiente para o conferidor aceitar a seção.\n"
+        self.github.pr["body"] = corpo
+        self.rodar()
+        self.parou("risco é ALTA")
+
+    def test_desarma_com_chave_desligada_bloqueio_ou_novo_commit_em_teste(self):
+        self.github.pr["auto_merge"] = {"merge_method": "merge"}
+        for chave, rotulos in (("desligada", []), ("ligada", [{"name": "agent:blocked"}]), ("ligada", [])):
+            self.feitos, self.github.pr["labels"] = [], rotulos
+            if chave == "ligada" and not rotulos:
+                self.github.revisoes = [registro(VELHO)]
+                self.github.checks = []
+            self.rodar(merge=chave)
+            self.assertEqual([("pr", "merge", "12", "--disable-auto")], self.feitos)
+
+    def test_puladas_nao_gastam_nem_zeram_o_teto(self):
+        self.github.execucoes["agent-review.yml"] = ["skipped"] * 103 + ["success"] * 3
+        self.github.revisoes = [registro(HEAD, achado=ACHADO)]
+        self.rodar()
+        self.etiquetou("agent:implement")
+        self.feitos = []
+        self.github.execucoes["agent-review.yml"].append("success")
+        self.rodar()
+        self.parou("teto")
+
+    def test_rele_antes_de_agir(self):
+        head, estado = passo.ler_estado, self.github.pr["head"]
+
+        def ler(*args):
+            resultado = head(*args)
+            estado["sha"] = VELHO
+            return resultado
+
+        with mock.patch.object(passo, "ler_estado", ler):
+            self.rodar()
+        self.assertEqual([], self.feitos)
 
     def test_risco_alto_de_qualquer_lado_fica_para_uma_pessoa(self):
         self.github.revisoes = [registro(HEAD, risco="ALTA")]

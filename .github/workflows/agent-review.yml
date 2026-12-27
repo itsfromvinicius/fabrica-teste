@@ -186,8 +186,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "$(git status --porcelain)" ]; then
-            echo "::warning::The review left uncommitted changes. Only its commits are pushed."
-            git status --short
+            echo "::error::The review left uncommitted changes."
+            exit 1
           fi
           PYTHONPATH="$RUNNER_TEMP/fabrica" python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$HEAD_SHA" \
             /tmp/review-verdict.md "$RUNNER_TEMP/review-comments.json" "$RUNNER_TEMP/review-findings.json"

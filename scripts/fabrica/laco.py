@@ -88,7 +88,7 @@ def aprovada(estado):
 
 
 def pode_seguir_armada(estado, passo):
-    return estado.veredito == LIMPO and passo.acao in (ESPERAR, REEXECUTAR, JUNTAR)
+    return estado.veredito == LIMPO and not estado.etiquetas & OCUPADA and passo.acao == JUNTAR
 
 
 def decidir(estado):

@@ -140,6 +140,16 @@ class Registro(unittest.TestCase):
         self.rodar()
         self.assertNotIn("nada chama", self.publicados[0])
 
+    def test_troca_durante_a_publicacao(self):
+        gravar = self.gravar
+
+        def mudar(dados):
+            gravar(dados)
+            self.head = OUTRO
+
+        with mock.patch.object(self, "gravar", mudar), self.assertRaises(alvo.Recusa):
+            self.rodar()
+
     def test_registro_que_nao_aparece_na_pr_e_erro(self):
         with mock.patch.object(self, "gravar", lambda *_: None), self.assertRaises(alvo.Recusa):
             self.rodar()
