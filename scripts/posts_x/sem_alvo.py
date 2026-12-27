@@ -1,8 +1,9 @@
 import json
+import os
 import re
 
 from scripts.coletor import filtro, segredo
-from scripts.posts_x import responder
+from scripts.posts_x import dono, fila, responder
 
 ARQUIVO = "pedidos-pendentes.json"
 CHAVE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,95}")
@@ -52,11 +53,14 @@ def _atual(versoes):
     return {k: ultima[k] for k in ("pedido", "tipo", "versao", "texto", "truncado")}
 
 
-def ler(arquivo):
+def ler(arquivo, origem=None):
     try:
         if arquivo.is_symlink() or not arquivo.is_file():
             return []
-        dados = json.loads(arquivo.read_text(encoding="utf-8"), object_pairs_hook=_unico)
+        with arquivo.open(encoding="utf-8") as aberto:
+            if origem is not None and not os.path.samestat(origem, os.fstat(aberto.fileno())):
+                return []
+            dados = json.load(aberto, object_pairs_hook=_unico)
         if set(dados) != {"pendentes"} or not isinstance(dados["pendentes"], list):
             return []
         grupos = {}
@@ -69,12 +73,25 @@ def ler(arquivo):
         return []
 
 
+def _compartilhada(origem):
+    principal = fila.PASTA.parent / responder.PASTA / ARQUIVO
+    try:
+        return os.path.samestat(origem, principal.stat())
+    except FileNotFoundError:
+        return False
+
+
 def dados(pagina):
     pasta = pagina.server.pasta
     arquivo = pasta.parent / responder.PASTA / ARQUIVO
-    if not arquivo.is_file() or pagina._impedido(False):
+    try:
+        origem = arquivo.stat()
+        protegida = pagina.server.real or _compartilhada(origem)
+    except OSError:
         return responder.dados(pasta)
-    antes = ler(arquivo)
+    if protegida and not dono.e_o_dono(pagina):
+        return responder.dados(pasta)
+    antes = ler(arquivo, origem)
     normais = responder.dados(pasta)
-    depois = ler(arquivo)
+    depois = ler(arquivo, origem)
     return normais | {"pendentes": [item for item in antes if item in depois]}

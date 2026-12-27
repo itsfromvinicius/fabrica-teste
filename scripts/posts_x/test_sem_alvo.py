@@ -180,6 +180,48 @@ class SemAlvo(ComRascunhos):
             self.assertNotIn("pendentes", self.get())
             ler.assert_not_called()
 
+    def conferir_origem(self, pasta, permitido, quantidade):
+        with mock.patch.object(app.dono, "e_o_dono", return_value=permitido):
+            with app.servidor(pasta, 0, self.telas, None) as servidor:
+                pagina = app.Pedido.__new__(app.Pedido)
+                pagina.server = servidor
+                dados = pagina._lido("/app/responder.json")
+                self.assertEqual(len(dados.get("pendentes", [])), quantidade)
+                self.assertEqual(dados["itens"], [])
+
+    def test_acesso_da_colecao_e_copia_independente(self):
+        self.gravar(self.cinco)
+        base = self.pasta.parent.parent
+        outra = base / "outra" / "posts"
+        outra.mkdir(parents=True)
+        espelho = outra.parent / responder.PASTA
+        espelho.symlink_to(self.arquivo.parent, target_is_directory=True)
+        irma = self.pasta.with_name("teste")
+        irma.mkdir()
+        with mock.patch.object(app.fila, "PASTA", self.pasta):
+            for pasta in (self.pasta, irma, outra):
+                with mock.patch.object(sem_alvo, "ler") as ler:
+                    self.conferir_origem(pasta, False, 0)
+                    ler.assert_not_called()
+                self.conferir_origem(pasta, True, 5)
+            espelho.unlink()
+            espelho.mkdir()
+            copia = espelho / sem_alvo.ARQUIVO
+            copia.hardlink_to(self.arquivo)
+            self.conferir_origem(outra, False, 0)
+            copia.unlink()
+            copia.write_text(json.dumps({"pendentes": [exemplo(6)]}), encoding="utf-8")
+            self.conferir_origem(outra, False, 1)
+            with mock.patch.object(sem_alvo, "_compartilhada", side_effect=PermissionError):
+                self.conferir_origem(outra, True, 0)
+
+    def test_arquivo_trocado_antes_da_leitura(self):
+        self.gravar(self.cinco)
+        origem = self.arquivo.stat()
+        self.arquivo.rename(self.arquivo.with_suffix(".anterior"))
+        self.gravar(self.cinco)
+        self.assertEqual(sem_alvo.ler(self.arquivo, origem), [])
+
     def test_versao_e_colisoes(self):
         a, b = self.cinco[:2]
         novo = a | {"versao": 2, "texto": "Versão atual"}
