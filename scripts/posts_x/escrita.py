@@ -70,6 +70,7 @@ def _versao(base, versao, dados, cache):
         peca["humana"] = nota["nota"] if nota else None
     return relatorio | {
         "versao": numero,
+        "leitura": fonte.inteiro(versao) or versao.get("texto_arte") or "",
         "rotulo": versao.get("rotulo", f"Versão {numero}"),
         "mudou": versao.get("mudou", ""),
     }
@@ -77,6 +78,15 @@ def _versao(base, versao, dados, cache):
 
 def _comentarios(post, versao):
     return [n["comentario"] for n in post.get("comentarios", []) if n.get("versao") == versao and n.get("comentario")]
+
+
+def _ultimo_pedido(post, anteriores):
+    for v in anteriores:
+        if type(v["n"]) is int:
+            pedidos = _comentarios(post, v["n"])
+            if pedidos:
+                return v["n"], pedidos
+    return None, []
 
 
 def _salvar(dados, pedido, versoes, estado):
@@ -126,13 +136,20 @@ def _montar(pasta, pedido):
 
     versoes = [emitir(v) for v in [base, *anteriores]]
     meta = historico.identidade(post["id"], base["n"], fonte.inteiro(base))
-    anterior = next((v for v in anteriores if type(v["n"]) is int), None)
-    pedidos = _comentarios(post, anterior["n"]) if anterior else []
+    origem, pedidos = _ultimo_pedido(post, anteriores)
     comentario = _hash([meta, pedidos]) if pedidos else None
 
     def revisao():
         return _hash(
-            [post["id"], formato, versoes, pedidos, dados["metas"].get(meta), dados["atendidas"].get(comentario)]
+            [
+                post["id"],
+                formato,
+                versoes,
+                origem,
+                pedidos,
+                dados["metas"].get(meta),
+                dados["atendidas"].get(comentario),
+            ]
         )
 
     selo = revisao()
@@ -145,12 +162,15 @@ def _montar(pasta, pedido):
     recorte = historico.Recorte(formato, bool(base.get("imagem")), acao)
     historico_atual = historico.ler(pasta, post["id"], recorte, dados["metas"])
     _rotulos(post, atual, outras, historico_atual)
+    for outra in outras:
+        outra["diferencas"] = fonte.diferencas(outra["leitura"], atual["leitura"])
     if "salvar" in pedido:
         guarda.trocar(arquivo, json.dumps(dados, ensure_ascii=False))
     return {
         "atual": atual,
         "outras": outras,
         "historico": historico_atual,
+        "origem_pedido": origem,
         "pedidos": pedidos,
         "atendida": dados["atendidas"].get(comentario),
         "selo": selo,

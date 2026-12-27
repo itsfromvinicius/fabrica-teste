@@ -80,6 +80,19 @@ class Prova(unittest.TestCase):
         anterior = nova["outras"][0]["pecas"]
         self.assertEqual(next(p["humana"] for p in anterior if p["id"] == "gancho"), 5)
 
+    def test_ultimo_pedido_com_origem_e_diferencas_sem_mexer_nas_notas(self):
+        self.post["versoes"].append({"n": 3, "texto": "Névoa\nLuz\nAgora"})
+        self.gravar()
+        d = self.ler(versao=3)
+        self.assertEqual(d["origem_pedido"], 1)
+        self.assertEqual(d["pedidos"], ["Mude a abertura"])
+        self.assertEqual(d["outras"][0]["diferencas"][-1], ["Volte", "Agora"])
+        for outra in d["outras"]:
+            partes = outra["diferencas"]
+            self.assertEqual("".join(p[0] for p in partes), outra["leitura"])
+            self.assertEqual("".join(p[1] for p in partes), d["atual"]["leitura"])
+        self.assertEqual(revisar.ler(self.pasta)["posts"], [self.post])
+
     def test_nota_editavel_e_limites(self):
         for nota in (True, -1, 6, 2.5, "3"):
             with self.subTest(nota), self.assertRaises(revisar.Recusa):
