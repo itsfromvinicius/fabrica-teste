@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import tempfile
@@ -79,9 +80,18 @@ class Entrega(unittest.TestCase):
             entrega.texto(corpo)
 
     def test_campos_reservados_nao_saem_na_entrega(self):
-        for campo in ("factory:reviewed", "Veredito:"):
-            with self.assertRaises(entrega.Recusa):
-                entrega.conferir_dados({"comments": [{"body": campo}]})
+        for nome in ("Veredíto", "Vere**dito**", "Veredito<!-- nota -->"):
+            self.conferir_campo(f"{nome}: exemplo")
+
+    def conferir_campo(self, texto):
+        for arquivo, dados in (("texto.md", texto), ("dados.json", json.dumps({"comentarios": [texto]}))):
+            caminho = self.raiz / arquivo
+            caminho.write_text(dados, encoding="utf-8")
+            with self.subTest(arquivo=arquivo, texto=texto), self.assertRaises(entrega.Recusa):
+                entrega.limpar_texto(caminho)
+
+    def test_marca_do_publicador_fica_reservada(self):
+        self.conferir_campo("factory:reviewed")
 
     def test_texto_do_agente_nao_vira_registro_de_revisao(self):
         corpo = self.raiz / "corpo.md"
