@@ -92,7 +92,7 @@ class Ditado(CrewCase):
         self.cli("answer", "D688", "sim")
         self.decisao(500, efeito="Publicar #500 e #432")
         self.cli("answer", "D500", "sim", trava="Mais de um alvo")
-        self.cli("answer", "D500", "não publicar")
+        self.cli("answer", "D500", "Manter catálogo de meteoritos em rascunho")
 
     def test_numero_de_publicacao_nao_se_confunde_com_o_da_decisao(self):
         self.decisao(40, efeito="Publicar o catálogo #688")
