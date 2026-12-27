@@ -14,12 +14,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: agent-loop-${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
-  cancel-in-progress: false
-
 jobs:
   next-step:
+    concurrency:
+      group: agent-loop-${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
+      cancel-in-progress: false
     if: >-
       vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
       && ((startsWith(github.event.workflow_run.head_branch, 'agent/issue-')

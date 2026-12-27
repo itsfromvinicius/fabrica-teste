@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.freios.registro_texto import sem_caixa_nem_acento, sem_marcacao
+from scripts.freios.registro_texto import linhas_que_valem, valores_de
 from scripts.freios.segredo import achar_na_linha
 
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -52,8 +52,8 @@ def conferir_dados(valor):
 
 
 def conferir_texto(texto):
-    normal = sem_caixa_nem_acento(sem_marcacao(texto))
-    if re.search(r"veredito\s*:|factory:reviewed", normal):
+    linhas = [linha.texto for linha in linhas_que_valem(texto)]
+    if valores_de(linhas, "Veredito") or "factory:reviewed" in texto:
         raise Recusa("o texto contém um campo reservado ao publicador")
 
 

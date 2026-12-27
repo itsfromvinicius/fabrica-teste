@@ -115,6 +115,8 @@ class Fluxos(unittest.TestCase):
     def test_o_laco_so_abre_a_principal_e_nasce_desligado(self):
         texto, partes = jobs("loop")
         self.assertEqual(["next-step"], list(partes))
+        self.assertNotIn("concurrency:", texto.split("jobs:")[0])
+        self.assertIn("    concurrency:\n      group: agent-loop-", partes["next-step"])
         self.assertIn("vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'", texto)
         self.assertIn("head_repository.full_name == github.repository", texto)
         self.assertIn("github.event.label.name == 'agent:blocked'", texto)
