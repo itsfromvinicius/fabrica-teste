@@ -91,6 +91,9 @@ def medir(sessoes, nomes, data, raiz):
     encontrados = set()
     for arquivo in sessoes.glob("*/*.jsonl"):
         nome = arquivo.stem.partition("_")[2]
+        base, _, sufixo = nome.rpartition("-")
+        if nome not in nomes and sufixo.isdigit():
+            nome = base
         if (
             nome == "chief"
             and arquivo.parent.name != "--" + raiz.resolve().as_posix().strip("/").replace("/", "-") + "--"

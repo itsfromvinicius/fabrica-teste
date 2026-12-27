@@ -61,7 +61,7 @@ class Placar(unittest.TestCase):
         for arquivo in ("1_chief.jsonl", "2_chief.jsonl"):
             self.escrever(self.chief / arquivo, *lote)
         self.escrever(self.sessoes / "ensaio/3_chief.jsonl", acordar, self.chamada("5", "privada"))
-        self.escrever(self.sessoes / "a/1_frente.jsonl", acordar, self.chamada("4", "privada"))
+        self.escrever(self.sessoes / "a/1_frente-2.jsonl", acordar, self.chamada("4", "privada"))
         self.escrever(self.sessoes / "a/1_worker.jsonl", *lote)
         p = self.rodar()
         self.assertEqual((3, 3 / 7), (p["teto_semanal_conjunto"], p["referencia_diaria"]))
