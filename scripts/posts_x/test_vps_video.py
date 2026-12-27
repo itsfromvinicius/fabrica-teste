@@ -3,7 +3,7 @@ import unittest
 from hashlib import sha256
 from unittest import mock
 
-from scripts.posts_x import destino, vps_postar, vps_video
+from scripts.posts_x import destino, vps_postar, vps_tela, vps_video
 from scripts.posts_x.test_caminhos_e_checks import png
 from scripts.posts_x.test_site import navegador_existe
 from scripts.posts_x.test_vps import ComVps, mp4
@@ -20,7 +20,7 @@ class Medida(unittest.TestCase):
 class VideoPelaVps(ComVps):
     def setUp(self):
         super().setUp()
-        remendo = mock.patch.multiple(vps_video, ESPERA_DO_PREPARO_MS=3000, ESPERA_NO_AR=1, VOLTAS_NO_AR=2)
+        remendo = mock.patch.multiple(vps_video, ESPERA_DO_PREPARO_MS=8000, ESPERA_NO_AR=1, VOLTAS_NO_AR=2)
         remendo.start()
         self.addCleanup(remendo.stop)
         self.robo.casa.mkdir(exist_ok=True)
@@ -56,6 +56,16 @@ class VideoPelaVps(ComVps):
     def test_espera_o_x_preparar(self):
         self.com([mp4()])
         self.assertEqual(veredito(self.enviar("video_lento"))[0], "saiu")
+
+    def test_barra_que_aparece_atrasada_e_esperada(self):
+        self.com([mp4()])
+        with mock.patch.object(vps_video, "ESPERA_DO_PREPARO_MS", 30000), mock.patch.object(vps_tela, "ASSENTAR_MS", 2500):
+            self.assertEqual(veredito(self.enviar("video_barra_tarde"))[0], "saiu")
+
+    def test_com_a_barra_na_tela_na_hora_do_clique_nao_envia(self):
+        self.com([mp4()])
+        with mock.patch.object(vps_video, "PRONTO_SEGUIDO", 1), mock.patch.object(vps_tela, "ASSENTAR_MS", 2500):
+            self.nada_saiu(self.enviar("video_barra_tarde"))
 
     def test_problema_antes_do_clique_nao_envia_nem_deixa_anotacao(self):
         self.com([mp4()])

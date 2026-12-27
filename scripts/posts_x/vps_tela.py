@@ -139,6 +139,7 @@ def conferir(pagina, partes):
             raise site.TelaDiferente("o vídeo na tela não é o aprovado")
     if pagina.locator(f"{JANELA} button[aria-label^=Retry]:visible").count():
         raise site.TelaDiferente("o anexo não subiu")
+    vps_video.barrar_se_preparando(pagina.locator(JANELA), partes)
     try:
         _botao(pagina, partes).click(trial=True, timeout=PRAZO_DO_BOTAO_MS)
     except Exception:

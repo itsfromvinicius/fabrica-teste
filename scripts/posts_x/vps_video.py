@@ -8,6 +8,7 @@ MAIOR = 50 * 1024 * 1024
 MENOS_TEMPO, MAIS_TEMPO = 0.5, 140
 FOLGA = 1.0
 ESPERA_DO_PREPARO_MS = 300_000
+PRONTO_SEGUIDO = 10
 ESPERA_NO_AR = 20
 VOLTAS_NO_AR = 3
 PREPARANDO = '[role=progressbar]:not([aria-label$=" characters"]):visible'
@@ -67,11 +68,22 @@ def defeito_de(partes):
     return next(filter(None, (_defeito(p) for p in partes if da_parte(p) is not None)), "")
 
 
+def preparando(janela):
+    return janela.locator(PREPARANDO).count() > 0
+
+
+def barrar_se_preparando(janela, partes):
+    if tem(partes) and preparando(janela):
+        raise site.TelaDiferente("o vídeo ainda está preparando")
+
+
 def esperar_o_preparo(pagina, janela, botao):
+    prontas = 0
     for _ in range(ESPERA_DO_PREPARO_MS // 500):
         if janela.locator(REPETIR).count():
             raise site.TelaDiferente("o vídeo não subiu")
-        if botao.is_enabled() and not janela.locator(PREPARANDO).count():
+        prontas = prontas + 1 if botao.is_enabled() and not preparando(janela) else 0
+        if prontas >= PRONTO_SEGUIDO:
             return
         pagina.wait_for_timeout(500)
     raise site.TelaDiferente("o X não terminou de preparar o vídeo a tempo")

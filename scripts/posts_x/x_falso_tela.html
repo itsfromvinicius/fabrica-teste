@@ -49,6 +49,7 @@ const preparar = bloco => {
   const barra = document.createElement('div')
   barra.setAttribute('role', 'progressbar')
   barra.textContent = '50%'
+  if (falha === 'video_barra_tarde') return setTimeout(() => { bloco.append(barra); setTimeout(() => barra.remove(), 5500) }, 1500)
   bloco.append(barra)
   if (falha === 'video_preso') return
   setTimeout(() => {
