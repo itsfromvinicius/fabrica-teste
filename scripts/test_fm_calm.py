@@ -19,7 +19,7 @@ export class Container {
   addChild(c) { this.children.push(c); }
   render() { return this.children.flatMap(c => c.render()); }
 }
-export class Box extends Container { setBgFn() {} }
+export class Box extends Container { constructor(pad) { super(); this.pad = pad; } setBgFn() {} }
 ${nativas.map(t => `export const create${t}ToolDefinition = () => ({name:'${t.toLowerCase()}', ...globalThis.stock});`).join('\n')}`;
 registerHooks({resolve: (name, ctx, next) => name.startsWith('@earendil-works/pi-')
   ? {url:'data:text/javascript,' + encodeURIComponent(api), shortCircuit:true} : next(name, ctx)});
@@ -118,6 +118,11 @@ for (const partial of [undefined, {renderCall:stock.renderCall}, {renderResult:s
 }
 await toggle();
 assert.deepEqual(rows(tool), ['script','saída']);
+const ctx = {state:{}, outputPad:3}, args = {code:'teste'};
+assert.equal(tool.renderCall(args, {}, ctx).pad, 3);
+const self = resolve('bash', () => ({...stock, renderShell:'self'}));
+assert.equal(self.renderCall(args, {}, ctx).pad, undefined);
+assert.deepEqual(rows(self), ['script','saída']);
 await toggle();
 assert.deepEqual(rows(tool), []);
 input('Enter');
@@ -133,6 +138,8 @@ for (const name of ['codemode','bash']) {
   assert.deepEqual(rows(renderer(name), true), ['script','saída']);
 }
 assert.deepEqual(rows(renderer('codemode'), false, [{status:'running'}]), []);
+assert.deepEqual(rows(renderer('bash'), false, [{status:'error'}]), []);
+assert.deepEqual(renderer('codemode').renderResult({content:[]}, {}, {}, {state:{}}).render(80), []);
 for (const status of ['error','cancelled']) {
   assert.ok(rows(renderer('codemode'), false, [{status}]).includes('saída'));
 }
@@ -157,6 +164,20 @@ row.updateContent(message);
 assert.deepEqual(row.drawn, [question,block,failure,call]);
 assert.equal(row.lastMessage, message);
 assert.equal(message.content.length, 6);
+row.updateContent({stopReason:'stop', content:[thought]});
+assert.deepEqual(row.drawn, []);
+row.updateContent({stopReason:'length', content:[note,call]});
+assert.deepEqual(row.drawn, [call]);
+row.updateContent({stopReason:'length', content:[note]});
+assert.deepEqual(row.drawn, [note]);
+row.updateContent({stopReason:'aborted', content:[note,call]});
+assert.deepEqual(row.drawn, [note,call]);
+const limit = {type:'text', text:'x'.repeat(240)};
+const short = {type:'text', text:'x'.repeat(239)+' '};
+const error = {type:'text', text:'  FALHA: teste'};
+const working = {type:'text', text:'Investigando erro.'};
+row.updateContent({stopReason:'toolUse', content:[limit,short,error,working,call]});
+assert.deepEqual(row.drawn, [limit,error,call]);
 for (const stopReason of ['stop','error','aborted']) {
   row.updateContent({stopReason, content:[thought,note]});
   assert.deepEqual(row.drawn, [note]);

@@ -121,7 +121,7 @@ async function installWorkerCalm(pi: any, stateFile: string) {
     const { default: calm } = await import(pathToFileURL(source).href);
     calm(pi, path.dirname(stateFile));
   } catch (error) {
-    console.error("Calm indisponível neste Worker:", error);
+    process.stderr.write(`Calm indisponível neste Worker: ${String(error)}\n`);
   }
 }
 
