@@ -19,7 +19,7 @@ def ultimas_pecas(P):
     return viol
 
 
-def motion_cheio(P, segs):
+def motion_em_tela_cheia(P, segs):
     fps, teto = P.pd.quadro.fps, P.pd.regras.motion_cheio
     cena, cheio = {}, {}
     for s in segs:
@@ -27,7 +27,11 @@ def motion_cheio(P, segs):
         if any(P.motions[i]["painel"] and not P.motions[i].get("imagem") for i in s.get("mot", [])):
             cheio[s["cena"]] = cheio.get(s["cena"], 0.0) + s["n"] / fps
     partes = {c: cheio[c] / cena[c] for c in sorted(cheio)}
-    viol = [f"cena {c}: o motion em tela cheia toma {p:.0%} da cena (o teto é {teto:.0%})" for c, p in partes.items() if p > teto + 1e-6]
+    viol = [
+        f"cena {c}: o motion em tela cheia toma {p:.0%} da cena (o teto é {teto:.0%})"
+        for c, p in partes.items()
+        if p > teto + 1e-6
+    ]
     return viol, partes
 
 
@@ -63,7 +67,10 @@ def mapa_sem_peca(P, segs):
     for run in trechos_de_mapa(P, segs):
         _, a, b = maior_parada(run, P)
         maior = max(maior, (b - a, a, b))
-        viol += [f"mapa com o dono no canto: {duracao(P, a, b):.1f} s sem peça nova, de {mmss(saida(P, a))} a {mmss(saida(P, b))} (o limite é {teto:.0f} s)" for a, b in paradas_longas(P, run)]
+        viol += [
+            f"mapa com o dono no canto: {duracao(P, a, b):.1f} s sem peça nova, de {mmss(saida(P, a))} a {mmss(saida(P, b))} (o limite é {teto:.0f} s)"
+            for a, b in paradas_longas(P, run)
+        ]
     return viol, maior
 
 
@@ -80,10 +87,14 @@ def regra_pecas(P):
     segs, _ = plano(P)
     rg = P.pd.regras
     v_mapa, (dur, a, b) = mapa_sem_peca(P, segs)
-    v_cheio, partes = motion_cheio(P, segs)
+    v_cheio, partes = motion_em_tela_cheia(P, segs)
     dur = duracao(P, a, b)
-    linhas = [f"- Maior espera no mapa com o dono no canto: {dur:.1f} s, de {mmss(saida(P, a))} a {mmss(saida(P, b))} (limite `regras.mapa_sem_peca`: {rg.mapa_sem_peca:.0f} s).",
-              f"- Motions: {len(P.motions)}; a última peça de cada um fica pelo menos {rg.ultima_peca:.1f} s em tela (`regras.ultima_peca`).",
-              "- Motion em tela cheia por cena (teto `regras.motion_cheio`): " + ("; ".join(f"cena {c}, {p:.0%}" for c, p in partes.items()) or "nenhum") + "."]
+    linhas = [
+        f"- Maior espera no mapa com o dono no canto: {dur:.1f} s, de {mmss(saida(P, a))} a {mmss(saida(P, b))} (limite `regras.mapa_sem_peca`: {rg.mapa_sem_peca:.0f} s).",
+        f"- Motions: {len(P.motions)}; a última peça de cada um fica pelo menos {rg.ultima_peca:.1f} s em tela (`regras.ultima_peca`).",
+        "- Motion em tela cheia por cena (teto `regras.motion_cheio`): "
+        + ("; ".join(f"cena {c}, {p:.0%}" for c, p in partes.items()) or "nenhum")
+        + ".",
+    ]
     linhas += texto_da_proposta(P, segs, buracos_do_mapa(P, segs)) if v_mapa else []
     return v_mapa + ultimas_pecas(P) + v_cheio, linhas

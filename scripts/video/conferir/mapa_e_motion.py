@@ -9,7 +9,7 @@ from scripts.video.conferir.imagem import COLUNAS, LINHAS
 from scripts.video.conferir.uma_fonte import cena_do_astra
 from scripts.video.montar import desenho
 from scripts.video.montar.base import ErroDeMontagem
-from scripts.video.montar.pecas import motion_cheio
+from scripts.video.montar.pecas import motion_em_tela_cheia
 from scripts.video.montar.revelacao import revelacoes
 from scripts.video.montar.velocidade import saida
 
@@ -44,13 +44,16 @@ def mudou_na_area(im, caixa, janela, tamanho):
 
 def aparece_no_video(P, im, m):
     lim, q = LIMITES["mapa_e_motion"], P.pd.quadro
-    return any(mudou_na_area(im, caixa, (t - lim["antes_s"], t + dur + lim["depois_s"]), (q.largura, q.altura)) for t, caixa, dur in entradas_do_motion(P, m))
+    return any(
+        mudou_na_area(im, caixa, (t - lim["antes_s"], t + dur + lim["depois_s"]), (q.largura, q.altura))
+        for t, caixa, dur in entradas_do_motion(P, m)
+    )
 
 
 def cenas_do_plano(P, im):
     segs = pecas_no_video(P)
     de_mapa, revelacao = LIMITES["parada"]["telas_de_mapa"], revelacoes(P)
-    _, cheio = motion_cheio(P, segs)
+    _, cheio = motion_em_tela_cheia(P, segs)
     cenas = {}
     for s in segs:
         d = cenas.setdefault(s["cena"], {"total": 0.0, "mapa": 0.0, "motions": set(), "coberturas": set()})
@@ -60,7 +63,9 @@ def cenas_do_plano(P, im):
         if s.get("cob") is not None:
             d["coberturas"].add(s["cob"])
     for cena, d in cenas.items():
-        d["revelacao"] = len(revelacao.get(cena, {}).get("els", [])) + sum(len(P.coberturas[i]["els"]) for i in d["coberturas"])
+        d["revelacao"] = len(revelacao.get(cena, {}).get("els", [])) + sum(
+            len(P.coberturas[i]["els"]) for i in d["coberturas"]
+        )
         d["cheio"] = cheio.get(cena, 0.0)
         d["astra"] = cena_do_astra(P.cenas.get(cena, {}))
         d["no_plano"] = [P.motions[i]["nome"] for i in sorted(d["motions"])]
@@ -77,7 +82,14 @@ def faltas_da_cena(d):
         return ["só motion: nenhuma peça de revelação do mapa original"]
     if d["no_video"]:
         return []
-    return ["só revelação: " + (f"os motions {', '.join(d['no_plano'])} estão na lista de cortes e não aparecem no vídeo" if d["no_plano"] else "nenhum motion")]
+    return [
+        "só revelação: "
+        + (
+            f"os motions {', '.join(d['no_plano'])} estão na lista de cortes e não aparecem no vídeo"
+            if d["no_plano"]
+            else "nenhum motion"
+        )
+    ]
 
 
 def problemas_da_cena(d, teto):
@@ -103,7 +115,10 @@ def avaliar(cenas, teto, removidas):
         if problemas and f"mapa-e-motion/cena-{cena}" in removidas:
             tiradas += 1
         elif problemas:
-            achados.append(f"cena {cena} ({mmss(d['total'])} de cena, {d['revelacao']} peças de revelação, {len(d['no_video'])} motions no vídeo): " + "; ".join(problemas))
+            achados.append(
+                f"cena {cena} ({mmss(d['total'])} de cena, {d['revelacao']} peças de revelação, {len(d['no_video'])} motions no vídeo): "
+                + "; ".join(problemas)
+            )
         else:
             conferidas += 1
     return achados, conferidas, tiradas
@@ -131,6 +146,15 @@ def conferir_mapa_e_motion(c, im):
     achados, conferidas, tiradas = avaliar(cenas, teto, removidas_do_dono(c))
     sobra = f", {tiradas} tirada(s) pelo dono em remocoes" if tiradas else ""
     fora = sorted(abertura_e_fecho(cenas))
-    sobra += f"; cena de abertura/fecho: fora (cena{'s' if len(fora) > 1 else ''} {' e '.join(map(str, fora))})" if fora else ""
+    sobra += (
+        f"; cena de abertura/fecho: fora (cena{'s' if len(fora) > 1 else ''} {' e '.join(map(str, fora))})"
+        if fora
+        else ""
+    )
     registrar = c.rel.trava_experimental if regras.experimental("mapa-e-motion") else c.rel.trava
-    registrar("estilo", NOME, achados, f"as {conferidas} cenas de mapa têm revelação e motion, com o motion em tela cheia até {teto:.0%} da cena{sobra}")
+    registrar(
+        "estilo",
+        NOME,
+        achados,
+        f"as {conferidas} cenas de mapa têm revelação e motion, com o motion em tela cheia até {teto:.0%} da cena{sobra}",
+    )
