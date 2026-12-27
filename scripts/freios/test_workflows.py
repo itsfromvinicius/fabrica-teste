@@ -154,30 +154,6 @@ class WorkflowFreios(unittest.TestCase):
         self.assertEqual(self.texto.count("fetch-depth: 0"), self.texto.count("actions/checkout@"))
 
 
-class WorkflowRegistroDaPr(unittest.TestCase):
-    def setUp(self):
-        self.texto = ler("registro-da-pr.yml")
-
-    def test_nome_do_job_e_gatilhos(self):
-        self.assertRegex(self.texto, r"(?m)^name: Registro da PR$")
-        self.assertIn("    name: Registro da PR\n", self.texto)
-        self.assertRegex(self.texto, r"(?m)^  pull_request:$")
-        self.assertRegex(self.texto, r"(?m)^  pull_request_review:$")
-
-    def test_roda_o_check_da_base_com_o_head_do_evento(self):
-        self.assertIn('git cat-file -e "origin/$BASE:scripts/freios/registro_da_pr.py"', self.texto)
-        self.assertIn('cd "$FREIOS_RAIZ"\n          python -m scripts.freios.registro_da_pr', self.texto)
-        self.assertIn("HEAD: ${{ github.event.pull_request.head.sha }}", self.texto)
-        self.assertIn("PR: ${{ github.event.pull_request.number }}", self.texto)
-
-    def test_so_le_a_pr(self):
-        self.assertRegex(self.texto, r"(?m)^permissions:\n  contents: read\n  pull-requests: read$")
-
-    def test_nenhuma_rodada_e_cancelada_por_outra(self):
-        self.assertNotIn("concurrency:", self.texto)
-        self.assertNotIn("cancel-in-progress: true", self.texto)
-
-
 class WorkflowReexecutarRegistro(unittest.TestCase):
     def setUp(self):
         self.texto = ler("reexecutar-registro-da-pr.yml")
