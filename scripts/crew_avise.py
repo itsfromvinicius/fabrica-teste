@@ -74,11 +74,20 @@ def acordar_worker(ficha, aviso):
         meta = crew.read_meta(nome)
         if meta.get("closed") or meta["started"] != ficha["started"]:
             return True
+        recibo = crew.module("crew_recibo")
+        cod = recibo.codigo("avise", ficha["id"], nome, ficha["started"], aviso)
+        if recibo.entrou_worker(meta, cod):
+            return True
         visto = crew.file_state(meta["state_file"])
         if visto.get("state") not in ("idle", "working") or crew.module("crew_causa").morto(visto):
             return False
-        crew.send("prompt", meta["pane"], aviso)
-        return True
+        if ficha.get("enviado") == cod and visto["state"] == "working":
+            return False
+        crew.send("prompt", meta["pane"], aviso + " (" + recibo.marca(cod) + ")")
+        if recibo.entrou_worker(meta, cod):
+            return True
+        gravar(dict(ficha, enviado=cod))
+        return False
 
 
 def contar(ficha, texto):
@@ -100,7 +109,8 @@ def contar(ficha, texto):
 
 def encerrar(ficha, desfecho):
     with contextlib.suppress(OSError):
-        gravar(dict(ficha, desfecho=desfecho))
+        ficha = dict(ficha, desfecho=desfecho)
+        gravar(ficha)
     if not contar(ficha, desfecho):
         return
     with contextlib.suppress(FileNotFoundError):

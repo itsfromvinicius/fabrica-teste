@@ -276,6 +276,25 @@ class AviseDoWorker(CrewCase):
         self.crew.module("crew_vigia").anotar = self.fail
         self.crew.watcher_alive = lambda: False
         self.crew.start_watcher = self.fail
+        os.environ["PI_CODING_AGENT_SESSION_DIR"] = self.tmp
+        self.enviar = self.crew.send
+        self.crew.send = self.receber
+
+    def registrar(self, conversa, texto, papel="user"):
+        with open(os.path.join(self.tmp, f"1_{conversa}.jsonl"), "a", encoding="utf-8") as f:
+            print(json.dumps(dict(message=dict(role=papel, content=texto))), file=f)
+
+    def receber(self, passo, painel, texto):
+        antes = len(self.herdr.sent.get(painel, []))
+        self.enviar(passo, painel, texto)
+        if len(self.herdr.sent.get(painel, [])) > antes:
+            meta = self.crew.read_meta(self.meta["name"])
+            self.registrar(meta.get("conversa", meta["name"]), texto)
+
+    def esperado(self, ficha, fim):
+        texto = f"[time] CI: {fim}. Log: {self.avise.caminho(ficha['id'], 'log')}"
+        cod = self.crew.module("crew_recibo").codigo("avise", ficha["id"], "t-job", ficha["started"], texto)
+        return texto + f" (recibo {cod})"
 
     def pedir(self):
         pedido = types.SimpleNamespace(executar=None, comando=["--", "true"], limite=1, nome="CI")
@@ -288,8 +307,7 @@ class AviseDoWorker(CrewCase):
         ficha = self.pedir()
         self.add_worker(pane="w4:p2", conversa="t-job-2", started=self.meta["started"], state="idle")
         self.avise.executar(ficha["id"], [sys.executable, "-c", "print('só no log')"])
-        log = self.avise.caminho(ficha["id"], "log")
-        self.assertEqual(self.herdr.sent, {"w4:p2": [f"[time] CI: acabou, deu certo. Log: {log}"]})
+        self.assertEqual(self.herdr.sent, {"w4:p2": [self.esperado(ficha, self.avise.DEU_CERTO)]})
         self.assertEqual(self.avise.fichas(), [])
 
     def test_fim_durante_a_troca_fica_para_o_vigia_mesmo_sem_o_ambiente_do_worker(self):
@@ -302,8 +320,36 @@ class AviseDoWorker(CrewCase):
         self.crew.module("crew_vigia").rodada_da_maquina()
         self.assertIn("w4:p2", self.herdr.sent)
         self.avise.rodada()
-        log = self.avise.caminho(ficha["id"], "log")
-        self.assertEqual(self.herdr.sent, {"w4:p2": [f"[time] CI: acabou, FALHOU (código 7). Log: {log}"]})
+        self.assertEqual(self.herdr.sent, {"w4:p2": [self.esperado(ficha, "acabou, FALHOU (código 7)")]})
+        self.assertEqual(self.avise.fichas(), [])
+
+    def test_perda_silenciosa_reenvia_so_o_aviso_apos_troca(self):
+        ficha = self.pedir()
+        fim = "acabou, FALHOU (código 7)"
+        texto = self.esperado(ficha, fim)
+        self.add_worker(pane="w4:p2", conversa="t-job-2", started=ficha["started"], state="idle", turns=0)
+        self.registrar("t-job-2", texto, "toolResult")
+        self.registrar("outro", texto)
+        self.herdr.drop_texts = 1
+        self.avise.encerrar(ficha, fim)
+        self.assertEqual(self.avise.fichas()[0]["desfecho"], fim)
+        with mock.patch.object(self.avise, "executar", side_effect=self.fail):
+            self.avise.rodada()
+            self.avise.rodada()
+        self.assertEqual(self.herdr.sent, {"w4:p2": [texto]})
+        self.assertEqual(self.avise.fichas(), [])
+
+    def test_recibo_tardio_da_sessao_anterior_nao_duplica(self):
+        ficha = self.pedir()
+        with mock.patch.object(self.crew, "send", self.enviar):
+            self.avise.encerrar(ficha, self.avise.DEU_CERTO)
+            self.avise.rodada()
+        self.assertTrue(self.avise.fichas())
+        texto = self.esperado(ficha, self.avise.DEU_CERTO)
+        self.registrar("t-job", texto)
+        self.add_worker(pane="w4:p2", conversa="t-job-2", started=ficha["started"], state="idle")
+        self.avise.rodada()
+        self.assertEqual(self.herdr.sent, {"w4:p1": [texto]})
         self.assertEqual(self.avise.fichas(), [])
 
     def test_queda_do_vigilante_espera_o_pi_voltar_e_o_envio_funcionar(self):
