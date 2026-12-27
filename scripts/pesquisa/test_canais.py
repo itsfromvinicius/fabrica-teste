@@ -9,7 +9,6 @@ if TEM_DEPENDENCIAS:
     from scripts.pesquisa import canais, coleta, semana
 
 
-
 @unittest.skipUnless(TEM_DEPENDENCIAS, "faltam pillow e opencv (pip install -r scripts/video/requirements-montar.txt)")
 class TestCanais(unittest.TestCase):
     def test_apelido(self):
@@ -31,7 +30,13 @@ class TestCanais(unittest.TestCase):
 
     def test_comparar_semanas(self):
         antes = {"videos": [{"id": "a", "titulo": "A", "views": 1000}, {"id": "b", "titulo": "B", "views": 100}]}
-        depois = {"videos": [{"id": "a", "titulo": "A", "views": 5000}, {"id": "b", "titulo": "B", "views": 110}, {"id": "c", "titulo": "C", "views": 7}]}
+        depois = {
+            "videos": [
+                {"id": "a", "titulo": "A", "views": 5000},
+                {"id": "b", "titulo": "B", "views": 110},
+                {"id": "c", "titulo": "C", "views": 7},
+            ]
+        }
         d = semana.comparar(antes, depois)
         self.assertEqual([v["id"] for v in d["novos"]], ["c"])
         self.assertEqual(d["maiores_ganhos"][0]["id"], "a")
@@ -41,6 +46,7 @@ class TestCanais(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             self.assertIsNone(semana.ultima_lista(pasta))
             from datetime import date
+
             semana.guardar_lista(pasta, {"videos": [1]}, date(2026, 12, 1))
             semana.guardar_lista(pasta, {"videos": [1, 2]}, date(2026, 12, 8))
             self.assertEqual(len(semana.ultima_lista(pasta)["videos"]), 2)
@@ -49,6 +55,25 @@ class TestCanais(unittest.TestCase):
     def test_envolver_nao_repete_quando_ja_envolvido(self):
         with mock.patch.dict(os.environ, {canais.MARCA_DO_ENVOLTORIO: "1"}):
             self.assertIsNone(canais.envolver(["x"]))
+
+
+class TestTextoDaSemana(unittest.TestCase):
+    def texto(self, novo):
+        from scripts.pesquisa import semana
+
+        return semana.texto_da_semana("c", {"novos": [novo], "maiores_ganhos": []})
+
+    def test_views_ausente_sai_com_interrogacao(self):
+        self.assertIn("  - T (? views)", self.texto({"id": "a", "titulo": "T"}))
+
+    def test_views_none_sai_com_interrogacao(self):
+        self.assertIn("  - T (? views)", self.texto({"id": "a", "titulo": "T", "views": None}))
+
+    def test_zero_views_continua_zero(self):
+        self.assertIn("  - T (0 views)", self.texto({"id": "a", "titulo": "T", "views": 0}))
+
+    def test_views_com_numero_continua_igual(self):
+        self.assertIn("  - T (42000 views)", self.texto({"id": "a", "titulo": "T", "views": 42000}))
 
 
 if __name__ == "__main__":
