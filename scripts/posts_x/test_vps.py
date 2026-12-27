@@ -40,7 +40,7 @@ class ComVps(DoApp):
         self.falso = TelaFalsa()
         self.addCleanup(self.falso.fechar)
         self.robo = vps_postar.Robo(self.pasta, self.pasta / "casa-vps", navegador, self.falso.base)
-        esperas = {"ASSENTAR_MS": 50, "ESPERA_NA_TELA": 2, "ESPERA_NO_PERFIL": 1, "ESPERA_DA_THREAD": 2}
+        esperas = {"ASSENTAR_MS": 50, "ESPERA_NA_TELA": 2, "ESPERA_NO_PERFIL": 1, "ESPERA_DA_THREAD": 2, "PRAZO_DO_BOTAO_MS": 3000}
         for remendo in (mock.patch.multiple(vps_tela, **esperas), mock.patch.object(site, "ESPERA_MS", 3000)):
             remendo.start()
             self.addCleanup(remendo.stop)
@@ -172,6 +172,26 @@ class PelaVps(ComVps):
                 self.assertNotIn("SAIU", self.enviar())
                 self.assertEqual(len(self.falso.envios), 1)
 
+    def test_x_que_demora_a_responder_ao_clique_ainda_sai_uma_vez(self):
+        self.post(("one", 0))
+        self.assertEqual((veredito(self.enviar("clique_lento"))[0], len(self.falso.envios)), ("saiu", 1))
+
+    def test_clique_que_passa_do_prazo_so_e_conferido_lendo(self):
+        self.post(("one", 0))
+        with mock.patch.object(vps_tela, "PRAZO_DO_CLIQUE_MS", 700):
+            fase, _, links = veredito(self.enviar("clique_preso"))
+            self.assertNotIn("SAIU", self.enviar())
+        self.assertEqual((fase, len(links), len(self.falso.envios)), ("saiu", 1, 1))
+        self.assertEqual([linha["link"] is None for linha in self.anotadas()], [False])
+
+    def test_clique_que_falha_e_nao_aparece_no_perfil_fica_em_duvida(self):
+        self.post(("one", 0))
+        with mock.patch.object(vps_tela, "clicar", side_effect=TimeoutError) as clicar:
+            self.assertEqual(veredito(self.enviar())[0], "duvida")
+            self.assertNotIn("SAIU", self.enviar())
+        self.assertEqual((clicar.call_count, self.falso.envios, len(self.anotadas())), (1, [], 1))
+        self.assertIn(f"/{vps_tela.conta.ARROBA}", self.falso.abertas)
+
     def test_post_que_so_aparece_no_perfil_e_achado(self):
         self.post(("one", 0))
         self.assertEqual(veredito(self.enviar("so_no_perfil"))[0], "saiu")
@@ -188,6 +208,7 @@ class PelaVps(ComVps):
 class DoBotao(ComVps):
     def setUp(self):
         super().setUp()
+        (self.pasta / destino.PROVA_DE_THREAD).touch()
         simulado = self.pasta / destino.SIMULADO
         simulado.mkdir(exist_ok=True)
         (simulado / "partes.py").write_text(f"{ROBO}print(vps_partes.selo(vps_partes.ler(pasta, sys.argv[1])))\n", encoding="utf-8")

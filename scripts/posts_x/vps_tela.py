@@ -8,6 +8,8 @@ from scripts.posts_x import conta, site, texto
 from scripts.posts_x.caminho import eh_video
 from scripts.posts_x.destino import SESSAO_CAIU
 
+PRAZO_DO_BOTAO_MS = 10_000
+PRAZO_DO_CLIQUE_MS = 5_000
 JANELA = "[role=dialog][data-composer]"
 PARTE = f"{JANELA} [data-media-upload-dropzone]"
 ARQUIVO = f"{JANELA} input[type=file]"
@@ -136,13 +138,13 @@ def conferir(pagina, partes):
     if pagina.locator(f"{JANELA} button[aria-label^=Retry]:visible").count():
         raise site.TelaDiferente("o anexo não subiu")
     try:
-        _botao(pagina, partes).click(trial=True, timeout=site.PRAZO_DO_CLIQUE_MS)
+        _botao(pagina, partes).click(trial=True, timeout=PRAZO_DO_BOTAO_MS)
     except Exception:
         raise site.TelaDiferente("o botão de enviar está coberto ou não está pronto") from None
 
 
 def clicar(pagina, partes):
-    _botao(pagina, partes).click(timeout=site.PRAZO_DO_CLIQUE_MS)
+    _botao(pagina, partes).click(timeout=PRAZO_DO_CLIQUE_MS)
 
 
 def _numero(endereco):
