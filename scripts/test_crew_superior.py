@@ -119,6 +119,52 @@ class AberturaDoSuperior(unittest.TestCase):
         self.assertNotIn(str(self.pessoal), p.stdout + p.stderr)
         return json.loads(p.stdout.strip().splitlines()[-1])
 
+    def verificar_contexto(self, trecho, quantidade):
+        base = SESSAO.partition('iniciar("startup");')[0]
+        self.assertEqual(self.rodar(base + trecho, EXT.as_uri()), [True] * quantidade)
+
+    def test_painel_de_frente_nao_vira_superior_ao_trocar_sessao(self):
+        self.verificar_contexto(
+            """
+            const checks = [];
+            for (const chave of ["TIME_CHEFE", "CREW_CHEFE", "TIME_AGENT_NAME", "CREW_AGENT_NAME"]) {
+              iniciar("startup");
+              process.env[chave] = "chief-pm";
+              id = "chief-pm";
+              iniciar("resume");
+              id = "chief";
+              iniciar("resume");
+              checks.push(turno() === "base");
+              delete process.env[chave];
+            }
+            iniciar("resume");
+            funcoes.session_shutdown();
+            checks.push(turno() === "base");
+            console.log(JSON.stringify(checks));
+            """,
+            5,
+        )
+
+    def test_indice_indireto_cai_na_regra_publica(self):
+        pasta = self.pessoal / "preferencias"
+        indice = pasta / "index.md"
+        trecho = """
+            iniciar("startup");
+            const atual = turno();
+            console.log(JSON.stringify([!atual.includes("LUA_88"), atual.includes("princípios públicos e o ticket")]));
+        """
+        indice.unlink()
+        indice.symlink_to("perfil.md")
+        self.verificar_contexto(trecho, 2)
+        indice.unlink()
+        os.link(pasta / "perfil.md", indice)
+        self.verificar_contexto(trecho, 2)
+        indice.unlink()
+        (pasta / "perfil.md").rename(indice)
+        pasta.rename(self.pessoal / "outro")
+        pasta.symlink_to("outro", target_is_directory=True)
+        self.verificar_contexto(trecho, 2)
+
     def test_retomada_rele_so_o_indice_e_isola_outros_paineis(self):
         (self.estado / "_chief/chefes.json").write_text('{"desde":1}')
         self.assertEqual(self.rodar(SESSAO, EXT.as_uri()), [True] * 11)

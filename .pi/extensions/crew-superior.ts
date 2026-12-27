@@ -11,7 +11,15 @@ function indice(folder: string): string {
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 3000,
     }).trim();
-    return fs.readFileSync(file, "utf8").trim();
+    if (!fs.lstatSync(path.dirname(file)).isDirectory()) return "";
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    try {
+      const info = fs.fstatSync(fd);
+      if (!info.isFile() || info.nlink !== 1) return "";
+      return fs.readFileSync(fd, "utf8").trim();
+    } finally {
+      fs.closeSync(fd);
+    }
   } catch {
     return "";
   }
@@ -27,11 +35,18 @@ function orientacao(folder: string): string {
   }
 }
 
+function papelDoSuperior(): boolean {
+  const { TIME_CHEFE, CREW_CHEFE, TIME_AGENT_NAME, CREW_AGENT_NAME } = process.env;
+  if (TIME_AGENT_NAME || CREW_AGENT_NAME) return false;
+  return [TIME_CHEFE, CREW_CHEFE].every((role) => !role || role === CHIEF_SESSION);
+}
+
 export default function superior(pi: any) {
   let partes: string[] = [];
   pi.on("session_start", (_event: any, ctx: any) => {
     partes = [];
     if (ctx.sessionManager.getSessionId() !== CHIEF_SESSION || process.env.CI || process.env.GITHUB_ACTIONS) return;
+    if (!papelDoSuperior()) return;
     const folder = chiefFolder(ctx.cwd);
     if (!folder) return;
     const texto = indice(folder);
