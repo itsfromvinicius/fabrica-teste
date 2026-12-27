@@ -150,7 +150,7 @@ def responder(a):
     if not entrada:
         return a.fn(a)
     _, resposta, repetida = crew.module("crew_conversa").responder_e_levar(
-        entrada["id"], a.answer, lambda _: crew.module("crew_resposta").levar(maquina, entrada["id"], local, a.answer)
+        a, lambda _: crew.module("crew_resposta").levar(maquina, entrada["id"], local, a.answer)
     )
     return dict(resposta or dict(ok=True), id=entrada["id"], na_maquina=local, repetida=repetida)
 
