@@ -16,7 +16,11 @@ class FiltroCase(CrewCase):
         self.relogio = 1_800_000_000.0
         self.patch(self.crew.time, "time", lambda: self.relogio)
         self.entregues = []
-        self.patch(self.crew.module("crew_chefes"), "entregar_ao_colega", lambda quem, para, texto: self.entregues.append((para, texto)))
+        self.patch(
+            self.crew.module("crew_chefes"),
+            "entregar_ao_colega",
+            lambda quem, para, texto: self.entregues.append((para, texto)),
+        )
 
     def patch(self, alvo, nome, valor):
         trocado = mock.patch.object(alvo, nome, valor)
@@ -98,7 +102,9 @@ class TentandoFurar(FiltroCase):
         self.assertIsNone(self.diz("sem tipo e sem disco"))
 
     def test_chefe_da_frente_fora_do_ar_nao_perde_o_texto(self):
-        self.patch(self.crew.module("crew_chefes"), "entregar_ao_colega", mock.Mock(side_effect=OSError("painel morto")))
+        self.patch(
+            self.crew.module("crew_chefes"), "entregar_ao_colega", mock.Mock(side_effect=OSError("painel morto"))
+        )
         self.assertIsNone(self.diz("relato"))
         self.assertIn("relato", self.frente_md())
 
@@ -114,18 +120,34 @@ class SemBuraco(FiltroCase):
         self.assertIsNone(self.diz("o post das 11:00 não saiu", urgente=True))
 
     def test_segredo_ou_dado_exposto_sobe_sem_tipo_e_sem_urgente(self):
-        for texto in ("SEGREDO no histórico público do PerpetualMiner", "a chave do Google vazou", "expostos no repositório os dados pessoais dele"):
+        for texto in (
+            "SEGREDO no histórico público do PerpetualMiner",
+            "a chave do Google vazou",
+            "expostos no repositório os dados pessoais dele",
+        ):
             self.assertIsNone(self.diz(texto, quem="pm-parte-paga"), texto)
 
     def test_negacao_nao_dispara(self):
-        for texto in ("repo público criado, sem segredo", "a trava de vazamento barrou uma palavra", "nenhum token publicado"):
+        for texto in (
+            "repo público criado, sem segredo",
+            "a trava de vazamento barrou uma palavra",
+            "nenhum token publicado",
+        ):
             self.assertEqual(self.diz(texto)["motivo"], "sem tipo", texto)
 
 
 class RecadoSemTipoComSinal(FiltroCase):
     def test_dinheiro_seguranca_dado_hora_e_dono_sobem_uma_vez(self):
         self.configurar(frentes=FRENTES, padrao="chief-atencao", teto_hora=99)
-        for numero, texto in enumerate(("a fatura venceu", "a conta foi bloqueada", "sumiram os dados", "o post sai às 11:00", "o dono espera resposta")):
+        for numero, texto in enumerate(
+            (
+                "a fatura venceu",
+                "a conta foi bloqueada",
+                "sumiram os dados",
+                "o post sai às 11:00",
+                "o dono espera resposta",
+            )
+        ):
             self.assertIsNone(self.diz(texto, quem="solto-%d" % numero, sinais=True), texto)
             self.assertEqual(self.diz(texto, quem="solto-%d" % numero, sinais=True)["motivo"], "repetida", texto)
 
@@ -145,13 +167,19 @@ class RecadoSemTipoComSinal(FiltroCase):
 class DaPagina(FiltroCase):
     def test_saida_pelo_robo_nao_acorda_ninguem_nem_vira_fala_do_dono(self):
         um = "saiu da lista do dono: «Vídeo 3», ele respondeu: Saiu pelo robô: https://x.test/1"
-        self.assertFalse(self.filtro.da_pagina("[mesa] novo na página do dono: %s || Ver tudo e pôr em dia: emdia" % um))
+        self.assertFalse(
+            self.filtro.da_pagina("[mesa] novo na página do dono: %s || Ver tudo e pôr em dia: emdia" % um)
+        )
         self.assertEqual(self.entregues, [])
 
     def test_robo_junto_de_fala_do_dono_nao_esconde_a_fala(self):
         um = "saiu da lista do dono: «Vídeo 3», ele respondeu: Saiu pelo robô"
         outro = "saiu da lista do dono: «Voto», ele respondeu: Opção B"
-        self.assertTrue(self.filtro.da_pagina("[mesa] novo na página do dono: %s || %s || Ver tudo e pôr em dia: emdia" % (um, outro)))
+        self.assertTrue(
+            self.filtro.da_pagina(
+                "[mesa] novo na página do dono: %s || %s || Ver tudo e pôr em dia: emdia" % (um, outro)
+            )
+        )
 
     def aviso(self, linha):
         self.crew.module("crew_chief").avisar(None, linha)
@@ -177,14 +205,22 @@ class DaPagina(FiltroCase):
 
 class Avisos(FiltroCase):
     def test_so_sobem_decisao_risco_e_travado(self):
-        itens = [dict(kind="decision_needed", worker="home-x-posts", texto="D1 qual?"), dict(kind="pr_ready_merge", worker="home-x-posts", texto="#1 pronta"),
-                 dict(kind="question_for_chief", worker="chief-x", texto="P1 posso?"), dict(kind="question_for_chief", worker="home-x-posts", texto="P2 como?"),
-                 dict(kind="main_vermelha", worker="vigia", texto="main vermelha")]
-        self.assertEqual([i["texto"] for i in self.filtro.dos_avisos("chief", itens)], ["D1 qual?", "P1 posso?", "main vermelha"])
+        itens = [
+            dict(kind="decision_needed", worker="home-x-posts", texto="D1 qual?"),
+            dict(kind="pr_ready_merge", worker="home-x-posts", texto="#1 pronta"),
+            dict(kind="question_for_chief", worker="chief-x", texto="P1 posso?"),
+            dict(kind="question_for_chief", worker="home-x-posts", texto="P2 como?"),
+            dict(kind="main_vermelha", worker="vigia", texto="main vermelha"),
+        ]
+        self.assertEqual(
+            [i["texto"] for i in self.filtro.dos_avisos("chief", itens)], ["D1 qual?", "P1 posso?", "main vermelha"]
+        )
         self.assertEqual([para for para, _ in self.entregues], ["chief-x", "chief-x"])
 
     def test_o_eco_da_decisao_que_o_proprio_chief_criou_nao_o_acorda(self):
-        self.assertEqual(self.filtro.dos_avisos("chief", [dict(kind="decision_needed", worker="chief", texto="D1 qual?")]), [])
+        self.assertEqual(
+            self.filtro.dos_avisos("chief", [dict(kind="decision_needed", worker="chief", texto="D1 qual?")]), []
+        )
         self.assertEqual(self.entregues, [])
 
 

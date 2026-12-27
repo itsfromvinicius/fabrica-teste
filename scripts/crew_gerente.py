@@ -29,7 +29,9 @@ def frente_do_pedido(a):
     eu = chefes().quem_sou()
     if eu in chefes().FRENTES:
         return eu
-    raise Fail("frente", "tarefa sem frente não entra na Fila: repita o spawn com --chefe %s" % "|".join(chefes().FRENTES))
+    raise Fail(
+        "frente", "tarefa sem frente não entra na Fila: repita o spawn com --chefe %s" % "|".join(chefes().FRENTES)
+    )
 
 
 def frente_de(tarefa):
@@ -84,8 +86,10 @@ def avisar_excecao(estado, chave, tarefa, texto):
         estado[chave] = dict(t=agora)
     elif not feito.get("subiu") and agora - feito["t"] >= SUBIR_MINUTOS * 60:
         hora = crew.datetime.datetime.fromtimestamp(feito["t"]).strftime("%H:%M")
-        chefes().escrever(chefes().caixa_viva(chefes().SUPERIOR), "[time] %s. Avisei o %s às %s e continua há %d min." % (
-            texto, GERENTE, hora, (agora - feito["t"]) // 60))
+        chefes().escrever(
+            chefes().caixa_viva(chefes().SUPERIOR),
+            "[time] %s. Avisei o %s às %s e continua há %d min." % (texto, GERENTE, hora, (agora - feito["t"]) // 60),
+        )
         feito["subiu"] = True
 
 
@@ -98,15 +102,25 @@ def excecoes(esperando, saiu, leitura):
     elif folga:
         desde = estado.setdefault("parada_desde", agora)
         if agora - desde >= FILA_PARADA_MINUTOS * 60:
-            avisar_excecao(estado, "fila_parada", esperando[0]["name"], "Fila parada há %d min com folga na máquina: %d esperando, a primeira é %s (%s)" % (
-                (agora - desde) // 60, len(esperando), esperando[0]["name"], esperando[0].get("espera")))
+            avisar_excecao(
+                estado,
+                "fila_parada",
+                esperando[0]["name"],
+                "Fila parada há %d min com folga na máquina: %d esperando, a primeira é %s (%s)"
+                % ((agora - desde) // 60, len(esperando), esperando[0]["name"], esperando[0].get("espera")),
+            )
     if not esperando or folga:
         estado.pop("cheia_desde", None), estado.pop("maquina_cheia", None)
     elif folga is False:
         desde = estado.setdefault("cheia_desde", agora)
         if agora - desde >= CHEIA_MINUTOS * 60:
-            avisar_excecao(estado, "maquina_cheia", esperando[0]["name"], "máquina cheia há %d min com %d na Fila (%s)" % (
-                (agora - desde) // 60, len(esperando), leitura.get("motivo")))
+            avisar_excecao(
+                estado,
+                "maquina_cheia",
+                esperando[0]["name"],
+                "máquina cheia há %d min com %d na Fila (%s)"
+                % ((agora - desde) // 60, len(esperando), leitura.get("motivo")),
+            )
     if json.dumps(estado, sort_keys=True) != antes:
         crew.write_text(arquivo("_gerente.json"), json.dumps(estado))
 
@@ -117,4 +131,6 @@ def conflito_por_frente(item):
         grupos.setdefault(chefes().caixa_de(pr.get("worker"), pr["repo"]), []).append(pr)
     textos = crew.module("crew_vigia").TEXTOS_COM_DADOS["pr_conflito"]
     base = {k: v for k, v in item.items() if k != "motivo"}
-    return {caixa: dict(base, prs=prs, texto="PR em conflito: " + textos(dict(prs=prs))) for caixa, prs in grupos.items()}
+    return {
+        caixa: dict(base, prs=prs, texto="PR em conflito: " + textos(dict(prs=prs))) for caixa, prs in grupos.items()
+    }

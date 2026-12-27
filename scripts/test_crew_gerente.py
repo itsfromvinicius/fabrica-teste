@@ -39,7 +39,12 @@ class GerenteCase(FilaCase):
 
 class SoRegistro(GerenteCase):
     def test_mesclada_e_espera_na_fila_nao_acordam_ninguem(self):
-        self.add_events([dict(kind="merged", worker="home-a"), dict(kind="fila_espera", worker="home-b", motivo="memória", minutos=70)])
+        self.add_events(
+            [
+                dict(kind="merged", worker="home-a"),
+                dict(kind="fila_espera", worker="home-b", motivo="memória", minutos=70),
+            ]
+        )
         self.crew.module("crew_vigia").avisar_eventos(CHIEF, 30)
         self.assertEqual({nome: self.caixa(nome) for nome in FRENTES_VIVAS}, dict.fromkeys(FRENTES_VIVAS, ""))
 
@@ -61,7 +66,13 @@ class FilaPorFrente(GerenteCase):
             self.assertEqual(self.spawn("minha")["chefe"], "chief-x")
 
     def test_uma_de_cada_frente_por_vez_e_o_urgente_primeiro(self):
-        for task, chefe in (("x1", "chief-x"), ("x2", "chief-x"), ("x3", "chief-x"), ("pm1", "chief-pm"), ("pm2", "chief-pm")):
+        for task, chefe in (
+            ("x1", "chief-x"),
+            ("x2", "chief-x"),
+            ("x3", "chief-x"),
+            ("pm1", "chief-pm"),
+            ("pm2", "chief-pm"),
+        ):
             self.com_a_frente(task, chefe)
         self.assertEqual(self.nomes_na_fila(), ["t-x1", "t-pm1", "t-x2", "t-pm2", "t-x3"])
         self.com_a_frente("dono", "chief-pm", urgente="dono")
@@ -131,10 +142,14 @@ class PorFrente(GerenteCase):
 
     def conflito(self, *prs):
         texto = self.crew.module("crew_vigia").TEXTOS_COM_DADOS["pr_conflito"](dict(prs=prs))
-        self.crew.module("crew_vigia").avisar(CHIEF, [dict(kind="pr_conflito", worker="autoatualiza", prs=list(prs), texto="PR em conflito: " + texto)])
+        self.crew.module("crew_vigia").avisar(
+            CHIEF, [dict(kind="pr_conflito", worker="autoatualiza", prs=list(prs), texto="PR em conflito: " + texto)]
+        )
 
     def test_pr_em_conflito_vai_a_frente_dona_de_cada_uma(self):
-        self.conflito(dict(repo="home-repo", pr=1, arquivos=["a.py"]), dict(repo="PerpetualMiner", pr=2, arquivos=["b.py"]))
+        self.conflito(
+            dict(repo="home-repo", pr=1, arquivos=["a.py"]), dict(repo="PerpetualMiner", pr=2, arquivos=["b.py"])
+        )
         self.assertIn("home-repo#1", self.caixa("chief-fabrica"))
         self.assertNotIn("PerpetualMiner#2", self.caixa("chief-fabrica"))
         self.assertIn("PerpetualMiner#2", self.caixa("chief-pm"))

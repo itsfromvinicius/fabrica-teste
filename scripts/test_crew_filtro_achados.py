@@ -15,7 +15,9 @@ class Pagina(FiltroCase):
 
 class RespostaDoDono(Pagina):
     def test_resposta_depois_do_aviso_da_mesma_decisao(self):
-        self.filtro.dos_avisos("chief", [dict(kind="decision_needed", worker="home-x-posts", texto="D200 posso juntar?")])
+        self.filtro.dos_avisos(
+            "chief", [dict(kind="decision_needed", worker="home-x-posts", texto="D200 posso juntar?")]
+        )
         self.relogio += 600
         self.assertEqual(self.sobe("[mesa] o dono respondeu D200 (posso juntar?): Sim"), 1)
 
@@ -30,12 +32,14 @@ class RespostaDoDono(Pagina):
             self.relogio += 60
 
     def test_desfez_nota_e_resposta_nunca_entregue(self):
-        for linha in ("[mesa] D200 (juntar?): o dono DESFEZ a resposta «Sim». Pare o que começou.",
-                      "[mesa] (r-0123456789) o dono DESFEZ a resposta a «Posso juntar?» (era: Sim).",
-                      "[mesa] D200 (home-x): 1 nota do dono no slide «Capa»: troque isso (n-1)",
-                      "[mesa] resposta do dono nunca entregue, da página pc: pode pagar",
-                      "[mesa] D7 (%s): o dono DESFEZ a resposta." % ("pergunta comprida " * 20),
-                      "[mesa] conferi a página com as decisões: ele já tinha respondido e a decisão seguia aberta. D9"):
+        for linha in (
+            "[mesa] D200 (juntar?): o dono DESFEZ a resposta «Sim». Pare o que começou.",
+            "[mesa] (r-0123456789) o dono DESFEZ a resposta a «Posso juntar?» (era: Sim).",
+            "[mesa] D200 (home-x): 1 nota do dono no slide «Capa»: troque isso (n-1)",
+            "[mesa] resposta do dono nunca entregue, da página pc: pode pagar",
+            "[mesa] D7 (%s): o dono DESFEZ a resposta." % ("pergunta comprida " * 20),
+            "[mesa] conferi a página com as decisões: ele já tinha respondido e a decisão seguia aberta. D9",
+        ):
             self.assertEqual(self.sobe(linha), 1, linha[:60])
 
     def test_a_mesma_fala_colada_sobe_uma_vez(self):
@@ -62,21 +66,33 @@ class FalhaDePost(FiltroCase):
     def test_sobe_sem_tipo_e_com_o_teto_cheio(self):
         self.diz("um", quem="chief", tipo="decisao")
         self.diz("dois", quem="chief", tipo="decisao")
-        for texto in ("x-posts: a renovação do acesso do X para postar FALHOU (invalid_grant). Nada sai enquanto falhar.",
-                      "o publicador do X quebrou (KeyError): veja o journal", "x-posts: o post das 11:00 não saiu",
-                      "x-posts: faltam 5 min e o robô não abriu o X", "x-posts: ROBÔ do PC, hoje: Falhou, nada publicado",
-                      "x-posts: ERRO no toque de velocidade: KeyError"):
+        for texto in (
+            "x-posts: a renovação do acesso do X para postar FALHOU (invalid_grant). Nada sai enquanto falhar.",
+            "o publicador do X quebrou (KeyError): veja o journal",
+            "x-posts: o post das 11:00 não saiu",
+            "x-posts: faltam 5 min e o robô não abriu o X",
+            "x-posts: ROBÔ do PC, hoje: Falhou, nada publicado",
+            "x-posts: ERRO no toque de velocidade: KeyError",
+        ):
             self.assertIsNone(self.diz(texto, quem="chief", sinais=True), texto)
 
     def test_relato_sem_falha_de_post_nao_vira_urgente(self):
-        for texto in ("x-posts: três posts saíram sem erro", "o teste do medidor falhou e consertei", "nenhuma falha no publicador"):
+        for texto in (
+            "x-posts: três posts saíram sem erro",
+            "o teste do medidor falhou e consertei",
+            "nenhuma falha no publicador",
+        ):
             self.assertEqual(self.diz(texto)["motivo"], "sem tipo", texto)
 
 
 class FrenteForaDoAr(FiltroCase):
     def setUp(self):
         super().setUp()
-        self.patch(self.crew.module("crew_chefes"), "entregar_ao_colega", mock.Mock(side_effect=self.crew.Fail("tell", "fechou")))
+        self.patch(
+            self.crew.module("crew_chefes"),
+            "entregar_ao_colega",
+            mock.Mock(side_effect=self.crew.Fail("tell", "fechou")),
+        )
 
     def test_pergunta_de_worker_sobe(self):
         itens = [dict(kind="question_for_chief", worker="home-x-posts", texto="P9 qual?")]
@@ -88,7 +104,9 @@ class FrenteForaDoAr(FiltroCase):
 
 class PerguntaDeWorker(FiltroCase):
     def test_com_dinheiro_e_hora_sobe(self):
-        itens = [dict(kind="question_for_chief", worker="home-x-posts", texto="P9 preciso pagar a fatura até 15:00, pago?")]
+        itens = [
+            dict(kind="question_for_chief", worker="home-x-posts", texto="P9 preciso pagar a fatura até 15:00, pago?")
+        ]
         self.assertEqual(self.filtro.dos_avisos("chief", itens), itens)
 
     def test_de_chefe_de_frente_sobe(self):
@@ -112,12 +130,17 @@ class Cobranca(FiltroCase):
 class Chamadas(FiltroCase):
     def test_o_tell_passa_o_texto_pelos_sinais(self):
         conversa = self.crew.module("crew_conversa")
-        with mock.patch.object(conversa, "wake", return_value=True), mock.patch.object(conversa, "chief_pane", return_value="w1:p1"):
+        with (
+            mock.patch.object(conversa, "wake", return_value=True),
+            mock.patch.object(conversa, "chief_pane", return_value="w1:p1"),
+        ):
             self.assertIsNone(conversa.notice("home-x-posts", "a fatura venceu"))
 
     def de_longe(self, **evento):
         with mock.patch.object(self.crew.module("crew_conversa"), "chief_pane", return_value="w1:p1"):
-            self.crew.module("crew_frota").receber_avisos("pc", [dict(kind="told_chief", worker="home-x-posts", **evento)])
+            self.crew.module("crew_frota").receber_avisos(
+                "pc", [dict(kind="told_chief", worker="home-x-posts", **evento)]
+            )
         return self.told_chief()
 
     def test_recado_de_outra_maquina_e_filtrado(self):
@@ -162,7 +185,10 @@ class VoltaDoVigia(VigiaCase):
         self.add_worker()
 
     def test_a_volta_cobra_o_filtro_e_mede(self):
-        with mock.patch.object(self.crew.module("crew_filtro"), "cobrar", return_value=None) as cobrar, mock.patch.object(self.crew.module("crew_medidor"), "rodada", return_value=None) as medir:
+        with (
+            mock.patch.object(self.crew.module("crew_filtro"), "cobrar", return_value=None) as cobrar,
+            mock.patch.object(self.crew.module("crew_medidor"), "rodada", return_value=None) as medir,
+        ):
             self.rodada()
         self.assertTrue(cobrar.called and medir.called)
 

@@ -31,7 +31,10 @@ def peso(mensagem):
     if not preco:
         return 0
     entra, sai = preco
-    return ((uso.get("input", 0) + uso.get("cacheRead", 0) * 0.1 + uso.get("cacheWrite", 0) * 1.25) * entra + uso.get("output", 0) * sai) / 1e6
+    return (
+        (uso.get("input", 0) + uso.get("cacheRead", 0) * 0.1 + uso.get("cacheWrite", 0) * 1.25) * entra
+        + uso.get("output", 0) * sai
+    ) / 1e6
 
 
 def turnos_de_aviso(linhas):
@@ -72,12 +75,19 @@ def calcular(config, agora):
         primeiro = crew.datetime.date.fromisoformat(min(semana))
         cobertos = max(1, (hoje.date() - primeiro).days + (hoje.hour * 60 + hoje.minute) / 1440)
         ritmo = sum(semana.values()) / cobertos * 7 / semanal * 100
-    return dict(em=hoje.isoformat(timespec="minutes"), meta_pct=config.get("meta_pct", 3), ritmo_pct=round(ritmo, 2),
-                dias=[dict(dia=dia, usd=round(usd, 2), pct=round(usd / semanal * 100, 2)) for dia, usd in semana.items()])
+    return dict(
+        em=hoje.isoformat(timespec="minutes"),
+        meta_pct=config.get("meta_pct", 3),
+        ritmo_pct=round(ritmo, 2),
+        dias=[dict(dia=dia, usd=round(usd, 2), pct=round(usd / semanal * 100, 2)) for dia, usd in semana.items()],
+    )
 
 
 def alertar(config, medida):
-    texto = "[time] avisos ao chief no ritmo de %.1f%% da cota semanal (meta %s%%). Ver crew.py avisos medir." % (medida["ritmo_pct"], medida["meta_pct"])
+    texto = "[time] avisos ao chief no ritmo de %.1f%% da cota semanal (meta %s%%). Ver crew.py avisos medir." % (
+        medida["ritmo_pct"],
+        medida["meta_pct"],
+    )
     try:
         crew.module("crew_chefes").entregar_ao_colega("medidor", config["padrao"], texto)
     except (Fail, OSError, ValueError, KeyError) as e:
@@ -102,7 +112,12 @@ def medir(forcar):
     if not forcar and agora - antes.get("t", 0) < INTERVALO_MINUTOS * 60:
         return None
     medida = dict(calcular(config, agora), t=agora, alertado=antes.get("alertado"))
-    if ligado and medida["ritmo_pct"] > medida["meta_pct"] and medida["alertado"] != medida["em"][:10] and alertar(config, medida):
+    if (
+        ligado
+        and medida["ritmo_pct"] > medida["meta_pct"]
+        and medida["alertado"] != medida["em"][:10]
+        and alertar(config, medida)
+    ):
         medida["alertado"] = medida["em"][:10]
     os.makedirs(os.path.dirname(caminho), exist_ok=True)
     crew.write_text(caminho, json.dumps(medida))
@@ -136,6 +151,9 @@ def comando(a):
 
 
 def registrar(sub):
-    s = sub.add_parser("avisos", help="o filtro do que sobe ao chief geral: ligar, voltar (um comando, tudo sobe como antes) e medir a parte da cota")
+    s = sub.add_parser(
+        "avisos",
+        help="o filtro do que sobe ao chief geral: ligar, voltar (um comando, tudo sobe como antes) e medir a parte da cota",
+    )
     s.add_argument("acao", choices=("ligar", "voltar", "medir"))
     s.set_defaults(fn=comando)

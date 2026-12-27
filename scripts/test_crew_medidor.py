@@ -33,8 +33,12 @@ class MedidorCase(FiltroCase):
 
 class Medidor(MedidorCase):
     def test_so_conta_o_turno_que_um_aviso_abriu(self):
-        self.conversa(aviso("2026-12-26T12:00:00Z"), turno("2026-12-26T12:00:01Z", 40000),
-                      dict(type="message", message=dict(role="user")), turno("2026-12-26T12:01:00Z", 40000))
+        self.conversa(
+            aviso("2026-12-26T12:00:00Z"),
+            turno("2026-12-26T12:00:01Z", 40000),
+            dict(type="message", message=dict(role="user")),
+            turno("2026-12-26T12:01:00Z", 40000),
+        )
         self.assertEqual(self.medidor.rodada()["dias"], [dict(dia="2026-12-26", usd=1.0, pct=0.1)])
 
     def test_abaixo_da_meta_nao_alerta(self):
@@ -51,11 +55,12 @@ class Medidor(MedidorCase):
 
     def test_alerta_que_nao_chega_tenta_de_novo(self):
         self.conversa(aviso("2026-12-26T12:00:00Z"), turno("2026-12-26T12:00:01Z", 400000))
-        with mock.patch.object(self.crew.module("crew_chefes"), "entregar_ao_colega", mock.Mock(side_effect=OSError("painel morto"))):
+        with mock.patch.object(
+            self.crew.module("crew_chefes"), "entregar_ao_colega", mock.Mock(side_effect=OSError("painel morto"))
+        ):
             self.assertIsNone(self.medidor.rodada()["alertado"])
         self.relogio += 31 * 60
         self.assertEqual(self.medidor.rodada()["alertado"], "2026-12-26")
-
 
     def test_desligado_mede_e_nao_alerta(self):
         os.remove(os.path.join(self.state, "_chief", "filtro.json"))
@@ -64,7 +69,6 @@ class Medidor(MedidorCase):
         with mock.patch.object(self.crew, "load", return_value=config):
             self.assertGreater(self.medidor.rodada()["ritmo_pct"], 3)
         self.assertEqual(self.entregues, [])
-
 
     def test_primeira_volta_sem_a_pasta_nao_quebra_o_vigia(self):
         shutil.rmtree(os.path.join(self.state, "_chief"))
@@ -102,5 +106,7 @@ class LigarEVoltar(MedidorCase):
 
     def test_a_linha_de_comando_conhece_ligar_voltar_e_urgente(self):
         for argumentos, parte in ((["avisos", "-h"], "ligar,voltar,medir"), (["tell", "-h"], "--urgente")):
-            saida = subprocess.run([sys.executable, self.crew.__file__, *argumentos], capture_output=True, text=True, timeout=60).stdout
+            saida = subprocess.run(
+                [sys.executable, self.crew.__file__, *argumentos], capture_output=True, text=True, timeout=60
+            ).stdout
             self.assertIn(parte, saida)
