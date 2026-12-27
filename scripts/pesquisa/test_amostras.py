@@ -21,22 +21,22 @@ class TestAmostras(unittest.TestCase):
         self.assertEqual([x["papel"] for x in escolha], ["outlier"] * 5 + ["mediano"] * 3)
         self.assertEqual(len({x["id"] for x in escolha}), 8)
 
-    def test_formatar_views(self):
-        self.assertEqual(folha.formatar_views(1_500_000), "1.5M")
-        self.assertEqual(folha.formatar_views(42_000), "42k")
-        self.assertEqual(folha.formatar_views(None), "?")
+    def test_views_curtas(self):
+        self.assertEqual(folha.views_curtas(1_500_000), "1.5M")
+        self.assertEqual(folha.views_curtas(42_000), "42k")
+        self.assertEqual(folha.views_curtas(None), "?")
 
-    def test_formatar_views_vira_milhao_quando_o_milhar_arredonda_para_mil(self):
+    def test_views_curtas_vira_milhao_quando_o_milhar_arredonda_para_mil(self):
         casos = {999_499: "999k", 999_500: "1.0M", 999_999: "1.0M", 1_000_000: "1.0M"}
         for valor, texto in casos.items():
             with self.subTest(valor=valor):
-                self.assertEqual(folha.formatar_views(valor), texto)
+                self.assertEqual(folha.views_curtas(valor), texto)
 
-    def test_formatar_views_abaixo_do_milhao_fica_igual(self):
+    def test_views_curtas_abaixo_do_milhao_fica_igual(self):
         casos = {None: "?", 999: "999", 1_000: "1k", 42_000: "42k"}
         for valor, texto in casos.items():
             with self.subTest(valor=valor):
-                self.assertEqual(folha.formatar_views(valor), texto)
+                self.assertEqual(folha.views_curtas(valor), texto)
 
     def test_fundo_com_musica_nas_pausas(self):
         palavras = [{"t": float(t), "p": "a"} for t in range(0, 20, 6)]

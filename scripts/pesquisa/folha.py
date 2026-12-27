@@ -9,7 +9,7 @@ FUNDO = (24, 24, 28)
 VIRA_MILHAO = 999_500
 
 
-def formatar_views(valor):
+def views_curtas(valor):
     if valor is None:
         return "?"
     if valor >= VIRA_MILHAO:
@@ -43,7 +43,7 @@ def montar(itens, destino, colunas=COLUNAS):
 
 
 def rotulos_de_miniaturas(videos):
-    return [(f"{v['relativo']:.1f}x  {formatar_views(v['views'])} views", v["titulo"][:42]) for v in videos]
+    return [(f"{v['relativo']:.1f}x  {views_curtas(v['views'])} views", v["titulo"][:42]) for v in videos]
 
 
 def folha_de_miniaturas(videos, pasta_miniaturas, destino):
@@ -58,7 +58,7 @@ def folha_de_amostras(resultados, pasta, destino):
     for r in resultados:
         caminhos = [os.path.join(pasta, c) for c in r.get("quadros") or []][:3]
         caminhos += [None] * (3 - len(caminhos))
-        rotulo = (f"{r.get('papel', '')}  {formatar_views(r.get('views'))} views", (r.get("titulo") or "")[:42])
+        rotulo = (f"{r.get('papel', '')}  {views_curtas(r.get('views'))} views", (r.get("titulo") or "")[:42])
         itens += [(c, rotulo if i == 0 else ("", "")) for i, c in enumerate(caminhos)]
     if not itens:
         return None
