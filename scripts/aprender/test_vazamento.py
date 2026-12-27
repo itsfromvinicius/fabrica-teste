@@ -287,6 +287,10 @@ class Vazamento(unittest.TestCase):
         feito = self.git("-c", "core.hooksPath=.githooks", "merge", "-q", "--no-edit", "lado")
         self.recusado(feito, "scripts/outro.md:1: frase de mensagem real")
 
+    def test_o_primeiro_commit_na_area_confere_o_que_a_branch_acumulou(self):
+        self.aceito(self.commitar("c", REAL, onde="scripts/outro.md"))
+        self.recusado(self.commitar("c", INVENTADO), "scripts/outro.md:1: frase de mensagem real")
+
     def test_contagem_de_um_digito_nao_e_frase_mas_numero_comprido_e(self):
         self.escrever(
             self.persona / "bruto/ia.jsonl", [{"texto": "gavetas 1, 2, 3, 4"}, {"texto": "ramal 55 11 90000 1234"}]

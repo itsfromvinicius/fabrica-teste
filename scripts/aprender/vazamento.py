@@ -153,12 +153,12 @@ def _da_area(base):
 
 
 def _novas(lados, base):
+    if base and not _git("diff", "--name-only", f"{base}...HEAD", "--", AREA).strip():
+        return set(acrescidas(base))
     novas_na_branch = set(acrescidas("HEAD"))
     if not (base and len(lados) > 1):
         return novas_na_branch
     ainda_fora_da_main = set(acrescidas(base))
-    if not _git("diff", "--name-only", f"{base}...HEAD", "--", AREA).strip():
-        return ainda_fora_da_main
     return novas_na_branch & ainda_fora_da_main
 
 
