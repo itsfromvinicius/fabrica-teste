@@ -9,3 +9,6 @@ class TestTituloLaranja(unittest.TestCase):
 
     def test_texto_sem_titulo(self):
         self.assertIsNone(titulo_de("Laranja sem cerquilha"))
+
+    def test_outro_nivel(self):
+        self.assertEqual(titulo_de("# Laranja"), (1, "Laranja"))
