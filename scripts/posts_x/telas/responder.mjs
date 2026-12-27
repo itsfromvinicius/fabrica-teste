@@ -113,21 +113,23 @@ document.addEventListener("input", (e) => {
   escrito.set(`${item.id}:${tipo}`, e.target.value);
   $(".abrir", caixa).href = endereco(item, tipo);
 });
+function abrirNoX(abrir, e) {
+  const { tipo } = abrir.parentElement.dataset;
+  const item = deQuem(abrir);
+  const texto = textoDe(item, tipo);
+  if (!texto.trim()) {
+    e.preventDefault();
+    avisar("Escreva algo antes de abrir o X.");
+    return;
+  }
+  if (tipo === "quote") copiar(texto);
+  setTimeout(() => anotar({ id: item.id, o_que: "usei", tipo, texto }), 0);
+}
 document.addEventListener("click", (e) => {
   if (e.target.closest('.abrir, .nao, [data-a="postei"]')) document.activeElement?.blur();
   const abrir = e.target.closest(".abrir");
-  if (abrir) {
-    const { tipo } = abrir.parentElement.dataset;
-    const item = deQuem(abrir);
-    const texto = textoDe(item, tipo);
-    if (!texto.trim()) {
-      e.preventDefault();
-      avisar("Escreva algo antes de abrir o X.");
-      return;
-    }
-    if (tipo === "quote") copiar(texto);
-    setTimeout(() => anotar({ id: item.id, o_que: "usei", tipo, texto }), 0);
-  } else if (e.target.closest('[data-a="postei"]')) {
+  if (abrir) abrirNoX(abrir, e);
+  else if (e.target.closest('[data-a="postei"]')) {
     postei(deQuem(e.target).id, e.target.closest(".rascunho").dataset.tipo);
   } else if (e.target.closest('[data-a="desfazer"]')) {
     desfazer(e.target.dataset.id);
