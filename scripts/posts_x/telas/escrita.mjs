@@ -35,6 +35,10 @@ function mudancas(a, b, comparar) {
   }
   return linhas;
 }
+function notaDe(p, v, nome) {
+  if (!p) return "";
+  return `<label>${nome} <select data-peca="${limpo(p.id)}" data-versao="${limpo(v.versao)}">${opcao("", "—", p.humana)}${escala.map((nome, n) => opcao(n, `${n} · ${nome}`, p.humana)).join("")}</select></label>`;
+}
 function comparar(atual, outra) {
   const ids = new Set([...atual.pecas, ...(outra?.pecas ?? [])].map((p) => p.id));
   const titulo = `<div class="par"><b>Atual</b>${outra ? `<b>${limpo(outra.rotulo)}</b>` : ""}</div>`;
@@ -44,9 +48,7 @@ function comparar(atual, outra) {
       .map((id) => {
         const a = atual.pecas.find((p) => p.id === id),
           b = outra?.pecas.find((p) => p.id === id);
-        const nota = a
-          ? `<label>Sua nota <select data-peca="${limpo(id)}">${opcao("", "—", a.humana)}${escala.map((nome, n) => opcao(n, `${n} · ${nome}`, a.humana)).join("")}</select></label>`
-          : "";
+        const nota = notaDe(a, atual, "Nota da atual") + notaDe(b, outra, "Nota da outra");
         return `<section><h3>${limpo(nomes[id] ?? id)}</h3><div class="par">${coluna(a)}${outra ? coluna(b) : ""}</div>
       ${outra ? `<small>${diferencas(a, b)}</small>` : ""}${nota}</section>`;
       })
@@ -58,8 +60,8 @@ function historico(h) {
     .map(
       (
         e,
-      ) => `<p>${limpo(e.quando?.slice(0, 10) ?? "Sem data")} · ${limpo(e.decisao ?? "—")} ${e.versao ? `· v${limpo(e.versao)}` : ""}
-    ${e.vistas ? `· ${e.observadas} em ${e.vistas} visualizações` : ""}</p>`,
+      ) => `<p>${limpo(String(e.quando ?? "Sem data").slice(0, 10))} · ${limpo(e.decisao ?? "—")} ${e.versao ? `· v${limpo(e.versao)}` : ""}
+    ${e.vistas ? `· ${e.observadas} em ${e.vistas} visualizações` : "· resultado: —"}</p>`,
     )
     .join("");
   const anos = h.anos
@@ -82,7 +84,12 @@ function montar(d) {
     <label>Foi atendido? <select name="atendida">${opcao("", "—", null)}${opcao("sim", "Sim", d.atendida === true ? "sim" : null)}${opcao("nao", "Não", d.atendida === false ? "nao" : null)}</select></label></section>`
     : "";
   const vencidas = d.atual.vencidas ?? [];
-  return `<p>${limpo(d.atual.rotulo)} · As notas não bloqueiam a publicação.</p>
+  const parecer = {
+    ausente: "Sem parecer do revisor para esta versão.",
+    vencido: "O parecer anterior venceu.",
+    atual: "Parecer desta versão.",
+  };
+  return `<p>${limpo(d.atual.rotulo)} · As notas não bloqueiam a publicação.</p><small>${parecer[d.atual.estado_papel] ?? ""}</small>
     ${versoes ? `<label>Comparar com <select name="versao">${versoes}</select></label>` : "<p>Sem outra versão.</p>"}
     ${d.atual.mudou ? `<p>${limpo(d.atual.mudou)}</p>` : ""}${pedido}<div class="comparacao"></div>
     ${vencidas.length ? `<details><summary>Notas vencidas · ${vencidas.length}</summary>${vencidas.map(detalhe).join("")}</details>` : ""}
@@ -140,7 +147,7 @@ function abrir(botao) {
       return;
     }
     const valor = t.dataset.peca
-      ? { peca: t.dataset.peca, nota: t.value === "" ? null : Number(t.value) }
+      ? { versao: t.dataset.versao, peca: t.dataset.peca, nota: t.value === "" ? null : Number(t.value) }
       : t.name === "acao"
         ? { acao: t.value }
         : { atendida: t.value === "" ? null : t.value === "sim" };

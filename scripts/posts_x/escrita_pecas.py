@@ -1,3 +1,5 @@
+from hashlib import sha256
+
 from scripts.posts_x import responder, revisar
 
 
@@ -8,7 +10,10 @@ def inteiro(versao):
 
 def pecas(versao):
     campos = {"titulo": versao.get("titulo")}
-    linhas = [linha for linha in inteiro(versao).splitlines() if linha.strip()]
+    texto = "\n\n".join(t for t in (versao.get("texto"), (versao.get("resposta") or {}).get("texto")) if t)
+    linhas = texto.split("\n")
+    if len(linhas) > 1 and not linhas[-1].strip():
+        linhas = texto.rstrip("\n").split("\n")
     if linhas:
         campos["gancho"] = linhas[0]
     if len(linhas) > 2:
@@ -28,14 +33,14 @@ def _variantes(post):
     for i, opcao in enumerate(opcoes.get("textos", []), 1):
         if isinstance(opcao, dict) and opcao.get("text"):
             yield opcao | {
-                "n": f"opcao-{i}",
+                "n": "opcao-" + sha256(repr((opcao["text"], opcao.get("text2"))).encode()).hexdigest()[:20],
                 "rotulo": f"Opção {i}",
                 "texto": opcao["text"],
                 "resposta": {"texto": opcao.get("text2")},
             }
     for i, (nome, texto) in enumerate((opcoes.get("legendas") or {}).items(), 1):
         if texto:
-            yield {"n": f"arte-{i}", "rotulo": f"Legenda da arte {i}", "imagem": nome, "texto_arte": texto}
+            yield {"n": f"arte-{nome}", "rotulo": f"Legenda da arte {i}", "imagem": nome, "texto_arte": texto}
 
 
 def _post(pasta, pedido):

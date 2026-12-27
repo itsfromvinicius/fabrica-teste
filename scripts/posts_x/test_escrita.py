@@ -51,7 +51,8 @@ class Prova(unittest.TestCase):
         self.assertEqual(
             [p["id"] for p in antes["atual"]["pecas"]], ["titulo", "gancho", "corpo", "final", "cta", "arte"]
         )
-        self.assertEqual([v["versao"] for v in antes["outras"]], ["1", "opcao-1"])
+        self.assertEqual(antes["outras"][0]["versao"], "1")
+        self.assertTrue(antes["outras"][1]["versao"].startswith("opcao-"))
         self.assertEqual(antes["outras"][1]["pecas"][-1]["texto"], "Outra ilha")
         salva = self.ler(salvar={"peca": "gancho", "nota": 0, "atendida": False, "selo": antes["selo"]})
         self.assertEqual(salva["atual"]["pecas"][1]["humana"], 0)
@@ -80,6 +81,16 @@ class Prova(unittest.TestCase):
         for nota in (1, 5, None):
             self.ler(salvar={"peca": "gancho", "nota": nota, "selo": self.ler()["selo"]})
             self.assertEqual(self.ler()["atual"]["pecas"][1]["humana"], nota)
+
+    def test_nota_da_alternativa_fica_com_seu_texto(self):
+        antes = self.ler()
+        opcao = antes["outras"][1]["versao"]
+        self.ler(salvar={"versao": opcao, "peca": "gancho", "nota": 4, "selo": antes["selo"]})
+        self.post["opcoes"]["textos"].insert(0, {"text": "Mais uma opção"})
+        self.gravar()
+        depois = self.ler()
+        self.assertIsNone(depois["outras"][1]["pecas"][0]["humana"])
+        self.assertEqual(depois["outras"][2]["pecas"][0]["humana"], 4)
 
     def test_cli_mostra_mesmo_relatorio(self):
         saida = io.StringIO()

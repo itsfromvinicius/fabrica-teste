@@ -39,14 +39,16 @@ def entrada(post, formato, versao):
         post.get("texto"),
         versao.get("imagem"),
         (versao.get("resposta") or {}).get("imagem"),
-        fonte.inteiro(versao),
+        versao.get("texto"),
+        (versao.get("resposta") or {}).get("texto"),
+        versao.get("contexto_escrita"),
     ]
     return {
         "item": post["id"],
         "versao": numero,
         "formato": formato,
         "contexto": _hash(contexto),
-        "regras": "posts-v1",
+        "regras": versao.get("regras_escrita") or "posts-v1",
         "pecas": fonte.pecas(versao),
         "codigo": "post",
         "papel": versao.get("revisao_escrita"),
@@ -58,7 +60,7 @@ def entrada(post, formato, versao):
 def _versao(base, versao, dados, cache):
     numero = base["versao"]
     grupo = _hash([base["item"], base["formato"]])
-    base["notas"] = list(dados["notas"].get(grupo, {}).values())
+    base["notas"] = [n for n in dados["notas"].get(grupo, {}).values() if n.get("versao") == numero]
     try:
         relatorio = avaliar(base, cache)
     except (ValueError, KeyError, TypeError, AttributeError) as erro:
@@ -77,17 +79,21 @@ def _comentarios(post, versao):
     return [n["comentario"] for n in post.get("comentarios", []) if n.get("versao") == versao and n.get("comentario")]
 
 
-def _salvar(dados, pedido, atual, estado):
+def _salvar(dados, pedido, versoes, estado):
     selo, comentario, meta, formato, numero = estado
     if not isinstance(pedido, dict) or pedido.get("selo") != selo:
         raise revisar.Recusa("O texto ou as notas mudaram. Reabra a comparação.")
     if "nota" in pedido:
-        peca = next((p for p in atual["pecas"] if p["id"] == pedido.get("peca")), None)
+        alvo = pedido.get("versao", versoes[0]["versao"])
+        peca = next(
+            (p for v in versoes if v["versao"] == alvo for p in v["pecas"] if p["id"] == pedido.get("peca")), None
+        )
         nota = pedido["nota"]
         if not peca or (nota is not None and (type(nota) is not int or not 0 <= nota <= 5)):
             raise revisar.Recusa("Escolha uma peça e uma nota de 0 a 5.")
         grupo = dados["notas"].setdefault(_hash([numero, formato]), {})
         grupo[peca["chave"]] = {
+            "versao": alvo,
             "peca": peca["id"],
             "chave": peca["chave"],
             "nota": nota,
@@ -118,7 +124,7 @@ def _montar(pasta, pedido):
     def emitir(v):
         return _versao(entrada(post, formato, v), v, dados, cache)
 
-    atual = emitir(base)
+    versoes = [emitir(v) for v in [base, *anteriores]]
     meta = historico.identidade(post["id"], base["n"], fonte.inteiro(base))
     anterior = next((v for v in anteriores if type(v["n"]) is int), None)
     pedidos = _comentarios(post, anterior["n"]) if anterior else []
@@ -126,15 +132,15 @@ def _montar(pasta, pedido):
 
     def revisao():
         return _hash(
-            [post["id"], formato, atual, pedidos, dados["metas"].get(meta), dados["atendidas"].get(comentario)]
+            [post["id"], formato, versoes, pedidos, dados["metas"].get(meta), dados["atendidas"].get(comentario)]
         )
 
     selo = revisao()
     if "salvar" in pedido:
-        _salvar(dados, pedido["salvar"], atual, (selo, comentario, meta, formato, post["id"]))
-        atual = emitir(base)
+        _salvar(dados, pedido["salvar"], versoes, (selo, comentario, meta, formato, post["id"]))
+        versoes = [emitir(v) for v in [base, *anteriores]]
         selo = revisao()
-    outras = [emitir(v) for v in anteriores]
+    atual, *outras = versoes
     acao = dados["metas"].get(meta, base).get("acao_pedida", "")
     recorte = historico.Recorte(formato, bool(base.get("imagem")), acao)
     historico_atual = historico.ler(pasta, post["id"], recorte, dados["metas"])
