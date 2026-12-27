@@ -39,7 +39,11 @@ class Base(unittest.TestCase):
         self.pedidos.append(args)
         if args[0] == "list-units":
             return "\n".join(f"{nome} loaded active running x" for nome in self.rodando)
+        if "LoadState" in args:
+            return "not-found" if args[1] in coletas.JANELAS else "loaded"
         if args[0] == "show":
+            if args[1] in coletas.JANELAS and "CPUWeight" in args:
+                return "[not set]"
             return "/app/" + args[1] if "ControlGroup" in args else self.peso(args[1])
         return ""
 
@@ -66,6 +70,8 @@ class Peso(Base):
     def test_a_janela_do_whatsapp_ganha_o_peso_e_nao_segura_a_fila(self):
         self.assertEqual(coletas.ligar(), 0)
         self.assertEqual(self.peso("whatsapp-web-sessao.service"), "500")
+        self.assertEqual(coletas.desligar(), 0)
+        self.assertEqual(coletas.conferir(), 1)
         self.assertNotIn("whatsapp-web-sessao.service", (*coletas.COLETAS, *coletas.POSTS))
 
     def test_o_peso_que_o_kernel_nao_aplicou_reprova(self):

@@ -84,6 +84,10 @@ def peso_de(unidade):
     arquivo = CGROUP / grupo.lstrip("/") / "cpu.weight"
     if grupo and arquivo.is_file():
         return "ligado agora", arquivo.read_text(encoding="utf-8").strip()
+    if systemctl("show", unidade, "-p", "LoadState", "--value") == "not-found":
+        guardado = PASTA / f"{unidade}.d" / NOME
+        texto = guardado.read_text(encoding="utf-8") if guardado.is_file() else ""
+        return "quando abrir", texto.strip().rpartition("=")[2] or "normal"
     return "na próxima vez", systemctl("show", unidade, "-p", "CPUWeight", "--value")
 
 
