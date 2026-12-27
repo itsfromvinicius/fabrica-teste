@@ -30,6 +30,12 @@ reference each screenshot by its absolute path, e.g.
 Keep the lines .github/PULL_REQUEST_TEMPLATE.md adds after Merge Danger. Leave
 out its `Closes` line, because the workflow writes it.
 
+Also after Merge Danger, write these two lines exactly, each on its own line:
+`**Atenção:** BAIXA`, `**Atenção:** MÉDIA` or `**Atenção:** ALTA` (ALTA when
+there is real risk, and always for factory, safeguard or rule files), and
+`**Categoria:** X`, where X is one of: freio, conserto, recurso, limpeza,
+refatoração, plano, pesquisa.
+
 The Door line is read by code. Write exactly `**Door:** two-way` or
 `**Door:** one-way`, in English and with nothing else on the line. The reason
 goes on the line below.

@@ -104,11 +104,18 @@ class Entrega(unittest.TestCase):
 
     def test_alta_escrita_fora_da_linha_nao_vira_media(self):
         corpo = self.raiz / "corpo.md"
-        for dito in ("Atenção:\nALTA\n", "## Atenção\n\n**Alta**\n", "| Atenção | ALTA |\n"):
+        formatos = (
+            "Atenção:\nALTA\n",
+            "## Atenção\n\n**Alta**\n",
+            "| Risco | ALTA |\n",
+            "**Atenção:**\n",
+            "<!-- atencao -->\n",
+        )
+        for dito in formatos:
             with self.subTest(dito=dito):
                 corpo.write_text(dito, encoding="utf-8")
                 entrega.completar(corpo)
-                self.assertNotIn("MÉDIA", corpo.read_text(encoding="utf-8"))
+                self.assertNotIn("**Atenção:** MÉDIA", corpo.read_text(encoding="utf-8"))
 
     def test_marca_do_publicador_fica_reservada(self):
         self.conferir_campo("factory:reviewed")
