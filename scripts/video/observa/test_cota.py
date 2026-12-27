@@ -47,7 +47,8 @@ class HorasAte(unittest.TestCase):
         self.assertEqual(cota.horas_ate("2026-12-27T09:00:00Z", "2026-12-27T10:00:00Z"), 0)
 
     def test_arredonda_para_um_decimo_de_hora(self):
-        self.assertEqual(cota.horas_ate("2026-12-27T11:20:00Z", "2026-12-27T10:00:00Z"), 1.3)
+        self.assertEqual(cota.horas_ate("2026-12-27T11:15:00Z", "2026-12-27T10:00:00Z"), 1.2)
+        self.assertEqual(cota.horas_ate("2026-12-27T11:21:00Z", "2026-12-27T10:00:00Z"), 1.4)
 
     def test_hora_que_nao_da_para_ler(self):
         self.assertIsNone(cota.horas_ate("amanhã", "2026-12-27T10:00:00Z"))
