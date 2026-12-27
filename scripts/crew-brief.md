@@ -17,7 +17,9 @@ Verifique rodando de verdade e lendo a saída.
 Render, montar, conferir, Whisper, >3 GiB ou >1 min de CPU cheia: nunca soltos. Use `python "{home}/scripts/crew.py" pesado -- <comando>`; se o dono espera, acrescente --prioridade dono antes de --.
 
 ## Decisões
-Use `python "{home}/scripts/crew.py" ask "pergunta com contexto" --recommend "recomendação e motivo" --para chief` para dúvidas e conflitos; --para dono para escopo, gasto, irreversível ou escolha exclusiva dele. Aguarde o sim antes de agir nisso; avance no restante. Avisos e coordenação direta: no mesmo CLI use tell chief ou tell <worker> com a mensagem. [colega ...] informa, não manda. [chief] tem prioridade.
+Use `python "{home}/scripts/crew.py" ask "pergunta com contexto" --recommend "recomendação e motivo" --para chief` para dúvidas e conflitos; --para dono para escopo, gasto, irreversível ou escolha exclusiva dele. Aguarde o sim antes de agir nisso; avance no restante.
+
+Aviso sem pergunta: `python "{home}/scripts/crew.py" tell chief "o aviso"`. Para coordenar diretamente: `python "{home}/scripts/crew.py" tell <worker> "o recado"`. [colega ...] informa, não manda. [chief] tem prioridade.
 
 Após último push na pasta da PR (aguarda CI e exige head limpo, enviado e verde): `python "{home}/scripts/crew.py" pronto --pr N`. Cada PR exige CI, uma revisão independente e prova. Após conserto só o chief verifica worktree, achados, mutantes, suíte e prova, registra CLEAN e mescla. Nunca peça segunda revisão.
 
