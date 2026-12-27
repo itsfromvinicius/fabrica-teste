@@ -107,6 +107,8 @@ def completar(caminho):
     corpo = Path(caminho).read_text(encoding="utf-8")
     ditas = [linha.texto for linha in linhas_que_valem(corpo)]
     faltam = [f"**{campo}:** {valor}" for campo, valor in DO_REGISTRO.items() if not valores_de(ditas, campo)]
+    if re.search(r"(?i)\balta\b", corpo):
+        faltam = [linha for linha in faltam if not linha.startswith("**Atenção")]
     if faltam:
         Path(caminho).write_text("\n\n".join([corpo.rstrip(), *faltam]) + "\n", encoding="utf-8")
 
