@@ -186,6 +186,7 @@ ESPERAS_DO_AGENTE = {
     "laço de until no bash -c": "bash -c 'until test -f /tmp/x; do sleep 3; done'",
     "laço dentro de laço": "while true; do for f in a b; do echo done; done; sleep 2; done",
     "sleep acima de 30": "sleep 31; date",
+    "só o segundo laço espera": "for a in 1; do date; done; for b in 2; do sleep 1; done",
     "sleep em minutos": "cd /tmp && sleep 2m",
     "sleep longo no ssh": "ssh vps 'sleep 60; uptime'",
 }
@@ -213,12 +214,13 @@ HARNESS_DO_AGENTE = (
 
 @unittest.skipUnless(shutil.which("node"), "node não está instalado")
 class TravaDoWorker(unittest.TestCase):
-    def bash(self, comandos):
+    def rodar(self, eventos, modo="tui", worker=True):
         env = {k: v for k, v in sem_o_time(os.environ).items() if not k.startswith(("CREW_", "TIME_", "HERDR_"))}
-        env["CREW_STATE_FILE"] = os.path.join(pasta_temporaria(self, "crew-trava-"), "state.json")
-        eventos = [dict(toolName="bash", input=dict(command=c)) for c in comandos]
+        if worker:
+            env["CREW_STATE_FILE"] = os.path.join(pasta_temporaria(self, "crew-trava-"), "state.json")
+        harness = HARNESS_DO_AGENTE.replace('mode: "tui"', 'mode: "%s"' % modo)
         feito = subprocess.run(
-            ["node", "--input-type=module", "-e", HARNESS_DO_AGENTE, str(ROOT), "worker", json.dumps(eventos)],
+            ["node", "--input-type=module", "-e", harness, str(ROOT), "worker", json.dumps(eventos)],
             capture_output=True,
             text=True,
             env=env,
@@ -227,6 +229,17 @@ class TravaDoWorker(unittest.TestCase):
         )
         self.assertEqual(feito.returncode, 0, feito.stderr)
         return [s["feito"] for s in json.loads(feito.stdout.strip().splitlines()[-1])]
+
+    def bash(self, comandos, **opcoes):
+        return self.rodar([dict(toolName="bash", input=dict(command=c)) for c in comandos], **opcoes)
+
+    def test_vale_no_subagente_fora_da_tela_e_so_em_worker(self):
+        self.assertTrue((self.bash(["sleep 60"], modo="json")[0] or {}).get("block"))
+        self.assertEqual(self.bash(["sleep 60"], worker=False), [None])
+
+    def test_so_olha_o_comando_do_bash(self):
+        eventos = [dict(toolName="read", input=dict(command="sleep 60")), dict(toolName="bash", input={})]
+        self.assertEqual(self.rodar(eventos), [None, None])
 
     def test_recusa_espera_do_worker_e_diz_o_que_rodar(self):
         for nome, feito in zip(ESPERAS_DO_AGENTE, self.bash(ESPERAS_DO_AGENTE.values()), strict=True):
