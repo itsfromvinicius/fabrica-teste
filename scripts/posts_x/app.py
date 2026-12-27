@@ -7,6 +7,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
+from scripts import agy_contas
 from scripts.coletor import x_entrada
 from scripts.posts_x import (
     casca,
@@ -14,6 +15,7 @@ from scripts.posts_x import (
     conectar,
     conferir,
     dono,
+    escrita,
     escolha,
     fila,
     gasto,
@@ -108,6 +110,7 @@ def _post(pasta, estado, post):
         "partes": _partes(versao),
         "comentarios": post["comentarios"],
     }
+    campos["espera_cota"] = agy_contas.espera() if post["estado"] == "mudando" else None
     campos["anterior"] = _anterior(post)
     campos["selo"] = marcar.selo_da_tela(pasta, versao)
     campos["aviso_texto"] = revisar.aviso_texto(versao)
@@ -409,6 +412,8 @@ class Pedido(mao.Pedido):
             pedido = mao.json.loads(self.rfile.read(tamanho))
             if not isinstance(pedido, dict):
                 raise revisar.Recusa("pedido ilegível")
+            if acao == "escrita":
+                return self._json(200, escrita.relatorio(self.server.pasta, pedido))
             resposta, aviso = agir(self.server.pasta, acao, pedido, self.server.caminhos)
         except revisar.Recusa as recusa:
             return self._recusar(409, str(recusa), acao, pedido)
