@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -34,7 +35,36 @@ class Versao(unittest.TestCase):
             (casa / "barra.json").write_text('{"script":"/barra.js"}', encoding="utf-8")
             self.assertNotEqual(anterior, casca.ler(casa, sw))
             self.assertIn(b"/barra.js", casca.ler(casa, telas / "index.html"))
-            self.assertNotIn(b"/barra.js", casca.ler(casa, telas / "app.mjs"))
+            for nome in ("app.mjs", "base.css"):
+                trecho = b"/* </body> */"
+                (telas / nome).write_bytes(trecho)
+                self.assertEqual(casca.ler(casa, telas / nome), trecho)
+
+    @unittest.skipUnless(shutil.which("node"), "precisa do node")
+    def test_adianta_a_consulta_e_nunca_repete_postar_agora(self):
+        programa = """
+        import assert from 'node:assert/strict';
+        globalThis.document = {};
+        Object.defineProperty(globalThis.navigator, 'onLine', {value: true});
+        const pedidos = [];
+        globalThis.fetch = async (url, {method = 'GET'}) => {
+          pedidos.push([method, url]);
+          if (pedidos.length !== 2) throw new TypeError('queda');
+          return Response.json({posts: []});
+        };
+        const {sincronizar, pedir} = await import('./envio.mjs');
+        const leitura = ['GET', 'dados.json'];
+        assert.deepEqual(pedidos[0], leitura);
+        assert.deepEqual((await sincronizar()).dados, {posts: []});
+        assert.equal((await pedir('agora', {})).caiu, true);
+        assert.deepEqual(pedidos, [leitura, leitura, ['POST', 'agora']]);
+        """
+        subprocess.run(
+            ["node", "--input-type=module", "-e", programa],
+            cwd=Path(__file__).with_name("telas"),
+            check=True,
+            timeout=10,
+        )
 
 
 class Abertura(test_tela_pagina.Tela):
