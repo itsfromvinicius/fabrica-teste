@@ -67,7 +67,7 @@ function registerCalmTools(pi: ExtensionAPI, hooks: CalmToolWrapperHooks) {
   return createCalmBuiltInClaims(pi, createCalmWrappedBuiltIns(hooks), extensionFile);
 }
 
-export default function (pi: ExtensionAPI) {
+export default function (pi: ExtensionAPI, workerConfig?: string) {
   installCalmPresentationAdapter("collapsed-thinking", installCalmAssistantLayout);
   installCalmPresentationAdapter("operational-user-row", installCalmOperationalUserLayout);
   installCalmPresentationAdapter("queued-operational-row", installCalmPendingOperationalLayout);
@@ -75,7 +75,7 @@ export default function (pi: ExtensionAPI) {
   let removeTerminalInputHandler: (() => void) | undefined;
   const workingPresentation = createCalmWorkingPresentation();
 
-  const preference = createCalmPreferenceStore(root);
+  const preference = createCalmPreferenceStore(root, workerConfig);
   const exportRendering = createCalmExportRendering(() => publishPresentationState());
 
   const publishPresentationState = (): void => {

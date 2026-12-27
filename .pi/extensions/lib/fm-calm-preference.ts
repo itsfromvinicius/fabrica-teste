@@ -7,9 +7,9 @@ export type CalmPreferenceStore = {
   persist: (active: boolean) => void;
 };
 
-export function createCalmPreferenceStore(root: string): CalmPreferenceStore {
+export function createCalmPreferenceStore(root: string, workerConfig?: string): CalmPreferenceStore {
   const fmHome = process.env.FM_HOME || process.env.FM_ROOT_OVERRIDE || root;
-  const configDirectory = process.env.FM_CONFIG_OVERRIDE || resolve(fmHome, "config");
+  const configDirectory = workerConfig || process.env.FM_CONFIG_OVERRIDE || resolve(fmHome, "config");
   const calmPreferencePath = resolve(configDirectory, "calm");
   const load = (): boolean => {
     try {
