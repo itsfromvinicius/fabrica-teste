@@ -8,3 +8,6 @@ class TestPalavraVerde(unittest.TestCase):
 
     def test_verde_maiusculo(self):
         self.assertTrue(igual("VERDE", "verde"))
+
+    def test_azul_minusculo(self):
+        self.assertTrue(igual("azul", "azul"))
