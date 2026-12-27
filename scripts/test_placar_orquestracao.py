@@ -71,6 +71,26 @@ class Placar(unittest.TestCase):
         self.assertEqual(1840, p["dia"]["tokens_por_acordada"])
         self.assertEqual(0.000365, p["ultimos_sete_dias"]["pontos_estimados"])
 
+    def test_mesma_chave_em_contas_distintas_so_deduplica_a_copia(self):
+        for i, conta in enumerate(("privada-1", "privada-2", "privada-1")):
+            chamada = self.chamada("mesma", conta, modelo="gpt")
+            chamada["message"]["provider"] = "openai"
+            self.escrever(self.chief / f"{i}_chief.jsonl", dict(message=dict(role="user")), chamada)
+        p = self.rodar()
+        self.assertEqual(2, len({r["conta"] for r in p["por_conta"]}))
+        self.assertEqual(2, p["dia"]["acordadas"])
+        self.assertEqual(2, p["ultimos_sete_dias"]["chamadas_sem_preco"])
+        self.assertEqual(3, p["teto_semanal_conjunto"])
+
+    def test_descarta_provedor_fora_da_lista_e_identificador_malformado(self):
+        for valor in ({"nome": "privada"}, ["privada"], "privada", None):
+            with self.subTest(valor=valor):
+                chamada = self.chamada("1", {"nome": "privada"})
+                chamada["message"].update(provider=valor, content="privada")
+                self.escrever(self.chief / "1_chief.jsonl", chamada)
+                self.assertEqual("desconhecido: não identificada", self.rodar()["por_conta"][0]["conta"])
+        self.assertEqual("claude-bridge: não identificada", placar.conta({"provider": "claude-bridge"}))
+
     def test_sete_dias_civis_em_fortaleza_e_preco_desconhecido(self):
         marcas = ["2026-12-20T02:59:59Z", "2026-12-20T03:00:00Z", AGORA, "2026-12-27T03:00:00Z"]
         itens = [self.chamada(str(i), None, marca, "gpt") for i, marca in enumerate(marcas)]

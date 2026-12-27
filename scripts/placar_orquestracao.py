@@ -11,6 +11,7 @@ FORTALEZA = dt.timezone(dt.timedelta(hours=-3))
 TETO = 3
 TARIFAS = {"opus": 1, "sonnet": 0.6, "haiku": 0.2}
 CAMPOS = ("input", "cacheRead", "cacheWrite", "output")
+PROVEDORES = ("claude-bridge", "anthropic", "openai", "openai-codex", "agy")
 
 
 def dia(marca):
@@ -41,9 +42,13 @@ def registros(arquivo, falhas):
 
 
 def conta(m):
-    provedor = m.get("provider") or "desconhecido"
+    provedor = m.get("provider")
+    if provedor not in PROVEDORES:
+        provedor = "desconhecido"
     identificador = m.get("accountId")
-    apelido = hashlib.sha256(str(identificador).encode()).hexdigest()[:10] if identificador else "não identificada"
+    apelido = "não identificada"
+    if isinstance(identificador, str) and identificador.strip():
+        apelido = hashlib.sha256(identificador.encode()).hexdigest()[:16]
     return f"{provedor}: {apelido}"
 
 
@@ -104,9 +109,10 @@ def medir(sessoes, nomes, data, raiz):
         for quando, chave, origem, acordou, uso in chamadas(arquivo, falhas):
             if not data - dt.timedelta(days=6) <= quando <= data:
                 continue
-            if chave[0] and (nome, chave) in vistos:
+            identidade = nome, origem, chave
+            if chave[0] and identidade in vistos:
                 continue
-            vistos.add((nome, chave))
+            vistos.add(identidade)
             encontrados.add(nome)
             grupos[quando, origem, nome].append((acordou, uso))
     hoje = [dict(conta=c, orquestrador=n, **resumo(v)) for (d, c, n), v in sorted(grupos.items()) if d == data]
