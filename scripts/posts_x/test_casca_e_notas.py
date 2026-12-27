@@ -39,7 +39,9 @@ class NoAparelho(unittest.TestCase):
           async keys() { return [versao, 'casca', 'casca-antiga', 'imagens', 'cascata', 'outra'] },
           async delete(nome) { apagados.push(nome) }
         };
-        vm.runInNewContext(readFileSync(0,'utf8'), {
+        const seletor = process.env.__STRYKER_ACTIVE_MUTANT__;
+        const inicio = seletor ? 'globalThis.__stryker__={activeMutant:' + JSON.stringify(seletor) + '};' : '';
+        vm.runInNewContext(inicio + readFileSync(0,'utf8'), {
           caches, registration:{scope:raiz}, clients:{claim(){ativo=true}}, URL,
           Request: class extends Request {constructor(nome,opts){super(new URL(nome,raiz),opts)}},
           fetch: pedido => pedido.url, addEventListener: (nome,fn)=>eventos[nome]=fn
@@ -77,6 +79,52 @@ class NoAparelho(unittest.TestCase):
         """,
             worker,
         )
+
+    def test_desfazer_agendamento_incerto_nao_repete_envio_nem_perde_notas_vizinhas(self):
+        rodar("""
+        import assert from "node:assert/strict";
+        const loja = new Map(),
+          requests = [];
+        globalThis.localStorage = { getItem: (k) => loja.get(k), setItem: (k, v) => loja.set(k, v) };
+        Object.defineProperty(navigator, "onLine", { value: true });
+        const { lembrar, lembrado } = await import("./nucleo.mjs");
+        const { pedir, desistir, fila, sincronizar, SEM_RESPOSTA } = await import("./envio.mjs");
+        const dados = { posts: ["a", "b"].map((id) => ({ id, titulo: id, partes: [], comentarios: [] })) };
+        lembrar("copia", { dados });
+        let resposta = "queda";
+        globalThis.fetch = async (url, op) => {
+          requests.push([url, JSON.parse(op.body ?? "null")]);
+          if (resposta === "queda") throw Error("queda");
+          return Response.json(url === "dados.json" ? dados : {});
+        };
+        assert.equal((await pedir("agora", { id: "a" })).erro, SEM_RESPOSTA);
+        assert.deepEqual(fila(), []);
+        assert.equal(requests.length, 1);
+        const a = await pedir("agendar", { id: "a", dia: "2030-01-02", hora: "15:00", caminho: "api" });
+        const id = requests.at(-1)[1].pedido;
+        assert.ok(id);
+        assert.equal(fila()[0].corpo.pedido, id);
+        const nota = (id) => ({ id, notas: [{ uid: id, comentario: "Teste" }] });
+        const b = await pedir("comentar", nota("a"));
+        await pedir("comentar", nota("b"));
+        assert.equal(desistir(b.n), "largou");
+        assert.deepEqual(lembrado("notas").a, nota("a").notas);
+        assert.deepEqual(
+          fila().map((x) => x.acao),
+          ["agendar", "comentar"],
+        );
+        assert.equal(desistir(a.n), "duvida");
+        assert.deepEqual(fila()[0].corpo, { id: "a", anula: id });
+        assert.deepEqual(fila()[1].corpo, nota("b"));
+        resposta = "ok";
+        await Promise.all([sincronizar(), sincronizar()]);
+        assert.deepEqual(
+          requests.map((x) => x[0]),
+          ["agora", "agendar", "tirar", "comentar", "dados.json"],
+        );
+        assert.deepEqual(requests[3][1], nota("b"));
+        assert.deepEqual(fila(), []);
+        """)
 
     def test_recusa_devolve_notas_e_queda_preserva_a_fila(self):
         modulo = TELAS / "envio.mjs"
