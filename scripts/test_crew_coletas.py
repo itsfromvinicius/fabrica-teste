@@ -63,6 +63,11 @@ class Peso(Base):
         self.assertEqual(self.arquivos(), ["meus-posts.service.d/50-separa-as-redes.conf"])
         self.assertEqual({pedido[0] for pedido in self.pedidos}, {"daemon-reload", "show"})
 
+    def test_a_janela_do_whatsapp_ganha_o_peso_e_nao_segura_a_fila(self):
+        self.assertEqual(coletas.ligar(), 0)
+        self.assertEqual(self.peso("whatsapp-web-sessao.service"), "500")
+        self.assertNotIn("whatsapp-web-sessao.service", (*coletas.COLETAS, *coletas.POSTS))
+
     def test_o_peso_que_o_kernel_nao_aplicou_reprova(self):
         real = self.pasta / "cg" / "app" / "meus-posts.service" / "cpu.weight"
         real.parent.mkdir(parents=True)

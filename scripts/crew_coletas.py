@@ -20,6 +20,8 @@ COLETAS = (
     "whatsapp-web-pendentes.service",
 )
 APP = ("meus-posts.service", "posts-x-na-mao.service")
+JANELAS = ("whatsapp-web-sessao.service",)
+COM_PESO = (*COLETAS, *JANELAS, *APP)
 POSTS = ("posts-x-publicar.service", "x-sai-*.service")
 RODANDO = "--state=activating,active,reloading,deactivating"
 PASTA = pathlib.Path.home() / ".config/systemd/user"
@@ -58,7 +60,7 @@ def em_andamento():
 
 
 def ligar():
-    for unidade in (*COLETAS, *APP):
+    for unidade in COM_PESO:
         arquivo = PASTA / f"{unidade}.d" / NOME
         arquivo.parent.mkdir(parents=True, exist_ok=True)
         arquivo.write_text(f"[Service]\nCPUWeight={PESO}\n", encoding="utf-8")
@@ -67,7 +69,7 @@ def ligar():
 
 
 def desligar():
-    for unidade in (*COLETAS, *APP):
+    for unidade in COM_PESO:
         arquivo = PASTA / f"{unidade}.d" / NOME
         arquivo.unlink(missing_ok=True)
         if arquivo.parent.is_dir() and not any(arquivo.parent.iterdir()):
@@ -87,7 +89,7 @@ def peso_de(unidade):
 
 def conferir():
     certos = True
-    for unidade in (*COLETAS, *APP):
+    for unidade in COM_PESO:
         quando, peso = peso_de(unidade)
         certos = certos and peso == str(PESO)
         print(f"{unidade}: peso {peso}, {quando} (esperado {PESO})")
