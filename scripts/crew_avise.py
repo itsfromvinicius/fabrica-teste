@@ -228,8 +228,11 @@ def conferir(vista, agora):
     if desfecho:
         encerrar(ficha, desfecho)
     elif ficha.get("filho") and not ficha.get("solto"):
-        aviso = "não sei o resultado: quem o vigiava caiu, mas o comando ainda roda (pid %d).%s; aviso de novo quando ele parar"
-        if contar(ficha, aviso % (ficha["filho"]["pid"], CONFIRA)):
+        if contar(
+            ficha,
+            "não sei o resultado: quem o vigiava caiu, mas o comando ainda roda (pid %d).%s; aviso de novo quando ele parar"
+            % (ficha["filho"]["pid"], CONFIRA),
+        ):
             gravar(dict(ficha, solto=True))
 
 

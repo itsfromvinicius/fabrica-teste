@@ -328,7 +328,7 @@ class AviseDoWorker(CrewCase):
                 self.crew.write_meta(self.meta)
                 ficha = self.pedir()
                 self.crew.write_meta(dict(self.meta, **mudanca))
-                self.avise.encerrar(ficha, "não abriu")
+                self.avise.encerrar(ficha, self.avise.DEU_CERTO)
                 self.assertEqual(self.herdr.sent, {})
                 self.assertEqual(self.avise.fichas(), [])
 
