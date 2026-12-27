@@ -56,6 +56,7 @@ def perguntar(modelo, pedido, papel=ESCRITOR, vez=(None, lambda: None)):
             "stream-json",
         ]
         entrada = json.dumps({"event": "user", "message": {"content": texto_ao_modelo.limpar(pedido)}}) + "\n"
+        na_vez()
         with tempfile.TemporaryDirectory() as vazia:
             feito = subprocess.run(
                 comando,
@@ -74,7 +75,6 @@ def perguntar(modelo, pedido, papel=ESCRITOR, vez=(None, lambda: None)):
 
     try:
         with vaga(papel, _na_fila(papel), prioridade):
-            na_vez()
             resposta, erro = agy_contas.executar(tentar, os.environ.get("AGY_HOME"))
     except agy_contas.SemCota as falha:
         raise SemCotaAgora(f"{modelo}: não rodou ({falha})") from falha

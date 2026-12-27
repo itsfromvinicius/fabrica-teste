@@ -67,7 +67,7 @@ def _sem_data(linhas):
     titulo = ""
     for numero, linha in enumerate(linhas, 1):
         campo = CAMPO.match(linha)
-        if campo:
+        if campo and not (titulo and FONTE.search(campo[1])):
             titulo = linha if campo[1].startswith("FATOS") else ""
         if titulo and FONTE.search(linha) and not _datada(linha) and not _datada(titulo):
             yield f"linha {numero}: fonte de fora sem data. Ponha nela, ou no título FATOS, a data da fonte (20/12/2025 ou dezembro de 2025): {linha.strip()}"

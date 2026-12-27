@@ -30,7 +30,10 @@ def montar(texto):
 
 def conferir(resposta, texto):
     try:
-        itens = json.loads(resposta[resposta.index("{") : resposta.rindex("}") + 1])["itens"]
+        dados = json.loads(resposta[resposta.index("{") : resposta.rindex("}") + 1])
+        itens, resumo = dados["itens"], dados["resumo"]
+        if not isinstance(itens, list) or not resumo.strip():
+            raise LeituraTorta("o leitor precisa dar uma lista de itens e um resumo")
         lidos = [(item["trecho"], item["quer_dizer"].strip(), item["sei"]) for item in itens]
         if not all(
             trecho and trecho in texto and quer_dizer and isinstance(sei, bool) for trecho, quer_dizer, sei in lidos

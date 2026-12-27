@@ -54,6 +54,15 @@ class Datas(unittest.TestCase):
                 (achado,) = problemas(f"FATOS (conferidos):\n- {fonte}: 40\n")
                 self.assertIn("linha 2: fonte de fora sem data", achado)
 
+    def test_fonte_em_maiusculas_nao_encerra_os_fatos(self):
+        for linha in ("RANKING: 40", "NPM: 40 downloads", "PESQUISA: 40"):
+            with self.subTest(linha):
+                self.assertEqual(len(problemas(f"FATOS:\n{linha}")), 1)
+                (primeiro, segundo) = problemas(f"FATOS:\n{linha}\no estudo deu 40")
+                self.assertIn("linha 2", primeiro)
+                self.assertIn("linha 3", segundo)
+        self.assertEqual(problemas("FATOS: 40\nFORMA: sem link"), [])
+
     def test_data_na_linha_ou_no_titulo_passa(self):
         for data in ("20/12/2025", "2025-12-20", "20 de dezembro de 2025", "dezembro de 2025"):
             with self.subTest(data):

@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import subprocess
 from unittest import mock
 
 from scripts import agy_contas
@@ -59,14 +60,34 @@ class Fila(ComCaderno):
             self.estados(pao="mudando")
             return "p"
 
-        with (
-            mock.patch.object(agy_contas, "executar", return_value=("ok", "")) as executar,
-            mock.patch.object(papel.time, "sleep", autospec=True) as dormir,
-        ):
-            dormir.side_effect = lambda _: self.assertEqual(executar.call_count, 0) or self.estados(pao="aprovado")
-            montados = iter([chega_a_nota, lambda: "p"])
-            papel.perguntar("escritor", lambda: next(montados)(), (self.pasta, "forno"), teste=True)
-        self.assertEqual((dormir.call_count, executar.call_count), (1, 1))
+        def uma_conta(tentar, fixa=None):
+            return tentar(str(self.pasta))[0]
+
+        respondeu = subprocess.CompletedProcess([], 0, '{"result": {"status": "SUCCESS", "response": "ok"}}', "")
+        with mock.patch.object(agy_contas, "executar", side_effect=uma_conta):
+            with mock.patch.object(neon.subprocess, "run", return_value=respondeu) as agy:
+                with mock.patch.object(papel.time, "sleep") as dormir:
+                    dormir.side_effect = lambda _: self.assertEqual(agy.call_count, 0) or self.estados(pao="aprovado")
+                    montados = iter([chega_a_nota, lambda: "p"])
+                    papel.perguntar("escritor", lambda: next(montados)(), (self.pasta, "forno"), teste=True)
+        self.assertEqual((dormir.call_count, agy.call_count), (1, 1))
+
+    def test_a_nota_que_chega_entre_uma_conta_e_outra_segura_a_segunda(self):
+        self.estados(pao="aprovado")
+        notas_na_chamada = []
+
+        def agy(*_, **__):
+            notas_na_chamada.append(bool(papel.vaga.em_mudanca(self.pasta)))
+            if len(notas_na_chamada) == 1:
+                self.estados(pao="mudando")
+                return subprocess.CompletedProcess([], 1, "", "RESOURCE_EXHAUSTED")
+            return subprocess.CompletedProcess([], 0, '{"result": {"status": "SUCCESS", "response": "ok"}}', "")
+
+        ambiente = {"CREW_STATE_DIR": str(self.pasta), "AGY_HOME": ""}
+        with mock.patch.dict(os.environ, ambiente), mock.patch.object(neon.subprocess, "run", side_effect=agy):
+            with mock.patch.object(papel.time, "sleep", side_effect=lambda _: self.estados(pao="aprovado")) as dormir:
+                self.assertEqual(papel.perguntar("escritor", lambda: "p", (self.pasta, "forno"), teste=True), "ok")
+        self.assertEqual((notas_na_chamada, dormir.call_count), ([False, False], 1))
 
     def test_sem_cota_solta_a_vaga_a_nota_passa_e_volta_sozinho_com_o_pedido_de_novo(self):
         self.estados(forno="aprovado", pao="mudando")

@@ -85,6 +85,17 @@ class Leitor(ComCaderno):
                 with self.assertRaises(papel.ErroDoPapel):
                     self.revisar(leitura(itens=itens), leitura(itens=itens))
 
+    def test_sem_numero_no_texto_ainda_exige_lista_e_resumo(self):
+        for torta in (
+            '{"itens": {}, "resumo": "x"}',
+            '{"itens": []}',
+            '{"itens": [], "resumo": " "}',
+            '{"itens": [], "resumo": 1}',
+        ):
+            with self.subTest(torta), self.assertRaises(leitor.LeituraTorta):
+                leitor.conferir(torta, "Zorb did it")
+        self.assertEqual(leitor.conferir('{"itens": [], "resumo": "x"}', "Zorb did it"), [])
+
     def test_modo_desconhecido_nao_passa_calado(self):
         self.modo("barrar")
         with self.assertRaises(leitor.LeituraTorta):
