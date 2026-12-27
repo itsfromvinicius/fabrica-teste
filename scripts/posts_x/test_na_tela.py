@@ -34,6 +34,16 @@ class NaTela(unittest.TestCase):
     def trazer(self, *pedidos, gravar=True):
         return self.mexer(na_tela.trazer if gravar else na_tela.olhar, list(pedidos))
 
+    def marcar_so_depois_da_revisao(self, numero):
+        pedido, quando = {"id": numero, "versao": 1}, self.agora + timedelta(days=1)
+        with self.assertRaisesRegex(revisar.Recusa, revisar.SEM_REVISAO):
+            marcar.marcar(self.pasta, pedido, quando)
+        self.assertEqual([p["estado"] for p in fila.ler(self.pasta)["posts"]], ["rascunho"])
+        dados = revisar.ler(self.pasta)
+        dados["posts"][0]["versoes"][-1]["checado"] = True
+        revisar.gravar(self.pasta, dados)
+        marcar.marcar(self.pasta, pedido, quando)
+
     def tela(self):
         return app.dados(self.pasta)["posts"]
 
@@ -52,7 +62,7 @@ class NaTela(unittest.TestCase):
 
     def test_marcar_a_ideia_troca_o_rascunho_em_vez_de_duplicar(self):
         numero = self.incluir()
-        marcar.marcar(self.pasta, {"id": numero, "versao": 1}, self.agora + timedelta(days=1))
+        self.marcar_so_depois_da_revisao(numero)
         (na_fila,) = fila.ler(self.pasta)["posts"]
         self.assertEqual((na_fila["estado"], na_fila["revisao"], na_fila["origem"]), ("aprovado", numero, "conversa privada"))
 
@@ -90,7 +100,7 @@ class NaTela(unittest.TestCase):
         fila.gravar({"posts": [antigo]}, self.pasta)
         self.trazer({"id": "25-12-antigo"})
         self.assertEqual([p["agenda"] for p in self.tela()], [None])
-        marcar.marcar(self.pasta, {"id": "25-12-antigo", "versao": 1}, self.agora + timedelta(days=1))
+        self.marcar_so_depois_da_revisao("25-12-antigo")
         self.assertEqual([p["estado"] for p in fila.ler(self.pasta)["posts"]], ["aprovado"])
 
     def test_o_que_saiu_ou_foi_recusado_nao_volta(self):
