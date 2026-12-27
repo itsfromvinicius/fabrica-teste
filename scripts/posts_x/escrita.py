@@ -90,7 +90,7 @@ def _salvar(dados, pedido, versoes, estado):
         )
         nota = pedido["nota"]
         if not peca or (nota is not None and (type(nota) is not int or not 0 <= nota <= 5)):
-            raise revisar.Recusa("Escolha uma peça e uma nota de 0 a 5.")
+            raise revisar.Recusa("A nota da peça precisa ser um inteiro entre zero e cinco.")
         grupo = dados["notas"].setdefault(_hash([numero, formato]), {})
         grupo[peca["chave"]] = {
             "versao": alvo,
