@@ -140,6 +140,41 @@ class Historico(unittest.TestCase):
         self.assertEqual(janela["metricas"]["duracao_ms"], 2000)
         self.assertEqual(janela["utc"], h.utc(self.agora - timedelta(seconds=2)))
 
+    def test_exportar_sem_importar_tambem_expira_o_dia(self):
+        self.gravar()
+        pc = self.coletar()[0]
+        arq = self.fonte / "tentativas.jsonl"
+        t = dict(
+            pc,
+            origem="metricas",
+            etapa="tentativa",
+            tentativa="a" * 24,
+            utc=h.utc(self.agora + timedelta(seconds=30)),
+            metricas=dict(total_ms=60000),
+        )
+        arq.write_text(json.dumps(t) + "\n")
+        self.banco.coletar(self.fonte, self.agora + timedelta(days=8), arq)
+        (janela,) = h.linhas(self.destino / "intervalos.jsonl")
+        self.assertEqual(janela["estado"], "ausente")
+        self.assertEqual(janela["metricas"]["amostras"], 0)
+        self.assertIsNone(janela["metricas"]["ram_pico_bytes"])
+        self.assertEqual(list(self.banco.ler()), [])
+        self.assertEqual(len(list(self.destino.glob("*.json"))), 1)
+
+    def test_vencimento_no_meio_do_minuto_nao_antecipa_o_instante(self):
+        self.agora += timedelta(seconds=59)
+        at = self.agora - timedelta(seconds=181)
+        self.gravar(at=h.utc(at))
+        no_limite = self.banco.amostra(self.fonte, "pc", at + timedelta(seconds=180))
+        self.assertEqual(no_limite["estado"], "ok")
+        pc = self.coletar()[0]
+        self.assertEqual(pc["estado"], "desatualizado")
+        idade = pc["metricas"]["idade_ms"]
+        self.assertGreater(idade, 180000)
+        self.assertEqual(pc["utc"], h.utc(at + timedelta(milliseconds=idade)))
+        self.agora += timedelta(milliseconds=500)
+        self.assertEqual(self.coletar(), [])
+
     def test_rotacao_pico_e_teto(self):
         self.gravar()
         self.coletar()

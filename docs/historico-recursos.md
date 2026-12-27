@@ -7,11 +7,17 @@ python -m scripts.historico_recursos "$COPIA" "$HISTORICO" "$CHAVE"
 python -m scripts.historico_recursos "$COPIA" "$HISTORICO" "$CHAVE" --tentativas "$TENTATIVAS"
 ```
 
-A primeira chamada importa um retrato por máquina. Repita depois de cada atualização da cópia, no máximo uma vez por minuto. A lista `historico` da fonte traz até três leituras sem horários individuais: só a leitura atual entra. O instante da fonte identifica a amostra, não a hora de execução do comando. Falta de arquivo, erro e dado com mais de 180 segundos têm estados distintos. Um valor nulo não é zero. Uma lacuna sem coleta não gera linhas artificiais.
+A primeira chamada importa um retrato por máquina. Repita depois de cada atualização da cópia, no máximo uma vez por minuto. A lista `historico` da fonte traz até três leituras sem horários individuais: só a leitura atual entra. O instante da fonte identifica a amostra, não a hora de execução do comando. Falta de arquivo, erro e dado com mais de 180 segundos têm estados distintos. O registro de atraso usa o início do minuto UTC ou o primeiro milissegundo vencido (180.001 ms), o que vier depois. Assim, a idade corresponde ao instante registrado e repetir a chamada no minuto não duplica o aviso. Um valor nulo não é zero. Uma lacuna sem coleta não gera linhas artificiais.
 
-O contrato v1 usa IDs de 24 dígitos hexadecimais derivados com HMAC e UTC com seis casas. A versão da amostra identifica o código do importador. Cada medida tem unidade no nome. No Windows há uso de CPU e fila; no Mac e na VPS há carga de cinco minutos, não percentual de uso. A pressão da VPS é de CPU. A RAM disponível no Mac vem da porcentagem informada pelo sistema. O pico observado é o máximo de total menos disponível nas amostras, não o pico entre leituras. A fonte não mede I/O nem consumo por processo da tarefa.
+No contrato v1, cada ID tem 24 dígitos hexadecimais derivados por HMAC.
+O horário UTC tem seis casas decimais. A versão identifica o importador.
+O Windows mede CPU em percentual e comprimento da fila. Falha de medição não comprova falha de conexão.
+Mac e VPS informam carga em cinco minutos. Só a VPS mede pressão de CPU.
+No Mac, a estimativa de memória livre parte de uma porcentagem.
+O pico amostrado é o maior valor de RAM total menos disponível. Nada se sabe sobre o pico entre leituras.
+I/O e consumo individual da tarefa ficam nulos.
 
-A segunda chamada reconstrói `intervalos.jsonl` com tentativas fechadas de `metricas` no contrato v1. O fim é `utc` na entrada; o início é o fim menos `total_ms`. A saída registra início e duração. Sem máquina, tentativa ou duração confirmada não há cruzamento. Para cada intervalo fechado à esquerda e aberto à direita, a concorrência conta as tentativas conhecidas simultâneas na mesma máquina, inclusive a própria. Não mede atividade entre turnos. A RAM da máquina não é atribuída à tarefa. O cruzamento é parcial mesmo com amostras e ausente sem elas. A versão no intervalo é a da tentativa, se conhecida.
+As duas chamadas fazem a rotação antes de ler o histórico. A segunda chamada reconstrói `intervalos.jsonl` com tentativas fechadas de `metricas` no contrato v1. O fim é `utc` na entrada; o início é o fim menos `total_ms`. A saída registra início e duração. Sem máquina, tentativa ou duração confirmada não há cruzamento. Para cada intervalo fechado à esquerda e aberto à direita, a concorrência conta as tentativas conhecidas simultâneas na mesma máquina, inclusive a própria. Não mede atividade entre turnos. A RAM da máquina não é atribuída à tarefa. O cruzamento é parcial mesmo com amostras e ausente sem elas. A versão no intervalo é a da tentativa, se conhecida.
 
 ## Retenção e volta
 

@@ -56,8 +56,9 @@ def ler_fonte(pasta, host, agora):
         idade = (agora - at).total_seconds()
         if dados["host"] != host or idade < 0 or type(dados["alcancavel"]) is not bool:
             raise ValueError("fonte inválida")
-        if idade > 180:
-            return minuto, "desatualizado", {"idade_ms": round((minuto - at).total_seconds() * 1000)}
+        if agora - at >= timedelta(milliseconds=180001):
+            referencia = max(minuto, at + timedelta(milliseconds=180001))
+            return referencia, "desatualizado", {"idade_ms": round((referencia - at).total_seconds() * 1000)}
         if not dados["alcancavel"]:
             return at, "erro", {}
         medidas = {k: numero(dados, *spec) for k, spec in CAMPOS.items()}
@@ -242,6 +243,7 @@ class Historico:
                 raise ValueError("outra chave no mesmo histórico")
             if not anterior:
                 trava.write(identidade)
+            self.girar(agora)
             if tentativas is not None:
                 saida = self.intervalos(linhas(tentativas))
                 salvar(self.pasta / "intervalos.jsonl", b"".join((texto(e) + "\n").encode() for e in saida))
@@ -249,7 +251,6 @@ class Historico:
             return self.registrar(fonte, agora)
 
     def registrar(self, fonte, agora):
-        self.girar(agora)
         dias = {}
         for host in MAQUINAS:
             evento = self.amostra(fonte, host, agora)
