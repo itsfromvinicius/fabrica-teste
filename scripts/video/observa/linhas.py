@@ -7,7 +7,7 @@ QUEM = "agente"
 
 
 def quando_de(sessao):
-    momento = cota.instante_utc(sessao.get("fim")) or cota.instante_utc(sessao.get("aberto"))
+    momento = cota.em_utc(sessao.get("fim")) or cota.em_utc(sessao.get("aberto"))
     return momento.isoformat(timespec="seconds") if momento else None
 
 
