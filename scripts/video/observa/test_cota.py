@@ -10,7 +10,11 @@ def sessao(usd, modelo="claude-bridge/claude-opus-5-5", fim="2026-12-20T10:00:00
     return {"custo": {"usd": usd}, "modelo": modelo, "fim": fim}
 
 
-JANELA = {"usado": 20, "inicio": datetime.datetime(2026, 12, 17, 6, tzinfo=datetime.timezone.utc), "reset": datetime.datetime(2026, 12, 24, 6, tzinfo=datetime.timezone.utc)}
+JANELA = {
+    "usado": 20,
+    "inicio": datetime.datetime(2026, 12, 17, 6, tzinfo=datetime.timezone.utc),
+    "reset": datetime.datetime(2026, 12, 24, 6, tzinfo=datetime.timezone.utc),
+}
 
 
 class Janela(unittest.TestCase):
@@ -25,8 +29,30 @@ class Janela(unittest.TestCase):
     def test_sem_leitura_sem_janela(self):
         with tempfile.TemporaryDirectory() as pasta:
             self.assertIsNone(cota.janela_semanal(os.path.join(pasta, "_cota.json")))
-        for dados in ({}, {"janelas": {"7d": None}}, exemplo.cota(usado=None), exemplo.cota(usado=True), exemplo.cota(reset="ontem")):
+        for dados in (
+            {},
+            {"janelas": {"7d": None}},
+            exemplo.cota(usado=None),
+            exemplo.cota(usado=True),
+            exemplo.cota(reset="ontem"),
+        ):
             self.assertIsNone(self.ler(dados), dados)
+
+
+class HorasAte(unittest.TestCase):
+    def test_conta_as_horas_ate_a_cota_voltar(self):
+        self.assertEqual(cota.horas_ate("2026-12-27T12:30:00Z", "2026-12-27T10:00:00+00:00"), 2.5)
+
+    def test_cota_que_ja_voltou_da_zero(self):
+        self.assertEqual(cota.horas_ate("2026-12-27T09:00:00Z", "2026-12-27T10:00:00Z"), 0)
+
+    def test_arredonda_para_um_decimo_de_hora(self):
+        self.assertEqual(cota.horas_ate("2026-12-27T11:15:00Z", "2026-12-27T10:00:00Z"), 1.2)
+        self.assertEqual(cota.horas_ate("2026-12-27T11:21:00Z", "2026-12-27T10:00:00Z"), 1.4)
+
+    def test_hora_que_nao_da_para_ler(self):
+        self.assertIsNone(cota.horas_ate("amanhã", "2026-12-27T10:00:00Z"))
+        self.assertIsNone(cota.horas_ate("2026-12-27T10:00:00Z", "amanhã"))
 
 
 class Repartir(unittest.TestCase):
@@ -37,7 +63,11 @@ class Repartir(unittest.TestCase):
         self.assertNotIn(id(c), fatias)
 
     def test_sessao_antes_da_janela_ou_de_outro_provedor_fica_de_fora(self):
-        velha, outra, boa = sessao(50.0, fim="2026-12-10T10:00:00Z"), sessao(50.0, "openrouter/gpt-6.3-astra"), sessao(10.0)
+        velha, outra, boa = (
+            sessao(50.0, fim="2026-12-10T10:00:00Z"),
+            sessao(50.0, "openrouter/gpt-6.3-astra"),
+            sessao(10.0),
+        )
         fatias = cota.repartir([velha, outra, boa], [velha, outra, boa], JANELA)
         self.assertEqual(fatias, {id(boa): 20.0})
 

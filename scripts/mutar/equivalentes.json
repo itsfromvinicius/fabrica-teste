@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "arquivo": "scripts/video/observa/cota.py",
+    "codigo": "return round(max((fim - inicio).total_seconds(), 0) / 3600, 1)",
+    "mutacao": "return round(max((fim - inicio).total_seconds(), 1) / 3600, 1)",
+    "motivo": "1 segundo é 0,0003 hora, que arredonda para 0,0"
+  },
+  {
+    "arquivo": "scripts/video/observa/cota.py",
+    "codigo": "return round(max((fim - inicio).total_seconds(), 0) / 3600, 1)",
+    "mutacao": "return round(max((fim - inicio).total_seconds(), -1) / 3600, 1)",
+    "motivo": "-1 segundo é -0,0003 hora, que arredonda para -0,0, igual a 0"
+  }
+]
