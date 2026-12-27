@@ -9,6 +9,7 @@ from scripts.freios.registro_texto import linhas_que_valem, valores_de
 from scripts.freios.segredo import achar_na_linha
 
 PNG = b"\x89PNG\r\n\x1a\n"
+DO_REGISTRO = {"Atenção": "MÉDIA", "Categoria": "recurso"}
 REGISTRO = re.compile(r"(?i)veredito(?=\W{0,10}:)")
 
 
@@ -102,7 +103,15 @@ def texto(*caminhos):
         limpar_texto(caminho)
 
 
-PASSOS = {"guardar": guardar, "receber": receber, "texto": texto}
+def completar(caminho):
+    corpo = Path(caminho).read_text(encoding="utf-8")
+    ditas = [linha.texto for linha in linhas_que_valem(corpo)]
+    faltam = [f"**{campo}:** {valor}" for campo, valor in DO_REGISTRO.items() if not valores_de(ditas, campo)]
+    if faltam:
+        Path(caminho).write_text("\n\n".join([corpo.rstrip(), *faltam]) + "\n", encoding="utf-8")
+
+
+PASSOS = {"guardar": guardar, "receber": receber, "texto": texto, "completar": completar}
 
 
 def main(argv):

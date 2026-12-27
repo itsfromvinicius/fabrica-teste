@@ -90,6 +90,18 @@ class Entrega(unittest.TestCase):
             with self.subTest(arquivo=arquivo, texto=texto), self.assertRaises(entrega.Recusa):
                 entrega.limpar_texto(caminho)
 
+    def test_publicador_completa_so_as_linhas_do_registro_que_faltam(self):
+        corpo = self.raiz / "corpo.md"
+        corpo.write_text("**Door:** two-way\n\n**Atenção:**\n", encoding="utf-8")
+        self.assertEqual(0, entrega.main(["completar", str(corpo)]))
+        texto = corpo.read_text(encoding="utf-8")
+        self.assertEqual(
+            ["MÉDIA", "recurso"], [linha.split("** ")[1] for linha in texto.split("\n") if "** " in linha][1:]
+        )
+        corpo.write_text("Atenção: ALTA\nCategoria: conserto\n", encoding="utf-8")
+        entrega.completar(corpo)
+        self.assertEqual("Atenção: ALTA\nCategoria: conserto\n", corpo.read_text(encoding="utf-8"))
+
     def test_marca_do_publicador_fica_reservada(self):
         self.conferir_campo("factory:reviewed")
 

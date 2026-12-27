@@ -108,6 +108,10 @@ class Fluxos(unittest.TestCase):
         self.assertIn("        if: vars.FABRICA_REVISAO == 'ligada' && steps.push.outputs.fallback != 'true'\n", passo)
         self.assertIn("run: python3 -m scripts.fabrica.registro_do_revisor\n", passo)
 
+    def test_a_pr_nasce_com_as_linhas_do_registro(self):
+        publicar = jobs("implement")[1]["publish"]
+        self.assertLess(publicar.index('entrega completar "$body_file"'), publicar.index("gh pr create"))
+
     def test_revisao_so_entrega_arvore_limpa(self):
         trecho = jobs("review")[1]["review"].split("git status --porcelain")[1].split("fi\n")[0]
         self.assertIn("exit 1", trecho)

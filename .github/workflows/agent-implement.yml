@@ -247,6 +247,7 @@ jobs:
           title="$(gh issue view "$ISSUE_NUMBER" --json title --jq .title)"
           body_file=/tmp/pr-body.md
           [ -s "$body_file" ] || echo "Built by the implementer workflow." > "$body_file"
+          python3 -m scripts.fabrica.entrega completar "$body_file"
           {
             echo ""
             echo "---"
