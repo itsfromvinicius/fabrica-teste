@@ -33,7 +33,9 @@ def fechar_respondidas(maquina, eventos, pedidos):
 
 def levar(maquina, id_na_vps, local, a):
     texto, ditado = a.answer, getattr(a, "ditado", None)
-    opcoes = ["--ditado", local if ditado == id_na_vps else ditado] if ditado else []
+    if (ditado or crew.module("crew_ditado").inferido(texto)) == id_na_vps:
+        ditado = local
+    opcoes = ["--ditado", ditado] if ditado else []
     try:
         return crew.module("crew_frota").repassar(maquina, ["answer", *opcoes, "--", local, texto])
     except Fail as erro:

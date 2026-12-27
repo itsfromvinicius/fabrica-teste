@@ -167,6 +167,21 @@ class DitadoNaVps(Repasse):
         self.crew.log_decision(dict(espelho["D2"], id="D8", worker="chief"))
         self.assertTrue(self.crew.cmd_answer(local)["ok"])
 
+    def conferir_sim_implicito(self, texto, esperado):
+        espelho = self.espelhar(("D7", "Expor amostra #1"))
+        self.na_vps_rodar("answer", id="D1", answer=texto)
+        local = self.analisar(self.enviados[-1][1])
+        self.crew.log_decision(dict(espelho["D1"], id="D7", worker="chief"))
+        self.assertTrue(self.crew.cmd_answer(local)["ok"])
+        self.assertEqual(self.crew.decisions()["D7"]["answer"], texto)
+        self.assertEqual((local.id, local.ditado), ("D7", esperado))
+
+    def test_sim_implicito_traduz_a_decisao_sem_mudar_o_texto(self):
+        self.conferir_sim_implicito("Sim, D1!", "D7")
+
+    def test_sim_implicito_nao_traduz_objeto_com_o_mesmo_numero_da_decisao(self):
+        self.conferir_sim_implicito("Sim, #1!", None)
+
     def test_numero_da_decisao_vai_traduzido_mas_o_do_objeto_nao(self):
         self.espelhar(("D7", "Amostra de basalto"), ("D8", "Enviar amostra #411"))
         self.na_vps_rodar("answer", id="D2", answer="sim", ditado="411")

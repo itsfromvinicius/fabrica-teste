@@ -61,15 +61,19 @@ def referencias(d):
     return set(re.findall(r"#(\d+)\b", d.get("efeito", "")))
 
 
+def inferido(texto):
+    fala = re.fullmatch(r"(?:sim[, ]+)?([d#]?\d+|sim)[.!]?", texto.strip().lower())
+    return fala[1].replace("d", "D").removeprefix("#") if fala else None
+
+
 def responder(a, d, decisoes):
     dito = ditado(a)
     if d.get("tipo") not in ("merge", "publicar") or dito == "novo-sim":
         return
     if dito is None:
-        fala = re.fullmatch(r"(?:sim[, ]+)?([d#]?\d+|sim)[.!]?", a.answer.strip().lower())
-        if not fala:
+        dito = inferido(a.answer)
+        if dito is None:
             return
-        dito = fala[1].replace("d", "D").removeprefix("#")
     pendentes = [p for p in decisoes.values() if p.get("status") == "open" and p.get("tipo") in ("merge", "publicar")]
     alvos = referencias(d)
     if alvos and not dito.startswith("D"):
