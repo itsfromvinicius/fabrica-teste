@@ -7,15 +7,27 @@ QUEM = "agente"
 
 
 def quando_de(sessao):
-    momento = cota.instante_utc(sessao.get("fim")) or cota.instante_utc(sessao.get("aberto"))
+    momento = cota.em_utc(sessao.get("fim")) or cota.em_utc(sessao.get("aberto"))
     return momento.isoformat(timespec="seconds") if momento else None
 
 
 def linha_de(sessao, serie, partes_da_cota):
     custo = sessao["custo"]
-    linha = {"quando": quando_de(sessao), "serie": serie, "parte": sessao["parte"], "etapa": sessao["etapa"], "tipo": "sessao",
-             "quem": QUEM, "ferramenta": registro.FERRAMENTA, "worker": sessao["worker"], "modelo": sessao["modelo"],
-             "aberto": sessao["aberto"], "horas": sessao["horas"], "tokens": sessao["tokens"], "preco": custo["preco"]}
+    linha = {
+        "quando": quando_de(sessao),
+        "serie": serie,
+        "parte": sessao["parte"],
+        "etapa": sessao["etapa"],
+        "tipo": "sessao",
+        "quem": QUEM,
+        "ferramenta": registro.FERRAMENTA,
+        "worker": sessao["worker"],
+        "modelo": sessao["modelo"],
+        "aberto": sessao["aberto"],
+        "horas": sessao["horas"],
+        "tokens": sessao["tokens"],
+        "preco": custo["preco"],
+    }
     for campo in ("entrada", "saida", "cache_lido", "cache_escrito"):
         linha[campo] = sessao[campo]
     if custo["usd"] is not None:
@@ -26,7 +38,11 @@ def linha_de(sessao, serie, partes_da_cota):
 
 
 def ja_gravadas(pasta):
-    return {(l.get("worker"), l.get("aberto")) for l in sessoes.ler_jsonl(os.path.join(pasta, registro.ARQUIVO)) if l.get("tipo") == "sessao"}
+    return {
+        (l.get("worker"), l.get("aberto"))
+        for l in sessoes.ler_jsonl(os.path.join(pasta, registro.ARQUIVO))
+        if l.get("tipo") == "sessao"
+    }
 
 
 def gravar(pasta_da_serie, achadas, partes_da_cota, simular=False):
