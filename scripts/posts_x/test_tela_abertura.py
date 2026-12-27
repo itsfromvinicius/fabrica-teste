@@ -91,7 +91,9 @@ class Abertura(test_tela_pagina.Tela):
                 self.assertEqual(par, versao, nome)
 
         html = telas / "index.html"
-        html.write_text(html.read_text(encoding="utf-8").replace("Meus posts", "Outra tela"), encoding="utf-8")
+        titulo = aba.title()
+        self.assertTrue(titulo)
+        html.write_text(html.read_text(encoding="utf-8").replace(titulo, "Outra tela"), encoding="utf-8")
         with (telas / "app.mjs").open("a", encoding="utf-8") as modulo:
             modulo.write('\ndocument.body.dataset.versao = "nova";\n')
         aba.evaluate("navigator.serviceWorker.ready.then(r => r.update()).then(() => null)")
@@ -100,7 +102,7 @@ class Abertura(test_tela_pagina.Tela):
             timeout=23000,
         )
         outra = self.contexto.new_page()
-        conferir(outra, ["Meus posts", "antes"])
+        conferir(outra, [titulo, "antes"])
         outra.goto(raiz.replace("/app/", "/teste"))
         aba.close()
         outra.wait_for_function(
