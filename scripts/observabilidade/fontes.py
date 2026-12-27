@@ -53,7 +53,6 @@ def tabela(modelo, uso):
 def respostas(pasta, cobertura):
     arquivos = sorted(pasta.glob("*.jsonl"))
     por_worker = defaultdict(dict)
-    cobertura["sessao"] = "ausente"
     for caminho in arquivos:
         for e in linhas(caminho, "sessao", cobertura):
             m = e.get("message") or {}
@@ -68,6 +67,7 @@ def respostas(pasta, cobertura):
             grupo = por_worker[caminho.stem]
             if grupo.setdefault(chave, valor) != valor:
                 raise ValueError("conflito de chamada")
+    cobertura["sessao"] = "ok" if por_worker else "ausente"
     return por_worker
 
 
@@ -168,7 +168,9 @@ def ciclos(chave, linhas_pr):
                 entrega=entrega,
             )
         for i, revisao in enumerate(marcos.get("revisoes") or []):
-            resultado = {"CLEAN": "ok", "ACHADOS": "falha"}.get(revisao.get("veredito"), "inconclusivo")
+            resultado = {"CLEAN": "ok", "ACHADOS": "falha", "FINDINGS": "falha"}.get(
+                revisao.get("veredito"), "inconclusivo"
+            )
             espera = minutos(tempos.get("espera_rev")) if i == 0 else None
             yield evento(
                 chave,

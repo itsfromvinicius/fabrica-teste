@@ -51,6 +51,16 @@ def grupo(tentativas, relacionadas):
     )
 
 
+def destino(e, por_id, donos):
+    if e["tentativa"] in por_id:
+        valor, entrega = por_id[e["tentativa"]]
+        if e["entrega"] and e["entrega"] != entrega:
+            raise ValueError("entrega incompatível com a tentativa")
+        return valor
+    grupos = donos.get(e["entrega"], ())
+    return next(iter(grupos)) if len(grupos) == 1 else None
+
+
 def agrupar(dados, por):
     grupos, donos, anexos = defaultdict(list), defaultdict(set), defaultdict(list)
     por_id = {}
@@ -60,14 +70,13 @@ def agrupar(dados, por):
             grupos[valor].append(e)
             if e["tentativa"] in por_id:
                 raise ValueError("tentativa com dois fechamentos")
-            por_id[e["tentativa"]] = valor
+            por_id[e["tentativa"]] = valor, e["entrega"]
             if e["entrega"]:
                 donos[e["entrega"]].add(valor)
     for e in dados:
-        if e["tentativa"] in por_id:
-            anexos[por_id[e["tentativa"]]].append(e)
-        elif len(donos.get(e["entrega"], ())) == 1:
-            anexos[next(iter(donos[e["entrega"]]))].append(e)
+        valor = destino(e, por_id, donos)
+        if valor is not None:
+            anexos[valor].append(e)
     return grupos, donos, anexos
 
 

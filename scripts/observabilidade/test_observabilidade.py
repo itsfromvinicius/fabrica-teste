@@ -72,6 +72,23 @@ class Contrato(unittest.TestCase):
         with self.assertRaises(ValueError):
             resumo()
 
+    def test_aceite_precisa_corresponder_a_entrega_da_tentativa(self):
+        a = criar(5)
+        b = dict(criar(6), entrega="b" * 24)
+        cruzado = dict(criar(7, "aceita"), tentativa=a["tentativa"], entrega=b["entrega"])
+        with self.assertRaisesRegex(ValueError, "entrega"):
+            comparar.comparar([a, b, cruzado], "modelo")
+        correto = dict(cruzado, tentativa=b["tentativa"])
+        grupo = comparar.comparar([a, b, correto], "modelo")["grupos"]["sem_cobertura"]
+        self.assertEqual(1, grupo["aceitas_observadas"])
+        self.assertEqual(11, grupo["custo_por_aceita"]["pago_microusd"])
+
+    def test_vereditos_do_ciclo(self):
+        revisoes = [dict(at=HORA, veredito=v) for v in ("FINDINGS", "CLEAN", "ACHADOS", "?")]
+        pr = dict(pr=1, marcos=dict(merge=FIM, revisoes=revisoes), min={})
+        estados = [e["estado"] for e in fontes.ciclos(CHAVE, [pr]) if e["etapa"] == "revisao"]
+        self.assertEqual(["falha", "ok", "falha", "inconclusivo"], estados)
+
     def test_rotacao_sem_contar_duas_vezes(self):
         eventos = [
             dict(criar(i), utc=contrato.utc((DIA - dt.timedelta(days=i)).isoformat() + "T00:00:00Z"))
@@ -180,6 +197,15 @@ class Copia(unittest.TestCase):
         self.assertEqual(1, resumo["falhas_observadas"])
         self.assertEqual(1, resumo["medidas"]["total_ms"]["sem_dado"])
         self.assertIsNone(resumo["medidas"]["tabela_microusd"]["mediana"])
+
+    def test_cobertura_das_sessoes_nao_depende_da_ordem_dos_arquivos(self):
+        self.gravar("sessoes/a.jsonl")
+        self.gravar("sessoes/z.jsonl")
+        self.assertEqual("ausente", fontes.ler(self.a.copia, CHAVE)[1]["sessao"])
+        self.gravar("sessoes/privado.jsonl", self.chamada("opus", "high", 1), self.chamada("opus", "high", 2))
+        eventos, cobertura = fontes.ler(self.a.copia, CHAVE)
+        self.assertIn("modelo", [e["etapa"] for e in eventos])
+        self.assertEqual("ok", cobertura["sessao"])
 
     def test_sem_sessao_sem_modelo_efetivo_e_sem_preco(self):
         eventos, cobertura = fontes.ler(self.a.copia, CHAVE)
