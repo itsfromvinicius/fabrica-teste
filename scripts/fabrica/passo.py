@@ -3,8 +3,9 @@ import re
 import subprocess
 import time
 from typing import NamedTuple, Optional
+from urllib.parse import quote
 
-from scripts.fabrica import laco, porteiro
+from scripts.fabrica import entrada, laco, porteiro
 from scripts.fabrica.porta import IDA_E_VOLTA, porta_do_autor, vetos
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import com_veredito, conferir, montar_quadro, pr_lida, veredito_que_reprova
@@ -34,17 +35,25 @@ def exigir(*args):
         raise SystemExit(f"o gh recusou {' '.join(args[:2])}: {dito[:300]}")
 
 
+def autorizada(cliente, pr):
+    repo = cliente.repositorio
+    if not porteiro.no_laco(pr, repo) or entrada.permissao_por_id(repo, pr["user"]) not in entrada.PERMISSOES:
+        return False
+    for evento in reversed(cliente.todas(f"issues/{pr['number']}/events")):
+        if evento["event"] == "labeled" and evento["label"]["name"] in porteiro.DE_PR:
+            pessoa = evento.get("actor")
+            return bool(pessoa) and entrada.permissao_por_id(repo, pessoa) in entrada.PERMISSOES
+    return False
+
+
 def pr_do_ramo(cliente, ramo):
-    if not porteiro.RAMO.fullmatch(ramo):
+    if not ramo:
         return None
     dono = cliente.repositorio.split("/")[0]
-    abertas = cliente.pedir("GET", f"pulls?state=open&head={dono}:{ramo}&per_page=2")
-    if len(abertas) != 1 or not porteiro.da_fabrica(abertas[0], cliente.repositorio):
+    abertas = cliente.pedir("GET", f"pulls?state=open&head={dono}:{quote(ramo)}&per_page=2")
+    if len(abertas) != 1 or abertas[0]["head"]["ref"] != ramo or not autorizada(cliente, abertas[0]):
         return None
-    origem = cliente.pedir("GET", f"actions/runs/{ramo.rsplit('-', 1)[1]}")
-    if origem["path"] == ".github/workflows/agent-implement.yml" and origem["event"] == "issues":
-        return abertas[0]["number"]
-    return None
+    return abertas[0]["number"]
 
 
 def ler_com_conflito(cliente, numero):
@@ -57,7 +66,7 @@ def ler_com_conflito(cliente, numero):
 
 
 def execucoes(cliente, fluxo, ramo):
-    caminho = f"actions/workflows/{fluxo}/runs?branch={ramo}&event=pull_request&per_page=100"
+    caminho = f"actions/workflows/{fluxo}/runs?branch={quote(ramo)}&event=pull_request&per_page=100"
     total, pagina = 0, 1
     while total <= laco.VOLTAS:
         lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
@@ -154,7 +163,7 @@ def juntar(vez):
         return
     numero = str(vez.numero)
     if vez.cliente.pedir("GET", f"pulls/{numero}")["draft"]:
-        exigir("pr", "ready", numero)
+        return
     codigo, dito = gh("pr", "merge", numero, "--auto", "--merge", "--match-head-commit", vez.head)
     if codigo:
         motivo = dito.splitlines()[-1][:200] if dito else codigo
@@ -179,13 +188,13 @@ def main(ambiente):
     cliente = Cliente(ambiente)
     numero = pr_do_ramo(cliente, ambiente["BRANCH"])
     if numero is None:
-        print("Nenhuma PR aberta da Fábrica neste ramo.")
+        print("Nenhuma PR autorizada neste ramo.")
         return
     head, estado = ler_estado(cliente, numero)
     passo = laco.decidir(estado)
     print(f"PR {numero} em {head}: {passo.acao} ({passo.motivo})")
     atual = cliente.pedir("GET", f"pulls/{numero}")
-    if atual["head"]["sha"] == head and atual["state"] == "open" and porteiro.da_fabrica(atual, cliente.repositorio):
+    if atual["head"]["sha"] == head and atual["head"]["ref"] == ambiente["BRANCH"] and autorizada(cliente, atual):
         fazer(Vez(cliente, numero, head, estado, ambiente.get("FABRICA_MERGE")), passo)
 
 
