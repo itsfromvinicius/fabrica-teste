@@ -70,7 +70,7 @@ jobs:
             --description "An agent is working on this right now" || true
           gh label create "agent:blocked" --color B60205 \
             --description "An agent run failed here. Its comment says how to retry" || true
-          gh label create "agent:loop" --color 5319E7 --description "Keep this PR in the review loop" || true
+          gh label create "agent:loop" --color 5319E7 --description "Acompanha revisão, conserto e merge" || true
           if [ "${{ steps.liberar.outputs.limpo }}" = sim ]; then
             gh pr edit "$PR_NUMBER" --add-label "agent:loop" --remove-label "agent:review"
             gh pr edit "$PR_NUMBER" --remove-label "agent:blocked" || true

@@ -70,7 +70,7 @@ jobs:
             --description "An agent is working on this right now" || true
           gh label create "agent:blocked" --color B60205 \
             --description "An agent run failed here. Its comment says how to retry" || true
-          gh label create "agent:loop" --color 5319E7 --description "Keep this PR in the review loop" || true
+          gh label create "agent:loop" --color 5319E7 --description "Acompanha revisão, conserto e merge" || true
           gh pr edit "$PR_NUMBER" --add-label "agent:in-progress,agent:loop"
           gh pr edit "$PR_NUMBER" --remove-label "agent:implement" || true
           gh pr edit "$PR_NUMBER" --remove-label "agent:blocked" || true
