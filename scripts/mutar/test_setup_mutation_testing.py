@@ -8,7 +8,9 @@ from pathlib import Path
 
 from scripts.mutar.apoio_de_teste_mutar import Repo
 
-ASSETS = Path(__file__).resolve().parents[2] / "public-skills" / "setup-mutation-testing" / "assets"
+RAIZ = Path(__file__).resolve().parents[2]
+SCRIPT_PY = "public-skills/setup-mutation-testing/assets/mutate_diff.py"
+SCRIPT_JS = "public-skills/setup-mutation-testing/assets/mutate-diff.mjs"
 COSMIC_FALSO = {
     "__init__": "",
     "work_db": "WorkDB = use_db = None\n",
@@ -25,7 +27,9 @@ class NaoRastreados:
 
     def setUp(self):
         super().setUp()
+        self.escrever("leia.md", "antes\n")
         self.commitar()
+        self.escrever("leia.md", "depois\n")
         self.fora = self.pasta / "fora"
         self.fora.mkdir()
 
@@ -42,6 +46,8 @@ class NaoRastreados:
         self.ligar("quebrado", self.pasta / "sumiu")
         self.ligar(f"quebrado{self.extensao}", self.pasta / "sumiu")
         self.ligar(f"circular{self.extensao}", f"circular{self.extensao}")
+        self.escrever("fechado.bin", "x\n")
+        (self.raiz / "fechado.bin").chmod(0)
         aninhado = self.raiz / "aninhado"
         aninhado.mkdir()
         subprocess.run(["git", "init", "-q", str(aninhado)], check=True)
@@ -57,7 +63,6 @@ class NaoRastreados:
         self.escrever(f"novo{self.extensao}", "a\nb\n")
         (self.fora / "real").write_text("a\nb\nc\n", encoding="utf-8")
         self.ligar(f"atalho{self.extensao}", self.fora / "real")
-        self.escrever("leia.md", "texto\n")
         self.escrever(f"tests/caso{self.extensao}", "a\n")
         esperado = {f"novo{self.extensao}": 2, f"atalho{self.extensao}": 3}
         self.assertEqual(self.medidas(), esperado)
@@ -68,13 +73,13 @@ class EmPython(NaoRastreados, Repo):
 
     def setUp(self):
         super().setUp()
-        shutil.copy2(ASSETS / "mutate_diff.py", self.pasta)
+        self.escrever("mutate_diff.py", (RAIZ / SCRIPT_PY).read_text(encoding="utf-8"))
         (self.pasta / "cosmic_ray").mkdir()
         for nome, texto in COSMIC_FALSO.items():
             (self.pasta / "cosmic_ray" / f"{nome}.py").write_text(texto, encoding="utf-8")
 
     def comando(self):
-        return sys.executable, str(self.pasta / "mutate_diff.py")
+        return sys.executable, "mutate_diff.py"
 
     def medidas(self):
         feito = self.rodar(sys.executable, "-c", LER_LINHAS)
@@ -92,7 +97,7 @@ class EmJavaScript(NaoRastreados, Repo):
         super().setUp()
         self.escrever(".gitignore", "node_modules/\n")
         self.escrever("node_modules/@stryker-mutator/core/bin/stryker.js", STRYKER_FALSO)
-        self.escrever("mutate-diff.mjs", (ASSETS / "mutate-diff.mjs").read_text(encoding="utf-8"))
+        self.escrever("mutate-diff.mjs", (RAIZ / SCRIPT_JS).read_text(encoding="utf-8"))
 
     def comando(self):
         return "node", "mutate-diff.mjs"
