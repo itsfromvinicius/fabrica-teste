@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import tempfile
@@ -77,6 +78,47 @@ class Entrega(unittest.TestCase):
         corpo.write_text(FALSO, encoding="utf-8")
         with self.assertRaises(entrega.Recusa):
             entrega.texto(corpo)
+
+    def test_campos_reservados_nao_saem_na_entrega(self):
+        for nome in ("Veredíto", "Vere**dito**", "Veredito<!-- nota -->"):
+            self.conferir_campo(f"{nome}: exemplo")
+
+    def conferir_campo(self, texto):
+        for arquivo, dados in (("texto.md", texto), ("dados.json", json.dumps({"comentarios": [texto]}))):
+            caminho = self.raiz / arquivo
+            caminho.write_text(dados, encoding="utf-8")
+            with self.subTest(arquivo=arquivo, texto=texto), self.assertRaises(entrega.Recusa):
+                entrega.limpar_texto(caminho)
+
+    def test_publicador_completa_so_as_linhas_do_registro_que_faltam(self):
+        corpo = self.raiz / "corpo.md"
+        corpo.write_text("**Door:** two-way\n", encoding="utf-8")
+        self.assertEqual(0, entrega.main(["completar", str(corpo)]))
+        texto = corpo.read_text(encoding="utf-8")
+        self.assertEqual(
+            ["MÉDIA", "recurso"], [linha.split("** ")[1] for linha in texto.split("\n") if "** " in linha][1:]
+        )
+        corpo.write_text("Atenção: ALTA\nCategoria: conserto\n", encoding="utf-8")
+        entrega.completar(corpo)
+        self.assertEqual("Atenção: ALTA\nCategoria: conserto\n", corpo.read_text(encoding="utf-8"))
+
+    def test_alta_escrita_fora_da_linha_nao_vira_media(self):
+        corpo = self.raiz / "corpo.md"
+        formatos = (
+            "Atenção:\nALTA\n",
+            "## Atenção\n\n**Alta**\n",
+            "| Risco | ALTA |\n",
+            "**Atenção:**\n",
+            "<!-- atencao -->\n",
+        )
+        for dito in formatos:
+            with self.subTest(dito=dito):
+                corpo.write_text(dito, encoding="utf-8")
+                entrega.completar(corpo)
+                self.assertNotIn("**Atenção:** MÉDIA", corpo.read_text(encoding="utf-8"))
+
+    def test_marca_do_publicador_fica_reservada(self):
+        self.conferir_campo("factory:reviewed")
 
     def test_texto_do_agente_nao_vira_registro_de_revisao(self):
         corpo = self.raiz / "corpo.md"

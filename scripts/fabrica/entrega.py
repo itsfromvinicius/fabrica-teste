@@ -1,12 +1,15 @@
+import json
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
 from scripts.freios.segredo import achar_na_linha
 
 PNG = b"\x89PNG\r\n\x1a\n"
+DO_REGISTRO = {"Atenção": "MÉDIA", "Categoria": "recurso"}
 REGISTRO = re.compile(r"(?i)veredito(?=\W{0,10}:)")
 
 
@@ -41,10 +44,28 @@ def mexe_no_github(base, novo):
     return bool(git("rev-list", "--full-history", f"{base}..{novo}", "--", ".github").strip())
 
 
+def conferir_dados(valor):
+    if isinstance(valor, str):
+        conferir_texto(valor)
+    elif isinstance(valor, (list, dict)):
+        for parte in valor.values() if isinstance(valor, dict) else valor:
+            conferir_dados(parte)
+
+
+def conferir_texto(texto):
+    linhas = [linha.texto for linha in linhas_que_valem(texto)]
+    if valores_de(linhas, "Veredito") or "factory:reviewed" in texto:
+        raise Recusa("o texto contém um campo reservado ao publicador")
+
+
 def limpar_texto(caminho):
     texto = caminho.read_text(encoding="utf-8", errors="replace")
     exigir_sem_segredo(caminho.name, texto)
-    caminho.write_text(REGISTRO.sub("Parecer", texto), encoding="utf-8")
+    texto = REGISTRO.sub("Parecer", texto)
+    if caminho.suffix == ".json":
+        conferir_dados(json.loads(texto))
+    conferir_texto(texto)
+    caminho.write_text(texto, encoding="utf-8")
 
 
 def guardar(pasta, base, *textos):
@@ -82,7 +103,17 @@ def texto(*caminhos):
         limpar_texto(caminho)
 
 
-PASSOS = {"guardar": guardar, "receber": receber, "texto": texto}
+def completar(caminho):
+    corpo = Path(caminho).read_text(encoding="utf-8")
+    ditas = [linha.texto for linha in linhas_que_valem(corpo)]
+    faltam = [f"**{campo}:** {valor}" for campo, valor in DO_REGISTRO.items() if not valores_de(ditas, campo)]
+    if re.search(r"\b(atencao|alta)\b", sem_caixa_nem_acento(corpo)):
+        faltam = [linha for linha in faltam if not linha.startswith("**Atenção")]
+    if faltam:
+        Path(caminho).write_text("\n\n".join([corpo.rstrip(), *faltam]) + "\n", encoding="utf-8")
+
+
+PASSOS = {"guardar": guardar, "receber": receber, "texto": texto, "completar": completar}
 
 
 def main(argv):
