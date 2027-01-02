@@ -90,6 +90,7 @@ def construir():
     p = plano(o, t, "construir"); d = clona(); r = modelo(p, d)
     if r["resultado"] == "ok":
         verde, log = testa(d)
+        if not verde and not testa(clona())[0]: print("a main ficou vermelha: espera"); return sai(r={"resultado": "espera"})
         if not verde: r.update(resultado="falha", motivo="os testes ficaram vermelhos: " + log)
     if r["resultado"] != "ok": r["etapa"] = "construção"; return sai(r=r)
     if not situa(n)[2]: return sai(r={"resultado": "parou"})
@@ -150,6 +151,7 @@ def recado(o, t, resultado, motivo, rs):
 def fechar():
     n = int(E["PEDIDO"]); t = int(E["TENTATIVA"]); k = int(E["ORIGINAL"])
     c = json.loads(E["C"] or "{}"); v = json.loads(E["V"] or "{}"); rs = [c, v]
+    if c.get("resultado") == "espera": return print("espera a main ficar verde")
     if "parou" in (c.get("resultado"), v.get("resultado")) or not situa(n)[2]:
         fecha_pr(n); return print("parou a pedido do dono")
     ruim = next((r for r in rs if r.get("resultado") == "falha"), None)
