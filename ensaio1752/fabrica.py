@@ -126,7 +126,7 @@ def fecha_pr(n):
 def nao_deu(o, n, texto):
     espera = [b["number"] for b in api(f"issues/{o['number']}/dependencies/blocking") if b["state"] == "open"]
     fecha_pr(n); k = o["number"]
-    comenta(k, f"**Não deu.** {texto}\n\nQuem espera por este: {espera or 'ninguém'}.\n{LINK}")
+    comenta(k, f"**Não deu.** {texto}" + (f" Esperam por este: {espera}." if espera else "") + f"\n[Detalhe]({LINK})")
     api(f"issues/{k}/labels", "POST", labels=[NAO_DEU])
     sh("gh", "api", "-X", "DELETE", f"repos/{R}/issues/{k}/labels/{FAZER}", ok=True)
     if n != k: api(f"issues/{n}", "PATCH", state="closed", state_reason="not_planned")
@@ -134,8 +134,7 @@ def refaz(n, motivo):
     o, t, vale = situa(n); k = o["number"]
     if not vale: return print("parou no refaz")
     if t == 2:
-        antes = [c["body"] for c in api(f"issues/{k}/comments?per_page=100") if c["body"].startswith("**Tentativa 1")]
-        return nao_deu(o, n, f"Falhou duas vezes.\n\n1ª: {antes[-1][:600] if antes else '?'}\n\n2ª: {motivo}")
+        return nao_deu(o, n, f"Falhou duas vezes. Agora: {motivo[:400]}")
     tit = f"[ensaio1752] Refaz do #{k}"
     novo = next((i for i in api(f"issues?creator=github-actions%5Bbot%5D&state=all&per_page=100") if i["title"] == tit and i["created_at"] > o["created_at"]), None)
     if novo and novo["state"] == "closed": return print("refaz já usado")
@@ -143,7 +142,9 @@ def refaz(n, motivo):
     if not pai(novo["number"]): api(f"issues/{k}/sub_issues", "POST", sub_issue_id=novo["id"])
     fecha_pr(n); chama("entrega", pedido=str(novo["number"]))
 def recado(o, t, resultado, motivo, rs):
-    comenta(o, f"**Tentativa {t}: {resultado}.** {motivo}\n\n{sum(r.get('seg', 0) for r in rs)} s de modelo, {sum(r.get('tokens', 0) for r in rs)} tokens. {LINK}")
+    """Regra do dono: só falha de verdade comenta, um por falha; a 2ª comenta no não deu."""
+    print(json.dumps({"tentativa": t, "resultado": resultado, "motivo": limpa(motivo), "seg": sum(r.get("seg", 0) for r in rs), "tokens": sum(r.get("tokens", 0) for r in rs)}, ensure_ascii=False))
+    if resultado.startswith("falhou") and t == 1: comenta(o, f"**Tentativa 1: {resultado}.** {motivo[:400]}\n[Detalhe]({LINK})")
 
 def fechar():
     n = int(E["PEDIDO"]); t = int(E["TENTATIVA"]); k = int(E["ORIGINAL"])
@@ -176,7 +177,7 @@ def conclui(prs):
     for pr in prs:
         n = num(pr); i = issue(n)
         if i["state"] == "closed": continue
-        k = situa(n)[0]["number"]; comenta(k, f"**Entrou na {BASE}.** PR #{pr['number']}. {LINK}")
+        k = situa(n)[0]["number"]
         for x in {n, k}: api(f"issues/{x}", "PATCH", state="closed", state_reason="completed")
         for b in api(f"issues/{k}/dependencies/blocking"):
             if b["state"] == "open" and any(l["name"] == FAZER for l in b["labels"]) and not bloqueios(b["number"]): chama("entrega", pedido=str(b["number"]))
