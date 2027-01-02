@@ -81,7 +81,7 @@ def comecar():
             for j in api(f"actions/runs/{r['id']}/jobs")["jobs"]:
                 m = re.search(r"vaga (\d+)", j["name"])
                 if m and j["status"] != "completed" and int(m[1]) in uso: uso[int(m[1])] += 1
-    v = (n % V + 1) if E.get("ESCOLHA") == "resto" else min(uso, key=lambda k: (uso[k], k))
+    v = (n % V + 1) if E.get("ESCOLHA") == "resto" else min(uso, key=lambda k: (uso[k], (k - n) % V))   # empate: desempata pelo número
     print("vagas", uso, "escolhi", v); sai(segue="sim", vaga=str(v), tentativa=str(t), original=str(o["number"]))
 
 def construir():

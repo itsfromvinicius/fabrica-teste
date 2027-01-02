@@ -10,7 +10,7 @@ env:
   PEDIDO: ${{ inputs.pedido || github.event.issue.number }}
   GH_TOKEN: ${{ github.token }}
   VAGAS: ${{ vars.ENSAIO1752_VAGAS || '4' }}
-  ESCOLHA: ${{ vars.ENSAIO1752_ESCOLHA || 'resto' }}
+  ESCOLHA: ${{ vars.ENSAIO1752_ESCOLHA || 'livre' }}
 jobs:
   comecar:
     permissions: {contents: read, issues: read, pull-requests: read, actions: read}
