@@ -1,0 +1,16 @@
+# PROTÓTIPO DESCARTÁVEL (home-repo#1752)
+name: Ensaio1752 fila
+on: {workflow_dispatch: {}}
+permissions: {contents: write, issues: write, pull-requests: write, actions: write, statuses: write}
+concurrency: {group: ensaio1752-fila, cancel-in-progress: false}
+env:
+  GH_TOKEN: ${{ github.token }}
+  SEPARA: ${{ vars.ENSAIO1752_SEPARA || 'soma' }}
+jobs:
+  fila:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: ensaio1752, persist-credentials: false}
+      - {run: python3 ensaio1752/fabrica.py fila}

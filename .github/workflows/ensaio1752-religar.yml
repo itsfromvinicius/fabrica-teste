@@ -1,0 +1,22 @@
+# PROTÓTIPO DESCARTÁVEL (home-repo#1752)
+name: Ensaio1752 religar
+on:
+  workflow_run: {workflows: [Ensaio1752 entrega, Ensaio1752 fila], types: [completed]}
+  schedule: [{cron: "3-58/5 * * * *"}]
+  workflow_dispatch: {inputs: {quem: {type: string, default: relogio de fora}}}
+permissions: {contents: write, issues: write, pull-requests: write, actions: write}
+concurrency: {group: ensaio1752-religar, cancel-in-progress: false}
+jobs:
+  religar:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.conclusion != 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      QUEM: ${{ inputs.quem }}
+      SILENCIO: ${{ vars.ENSAIO1752_SILENCIO || '60' }}
+      RELOGIO_MAX: ${{ vars.ENSAIO1752_RELOGIO_MAX || '1800' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: ensaio1752, persist-credentials: false}
+      - {run: python3 ensaio1752/fabrica.py religar}
