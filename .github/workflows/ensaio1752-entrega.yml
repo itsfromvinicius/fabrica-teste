@@ -9,7 +9,7 @@ concurrency: {group: "ensaio1752-pedido-${{ inputs.pedido || github.event.issue.
 env:
   PEDIDO: ${{ inputs.pedido || github.event.issue.number }}
   GH_TOKEN: ${{ github.token }}
-  VAGAS: ${{ vars.ENSAIO1752_VAGAS || '4' }}
+  VAGAS: ${{ vars.ENSAIO1752_VAGAS || '2' }}
   ESCOLHA: ${{ vars.ENSAIO1752_ESCOLHA || 'livre' }}
 jobs:
   comecar:
@@ -27,7 +27,7 @@ jobs:
     name: construir (vaga ${{ needs.comecar.outputs.vaga }})
     needs: comecar
     if: needs.comecar.outputs.segue == 'sim'
-    runs-on: ${{ vars.ENSAIO1752_LUGAR || 'ubuntu-latest' }}
+    runs-on: ${{ vars.ENSAIO1752_LUGAR || 'ubuntu-slim' }}
     timeout-minutes: 2
     concurrency: {group: "ensaio1752-vaga-${{ needs.comecar.outputs.vaga }}", cancel-in-progress: false, queue: max}
     outputs: {r: "${{ steps.x.outputs.r }}"}
