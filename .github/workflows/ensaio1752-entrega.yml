@@ -10,7 +10,7 @@ env:
   PEDIDO: ${{ inputs.pedido || github.event.issue.number }}
   GH_TOKEN: ${{ github.token }}
   VAGAS: ${{ vars.ENSAIO1752_VAGAS || '4' }}
-  ESCOLHA: ${{ vars.ENSAIO1752_ESCOLHA }}
+  ESCOLHA: ${{ vars.ENSAIO1752_ESCOLHA || 'resto' }}
 jobs:
   comecar:
     permissions: {contents: read, issues: read, pull-requests: read, actions: read}
@@ -29,7 +29,7 @@ jobs:
     if: needs.comecar.outputs.segue == 'sim'
     runs-on: ${{ vars.ENSAIO1752_LUGAR || 'ubuntu-latest' }}
     timeout-minutes: 2
-    concurrency: {group: "ensaio1752-vaga-${{ needs.comecar.outputs.vaga }}", cancel-in-progress: false}
+    concurrency: {group: "ensaio1752-vaga-${{ needs.comecar.outputs.vaga }}", cancel-in-progress: false, queue: max}
     outputs: {r: "${{ steps.x.outputs.r }}"}
     steps:
       - uses: actions/checkout@v4
