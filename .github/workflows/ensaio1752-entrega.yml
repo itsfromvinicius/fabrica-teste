@@ -4,7 +4,7 @@ run-name: "Ensaio1752 pedido #${{ inputs.pedido || github.event.issue.number }}"
 on:
   issues: {types: [labeled]}
   workflow_dispatch: {inputs: {pedido: {type: string, required: true}}}
-permissions: {contents: write, issues: write, pull-requests: write, actions: write}
+permissions: {}
 concurrency: {group: "ensaio1752-pedido-${{ inputs.pedido || github.event.issue.number }}-${{ github.event.label.name }}", cancel-in-progress: false}
 env:
   PEDIDO: ${{ inputs.pedido || github.event.issue.number }}
@@ -13,6 +13,7 @@ env:
   ESCOLHA: ${{ vars.ENSAIO1752_ESCOLHA }}
 jobs:
   comecar:
+    permissions: {contents: read, issues: read, pull-requests: read, actions: read}
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ensaio1752:fazer'
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -22,6 +23,7 @@ jobs:
         with: {sparse-checkout: ensaio1752, persist-credentials: false}
       - {id: x, run: python3 ensaio1752/fabrica.py comecar}
   construir:
+    permissions: {contents: write, issues: read, pull-requests: write}
     name: construir (vaga ${{ needs.comecar.outputs.vaga }})
     needs: comecar
     if: needs.comecar.outputs.segue == 'sim'
@@ -34,6 +36,7 @@ jobs:
         with: {sparse-checkout: ensaio1752, persist-credentials: false}
       - {id: x, run: python3 ensaio1752/fabrica.py construir}
   mutacao:
+    permissions: {contents: read}
     needs: construir
     if: fromJSON(needs.construir.outputs.r).resultado == 'ok'
     runs-on: ubuntu-latest
@@ -43,6 +46,7 @@ jobs:
         with: {sparse-checkout: ensaio1752, persist-credentials: false}
       - {id: x, run: python3 ensaio1752/fabrica.py mutacao}
   revisar:
+    permissions: {contents: write, issues: read, pull-requests: read}
     needs: [construir]
     if: fromJSON(needs.construir.outputs.r).resultado == 'ok'
     runs-on: ubuntu-latest
@@ -54,13 +58,15 @@ jobs:
         with: {sparse-checkout: ensaio1752, persist-credentials: false}
       - {id: x, run: python3 ensaio1752/fabrica.py revisar}
   dono:
+    permissions: {}
     needs: revisar
-    if: needs.revisar.outputs.pergunta == 'sim'
+    if: needs.revisar.outputs.pergunta == 'sim' && vars.ENSAIO1752_DONO == 'sim' # só depois que o dono criar o ambiente com aprovador
     runs-on: ubuntu-latest
     timeout-minutes: 2
     environment: {name: ensaio1752-dono, deployment: false}
     steps: [{run: echo aprovado}]
   fechar:
+    permissions: {contents: read, issues: write, pull-requests: write, actions: write}
     needs: [comecar, construir, revisar, dono]
     if: ${{ !cancelled() && needs.comecar.outputs.segue == 'sim' && needs.construir.result == 'success' && (needs.revisar.result == 'success' || needs.revisar.result == 'skipped') }}
     runs-on: ubuntu-latest
@@ -69,6 +75,7 @@ jobs:
       C: ${{ needs.construir.outputs.r }}
       V: ${{ needs.revisar.outputs.r }}
       DONO: ${{ needs.dono.result }}
+      PERGUNTA: ${{ needs.revisar.outputs.pergunta }}
       TENTATIVA: ${{ needs.comecar.outputs.tentativa }}
       ORIGINAL: ${{ needs.comecar.outputs.original }}
     steps:

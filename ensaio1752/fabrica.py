@@ -159,6 +159,7 @@ def fechar():
         fecha_pr(n); recado(k, t, "o dono disse não", "", rs)
         for x in {n, k}: api(f"issues/{x}", "PATCH", state="closed", state_reason="not_planned")
         return
+    if E["PERGUNTA"] == "sim" and E["DONO"] != "success": return recado(k, t, "espera você", v["pergunta"], rs)
     pr = pr_de(n)
     if pr["draft"]: print(sh("gh", "pr", "ready", str(pr["number"]), "-R", R))
     recado(k, t, "pronta, foi para a fila", f"PR #{pr['number']}.", rs); chama("fila")
