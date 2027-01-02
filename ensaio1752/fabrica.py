@@ -117,7 +117,7 @@ def real(p, cwd, pedido, papel):
     anota(preparo_s=round(time.time() - t0))
     quem, esforco = ("claude-sonnet-5-6", "medium") if papel == "construir" else ("claude-opus-5-6", "medium")
     limite = p.get("limite", 150); d = tempfile.mkdtemp(); t0 = time.time()
-    cmd = ["claude", "-p", "--model", quem, "--effort", esforco, "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(CAMPOS), "--tools", "Read,Edit,Write,Glob,Grep",
+    cmd = ["claude", "-p", "--model", quem, "--effort", esforco, "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--json-schema", json.dumps(CAMPOS), "--tools", "Read,Edit,Write,Glob,Grep",
            "--permission-mode", "acceptEdits", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]
     env = {k: v for k, v in E.items() if k not in SEGREDOS}; env["CLAUDE_CODE_OAUTH_TOKEN"] = E["CLAUDE_CODE_OAUTH_TOKEN"]; cortado = False
     with open(f"{d}/ev", "w") as ev, open(f"{d}/err", "w") as err:
@@ -133,6 +133,10 @@ def real(p, cwd, pedido, papel):
         except ValueError: pass
     ini = next((e for e in evs if e.get("subtype") == "init"), {}); fim = next((e for e in evs if e.get("type") == "result"), None)
     por_msg = {e["message"]["id"]: e["message"]["usage"] for e in evs if e.get("type") == "assistant" and e["message"].get("usage")}
+    atual = None                                                 # o evento comum traz a saída só do começo; o parcial traz a conta que cresce
+    for e in (e["event"] for e in evs if e.get("type") == "stream_event"):
+        if e["type"] == "message_start": atual = e["message"]["id"]; por_msg.setdefault(atual, dict(e["message"]["usage"]))
+        elif e["type"] == "message_delta" and atual in por_msg: por_msg[atual] = {**por_msg[atual], **{k: v for k, v in e["usage"].items() if v is not None}}
     soma = lambda us: {"entrada": sum(u.get("input_tokens", 0) for u in us), "cache_escrito": sum(u.get("cache_creation_input_tokens") or 0 for u in us), "cache_lido": sum(u.get("cache_read_input_tokens") or 0 for u in us), "saida": sum(u.get("output_tokens", 0) for u in us)}
     parcial = soma(por_msg.values()); total = soma([fim["usage"]]) if fim and fim.get("usage") else None
     uso = total or parcial
