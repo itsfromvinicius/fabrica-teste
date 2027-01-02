@@ -15,7 +15,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       QUEM: ${{ inputs.quem }}
       PERIODO: 10
-      GRAVACAO: quebrada
       SILENCIO: ${{ vars.ENSAIO1752_SILENCIO || '60' }}
       RELOGIO_MAX: ${{ vars.ENSAIO1752_RELOGIO_MAX || '1800' }}
     steps:
