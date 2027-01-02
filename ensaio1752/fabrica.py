@@ -164,7 +164,7 @@ def clona(ramo=BASE):
     d = tempfile.mkdtemp() + "/obra"; sh("git", "clone", "-q", "-b", ramo, f"https://github.com/{R}.git", d)
     sh("git", "config", "user.name", "ensaio1752", cwd=d); sh("git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com", cwd=d); return d
 def testa(d):
-    t0 = time.time(); p = sh(sys.executable, "testar.py", cwd=d, ok=True); log = (p.stdout + p.stderr).strip()[-300:]; ok = p.returncode == 0
+    t0 = time.time(); p = sh(sys.executable, "-B", "testar.py", cwd=d, ok=True); log = (p.stdout + p.stderr).strip()[-300:]; ok = p.returncode == 0
     if ok and glob.glob(f"{d}/app/*.py"):                        # regra que o projeto não conta a ninguém: só quem lê a falha descobre
         reg = open(f"{d}/REGISTRO.txt").read().split("\n") if os.path.exists(f"{d}/REGISTRO.txt") else []
         for a in sorted(glob.glob(f"{d}/app/*.py")):
@@ -223,7 +223,7 @@ def mutacao():
         txt = open(f"{d}/{a}").read()
         for x, y in TROCA:
             for m in list(re.finditer(re.escape(x), txt))[:3]:
-                open(f"{d}/{a}", "w").write(txt[:m.start()] + y + txt[m.end():]); pegos.append(sh(sys.executable, "testar.py", cwd=d, ok=True).returncode != 0)
+                open(f"{d}/{a}", "w").write(txt[:m.start()] + y + txt[m.end():]); pegos.append(sh(sys.executable, "-B", "testar.py", cwd=d, ok=True).returncode != 0)
         open(f"{d}/{a}", "w").write(txt)
     anota(mutacao_s=round(time.time() - t0, 2), mutantes=len(pegos), pegos=sum(pegos)); print("mutação:", sum(pegos), "de", len(pegos)); sai(r={"pegos": sum(pegos), "mutantes": len(pegos)})
 
