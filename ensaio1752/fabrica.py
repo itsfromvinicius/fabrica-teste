@@ -45,7 +45,9 @@ def plano(o, t, papel):
 def pr_de(n, estado="open"):
     x = api(f"pulls?head={R.split('/')[0]}:{PRE}{n}&state={estado}"); return x[0] if x else None
 def runs(fluxo, n=50): return api(f"actions/workflows/ensaio1752-{fluxo}.yml/runs?per_page={n}")["workflow_runs"]
-def chama(fluxo, **i): print("chama", fluxo, i); api(f"actions/workflows/ensaio1752-{fluxo}.yml/dispatches", "POST", ref=E["GITHUB_REF_NAME"], **({"inputs": i} if i else {}))
+def chama(fluxo, **i):
+    if fluxo == "fila" and any(r["status"] in ("queued", "pending", "requested") and str(r["id"]) != RUN for r in runs("fila", 5)): return print("já há fila esperando: ela pega esta PR")
+    print("chama", fluxo, i); api(f"actions/workflows/ensaio1752-{fluxo}.yml/dispatches", "POST", ref=E["GITHUB_REF_NAME"], **({"inputs": i} if i else {}))
 def n_do(r): m = re.search(r"#(\d+)", r["display_title"]); return int(m[1]) if m else 0
 def bloqueios(n): return [b["number"] for b in api(f"issues/{n}/dependencies/blocked_by") if b["state"] == "open"]
 
