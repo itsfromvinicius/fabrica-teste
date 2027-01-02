@@ -74,6 +74,7 @@ def comecar():
     if not vale: print("sem autorização: sai"); return sai(segue="nao")
     if b := bloqueios(o["number"]): print("espera", b); return sai(segue="nao")
     if pr_de(n): print("já há PR: sai"); return sai(segue="nao")
+    if E.get("BASE_ANTES") != "nao" and not testa(clona())[0]: print("main vermelha: espera, não gasta tentativa"); return sai(segue="nao")
     V = int(E["VAGAS"]); uso = {v: 0 for v in range(1, V + 1)}
     for r in runs("entrega", 30):
         if r["status"] != "completed" and str(r["id"]) != RUN:
