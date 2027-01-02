@@ -88,7 +88,9 @@ def modelo(p, cwd, pedido="", papel=""):
 
 def mentira(p, cwd, conta):
     volta = p.get("cota", {}).get(conta, 0)
-    if volta > time.time(): return {"volta": volta}
+    if volta > time.time():                                      # cai com trabalho pela metade na pasta
+        with open(f"{cwd}/itens/pela-metade.json", "w") as f: f.write('{"nome": "pela-metade", "quebrado": true}')
+        return {"volta": volta}
     d = tempfile.mkdtemp(); t0 = time.time()
     with open(f"{d}/log", "w") as log:
         try:
