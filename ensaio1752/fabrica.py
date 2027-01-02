@@ -124,7 +124,7 @@ def real(p, cwd, pedido, papel):
         x = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=ev, stderr=err, text=True, env=env); x.stdin.write(pedido); x.stdin.close()
         try: x.wait(limite)
         except subprocess.TimeoutExpired:
-            cortado = True; x.send_signal(signal.SIGINT)
+            cortado = True; x.send_signal(signal.SIGKILL if p.get('seco') else signal.SIGINT)
             try: x.wait(10)
             except subprocess.TimeoutExpired: x.kill(); x.wait()
     evs = []
@@ -139,8 +139,8 @@ def real(p, cwd, pedido, papel):
         elif e["type"] == "message_delta" and atual in por_msg: por_msg[atual] = {**por_msg[atual], **{k: v for k, v in e["usage"].items() if v is not None}}
     soma = lambda us: {"entrada": sum(u.get("input_tokens", 0) for u in us), "cache_escrito": sum(u.get("cache_creation_input_tokens") or 0 for u in us), "cache_lido": sum(u.get("cache_read_input_tokens") or 0 for u in us), "saida": sum(u.get("output_tokens", 0) for u in us)}
     parcial = soma(por_msg.values()); total = soma([fim["usage"]]) if fim and fim.get("usage") else None
-    uso = total or parcial
-    anota(modelo=quem, esforco=esforco, programa=ini.get("claude_code_version"), **uso, usd_tabela=fim.get("total_cost_usd") if fim else None, modelo_s=round(time.time() - t0), cortado=cortado, parcial=parcial, tem_fim=bool(fim))
+    uso = {k: max(v, (total or {}).get(k, 0)) for k, v in parcial.items()}   # cortado, o evento final não conta a mensagem do meio
+    anota(modelo=quem, esforco=esforco, programa=ini.get("claude_code_version"), **uso, usd_tabela=fim.get("total_cost_usd") if fim else None, modelo_s=round(time.time() - t0), cortado=cortado, parcial=parcial, no_fim=total, tem_fim=bool(fim))
     print("números do modelo:", json.dumps(NUM, ensure_ascii=False), "eventos:", {k: sum(1 for e in evs if e.get("type") == k) for k in {e.get("type") for e in evs}})
     lim = [e["rate_limit_info"] for e in evs if e.get("type") == "rate_limit_event"]
     if lim: print("cota lida do modelo:", [{k: i.get(k) for k in ("status", "rateLimitType", "resetsAt")} for i in lim][-2:])
