@@ -60,7 +60,7 @@ def modelo(p, cwd):
         except FileNotFoundError: r = {"resultado": "falha", "motivo": ""}
     txt = open(f"{d}/log").read(); print(limpa(txt))
     r["tokens"] = json.load(open(f"{d}/uso"))["tokens"]; r["seg"] = round(time.time() - t0)
-    if r["resultado"] != "ok" and (not r["motivo"] or p.get("vaza")): r["motivo"] = (r["motivo"] or "sem causa clara") + "; fim do log: " + limpa(txt).strip()[-300:].replace("\n", " ")
+    if r["resultado"] != "ok": r["motivo"] = limpa(r["motivo"]) or "causa não identificada"; r["log"] = limpa(txt).strip()[-600:]
     return r
 def clona(ramo=BASE):
     d = tempfile.mkdtemp() + "/obra"; sh("git", "clone", "-q", "-b", ramo, f"https://x-access-token:{E['GH_TOKEN']}@github.com/{R}.git", d)
@@ -132,7 +132,7 @@ def nao_deu(o, n, texto):
     api(f"issues/{k}/labels", "POST", labels=[NAO_DEU])
     sh("gh", "api", "-X", "DELETE", f"repos/{R}/issues/{k}/labels/{FAZER}", ok=True)
     if n != k: api(f"issues/{n}", "PATCH", state="closed", state_reason="not_planned")
-def refaz(n, motivo):
+def refaz(n, motivo, log=""):
     o, t, vale = situa(n); k = o["number"]
     if not vale: return print("parou no refaz")
     if t == 2:
@@ -140,7 +140,7 @@ def refaz(n, motivo):
     tit = f"[ensaio1752] Refaz do #{k}"
     novo = next((i for i in api(f"issues?creator=github-actions%5Bbot%5D&state=all&per_page=100") if i["title"] == tit and i["created_at"] > o["created_at"]), None)
     if novo and novo["state"] == "closed": return print("refaz já usado")
-    novo = novo or api("issues", "POST", title=tit, body=f"O escopo é o do #{k}. Aprendizado da 1ª tentativa:\n\n> {limpa(motivo)}\n\n{LINK}")
+    novo = novo or api("issues", "POST", title=tit, body=f"O escopo é o do #{k}. Aprendizado da 1ª tentativa:\n\n> {limpa(motivo)}\n\n" + (f"Fim do log:\n\n    " + limpa(log).replace("\n", "\n    ") + "\n\n" if log else "") + LINK)
     if not pai(novo["number"]): api(f"issues/{k}/sub_issues", "POST", sub_issue_id=novo["id"])
     fecha_pr(n); chama("entrega", pedido=str(novo["number"]))
 def recado(o, t, resultado, motivo, rs):
@@ -155,7 +155,7 @@ def fechar():
     if "parou" in (c.get("resultado"), v.get("resultado")) or not situa(n)[2]:
         fecha_pr(n); return print("parou a pedido do dono")
     ruim = next((r for r in rs if r.get("resultado") == "falha"), None)
-    if ruim: recado(k, t, "falhou na " + ruim["etapa"], ruim["motivo"], rs); return refaz(n, ruim["motivo"])
+    if ruim: recado(k, t, "falhou na " + ruim["etapa"], ruim["motivo"], rs); return refaz(n, ruim["motivo"], ruim.get("log", ""))
     if E["DONO"] == "failure":
         a = [x for x in api(f"actions/runs/{RUN}/approvals") if x["state"] == "rejected"]; print("resposta do dono:", a)
         if not a: print("queda no passo do dono"); sys.exit(1)
@@ -213,7 +213,10 @@ def fila():
         sha = sh("git", "rev-parse", "HEAD", cwd=d).strip(); tmp = f"ensaio1752/conjunto-{RUN}"
         sh("git", "push", "-qf", "origin", f"HEAD:refs/heads/{tmp}", cwd=d)
         api(f"statuses/{sha}", "POST", state="success", context="Ensaio Freios", description="conjunto testado na fila", target_url=LINK)
-        p = sh("git", "push", "-q", "origin", f"HEAD:{BASE}", cwd=d, ok=True); print("push:", p.returncode, p.stderr[-500:])
+        for vez in range(4):                          # o status recém-posto pode demorar a valer
+            p = sh("git", "push", "-q", "origin", f"HEAD:{BASE}", cwd=d, ok=True); print("push:", p.returncode, p.stderr[-150:])
+            if not p.returncode: break
+            time.sleep(3)
         sh("git", "push", "-q", "origin", "--delete", tmp, cwd=d, ok=True)
         if p.returncode: raise RuntimeError("a main não aceitou o conjunto: " + p.stderr[-400:])
         t0 = time.time()
@@ -270,4 +273,27 @@ def religar():
         tit = f"[ensaio1752] Relógio {quem} parado"
         if not any(i["title"] == tit for i in api("issues?creator=github-actions%5Bbot%5D&state=open&per_page=100")):
             api("issues", "POST", title=tit, body=f"Última volta: {'nunca' if q is None else str(round(q)) + ' s atrás'}. Aviso único. {LINK}"); print("avisei relógio", quem)
+
+def numeros():
+    """Um arquivo por período fechado no ramo de números. No ensaio o "dia" dura PERIODO minutos."""
+    P = int(E["PERIODO"]) * 60; agora = int(time.time()); atual = agora // P
+    tem = {a["name"] for a in api("contents/?ref=ensaio1752-numeros")}; prontos = {}
+    faltam = {atual - i for i in range(1, 4)}; faltam = {x: dt.datetime.fromtimestamp(x * P, dt.timezone.utc).strftime("%Y-%m-%dT%H%M.jsonl") for x in faltam}
+    faltam = {x: nome for x, nome in faltam.items() if nome not in tem}
+    if not faltam: return print("números: em dia")
+    ts = lambda s: int(dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()); linhas = {x: [] for x in faltam}
+    for r in runs("entrega", 60) + runs("fila", 60):
+        if r["conclusion"] == "skipped" or ts(r["updated_at"]) < min(faltam) * P: continue
+        for j in api(f"actions/runs/{r['id']}/jobs?filter=all&per_page=100")["jobs"]:
+            if not j["completed_at"] or j["conclusion"] == "skipped": continue
+            x = ts(j["completed_at"]) // P
+            if x in linhas: linhas[x].append({"fim": j["completed_at"], "pedido": n_do(r), "execucao": r["id"], "tentativa": j["run_attempt"], "etapa": j["name"].split(" ")[0], "resultado": j["conclusion"],
+                "fila_s": max(0, ts(j["started_at"]) - ts(j["created_at"])), "trabalho_s": max(0, ts(j["completed_at"]) - ts(j["started_at"])), "fabrica": r["head_sha"][:7]})
+    if E.get("GRAVACAO") == "quebrada": raise RuntimeError("gravação quebrada de propósito")
+    import base64
+    for x, nome in sorted(faltam.items()):
+        api(f"contents/{nome}", "PUT", message=f"Números de {nome}", branch="ensaio1752-numeros", content=base64.b64encode("".join(json.dumps(l, ensure_ascii=False) + "\n" for l in linhas[x]).encode()).decode()); print("números:", nome, len(linhas[x]), "linhas")
 globals()[sys.argv[1]]()
+if sys.argv[1] == "religar":
+    try: numeros()
+    except Exception as e: print("números falharam, a próxima volta tenta de novo:", str(e)[:300])
