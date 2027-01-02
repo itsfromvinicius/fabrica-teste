@@ -1,2 +1,3 @@
 texto.py: iniciais
 horas.py: soma_horas
+acentos.py: sem_acentos
