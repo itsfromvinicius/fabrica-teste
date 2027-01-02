@@ -11,6 +11,7 @@ env:
   GH_TOKEN: ${{ github.token }}
   VAGAS: ${{ vars.ENSAIO1752_VAGAS || '4' }}
   ESCOLHA: ${{ vars.ENSAIO1752_ESCOLHA || 'livre' }}
+  CONTAS: claude,outro-de-mentira   # a ordem das contas é só este valor
 jobs:
   comecar:
     permissions: {contents: read, issues: read, pull-requests: read, actions: read}
@@ -28,13 +29,18 @@ jobs:
     needs: comecar
     if: needs.comecar.outputs.segue == 'sim'
     runs-on: ${{ vars.ENSAIO1752_LUGAR || 'ubuntu-latest' }}
-    timeout-minutes: 2
+    timeout-minutes: 6
     concurrency: {group: "ensaio1752-vaga-${{ needs.comecar.outputs.vaga }}", cancel-in-progress: false, queue: max}
     outputs: {r: "${{ steps.x.outputs.r }}"}
     steps:
       - uses: actions/checkout@v4
         with: {sparse-checkout: ensaio1752, persist-credentials: false}
-      - {id: x, run: python3 ensaio1752/fabrica.py construir}
+      - id: x
+        run: python3 ensaio1752/fabrica.py construir
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
+      - {if: always(), uses: actions/upload-artifact@v4, with: {name: "numeros-construir-${{ github.run_attempt }}", path: "${{ runner.temp }}/numeros.json", if-no-files-found: ignore}}
   mutacao:
     permissions: {contents: read}
     needs: construir
@@ -44,19 +50,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {sparse-checkout: ensaio1752, persist-credentials: false}
-      - {id: x, run: python3 ensaio1752/fabrica.py mutacao}
+      - id: x
+        run: python3 ensaio1752/fabrica.py mutacao
+      - {if: always(), uses: actions/upload-artifact@v4, with: {name: "numeros-mutacao-${{ github.run_attempt }}", path: "${{ runner.temp }}/numeros.json", if-no-files-found: ignore}}
   revisar:
     permissions: {contents: write, issues: read, pull-requests: read}
     needs: [construir]
     if: fromJSON(needs.construir.outputs.r).resultado == 'ok'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 6
     env: {C: "${{ needs.construir.outputs.r }}"}
     outputs: {r: "${{ steps.x.outputs.r }}", pergunta: "${{ steps.x.outputs.pergunta }}"}
     steps:
       - uses: actions/checkout@v4
         with: {sparse-checkout: ensaio1752, persist-credentials: false}
-      - {id: x, run: python3 ensaio1752/fabrica.py revisar}
+      - id: x
+        run: python3 ensaio1752/fabrica.py revisar
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
+      - {if: always(), uses: actions/upload-artifact@v4, with: {name: "numeros-revisar-${{ github.run_attempt }}", path: "${{ runner.temp }}/numeros.json", if-no-files-found: ignore}}
   dono:
     permissions: {}
     needs: revisar

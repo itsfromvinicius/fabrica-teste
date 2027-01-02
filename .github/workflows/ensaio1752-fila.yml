@@ -5,6 +5,7 @@ permissions: {contents: write, issues: write, pull-requests: write, actions: wri
 concurrency: {group: ensaio1752-fila, cancel-in-progress: false}
 env:
   GH_TOKEN: ${{ github.token }}
+  FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
   SEPARA: ${{ vars.ENSAIO1752_SEPARA || 'soma' }}
 jobs:
   fila:

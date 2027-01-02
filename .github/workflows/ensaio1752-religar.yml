@@ -15,8 +15,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       QUEM: ${{ inputs.quem }}
       PERIODO: 10
+      CONTAS: claude,outro-de-mentira
       SILENCIO: ${{ vars.ENSAIO1752_SILENCIO || '60' }}
-      RELOGIO_MAX: ${{ vars.ENSAIO1752_RELOGIO_MAX || '1800' }}
+      RELOGIO_MAX: ${{ vars.ENSAIO1752_RELOGIO_MAX || '900' }}
     steps:
       - uses: actions/checkout@v4
         with: {sparse-checkout: ensaio1752, persist-credentials: false}
